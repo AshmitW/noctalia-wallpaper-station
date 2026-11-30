@@ -82,7 +82,19 @@ _G.ui = stub.ui
 
 local function parseDefaults(toml)
   local defaults = {}
-  for block in string.gmatch(toml .. "\n[[", "%[%[setting%]%](.-)\n%[") do
+  local blocks = {}
+  local text = "\n" .. toml .. "\n[["
+  local pos = 1
+  while true do
+    local s, e = string.find(text, "\n%[%[setting%]%]", pos)
+    if s == nil then
+      break
+    end
+    local nextStart = string.find(text, "\n%[", e + 1)
+    table.insert(blocks, string.sub(text, e + 1, (nextStart or #text) - 1))
+    pos = e + 1
+  end
+  for _, block in ipairs(blocks) do
     local key = string.match(block, '\nkey%s*=%s*"([^"]+)"')
     local raw = string.match(block, "\ndefault%s*=%s*([^\n]+)")
     if key and raw then

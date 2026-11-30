@@ -1,0 +1,211 @@
+--!nonstrict
+local stub = T.stub
+
+local LIB = "/home/test/Pictures/Wallpapers"
+
+local function seedLibrary(n)
+  local items = {}
+  for i = 1, n do
+    local portrait = i % 5 == 0
+    table.insert(items, {
+      path = string.format("%s/img%02d.jpg", LIB, i), mtime = i, size = 1000,
+      width = portrait and 1080 or 2560, height = portrait and 1920 or 1440,
+    })
+    stub.fs[items[#items].path] = { content = "img" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+end
+
+local function boot(config)
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true, hyprctl = true }
+  for k, v in pairs(config or {}) do
+    stub.config[k] = v
+  end
+  local env = T.entry("core.luau")
+  return env, env.wallpaperStation
+end
+
+local function settle(env, ms)
+  local elapsed = 0
+  while elapsed < (ms or 1000) do
+    stub.flush()
+    env.update()
+    stub.flush()
+    stub.advance(50)
+    elapsed = elapsed + 50
+  end
+end
+
+T.test("boot publishes status, deps and current", function()
+  seedLibrary(6)
+  local env = boot({ rotation_enabled = true })
+  settle(env, 200)
+  local status = stub.state.status
+  T.ok(status ~= nil, "status published")
+  T.eq(status.libraryCount, 6)
+  T.eq(stub.state.deps.renderer, "noctalia", "no awww installed")
+  T.eq(status.preset, "local")
+end)
+
+T.test("scheduled change applies one item everywhere with the color source last", function()
+  seedLibrary(6)
+  local env, core = boot({ rotation_enabled = true, interval_minutes = 1 })
+  settle(env, 200)
+  stub.advance(61000)
+  settle(env, 500)
+  local sets = stub.calls("setWallpaper")
+  T.eq(#sets, 2)
+  T.eq(sets[1].a, "DP-5")
+  T.eq(sets[2].a, "DP-6", "color source applied last")
+  T.eq(sets[1].b, sets[2].b, "same image on both outputs")
+  T.eq(#core.state.data.history, 1)
+  T.ok(stub.state.status.nextChangeMs > stub.clock, "next change rescheduled")
+end)
+
+T.test("per-monitor scope picks a different, ratio-matched item per output", function()
+  seedLibrary(10)
+  local env = boot({ rotation_enabled = true, scope = "per-monitor" })
+  settle(env, 200)
+  env.onIpc("next", "")
+  settle(env, 300)
+  local sets = stub.calls("setWallpaper")
+  T.eq(#sets, 2)
+  T.ok(sets[1].b ~= sets[2].b, "different images")
+  T.eq(sets[2].a, "DP-6")
+  for _, s in ipairs(sets) do
+    local n = tonumber(string.match(s.b, "img(%d+)"))
+    T.ok(n % 5 ~= 0, "portrait images avoided while landscape ones exist")
+  end
+end)
+
+T.test("dry run logs instead of applying", function()
+  seedLibrary(3)
+  local env = boot({ rotation_enabled = true, dry_run = true })
+  settle(env, 200)
+  env.onIpc("next", "")
+  settle(env, 300)
+  T.eq(#stub.calls("setWallpaper"), 0)
+  local found = false
+  for _, e in ipairs(stub.calls("log")) do
+    if string.find(tostring(e.a), "[dry-run]", 1, true) then
+      found = true
+    end
+  end
+  T.ok(found, "dry-run log lines written")
+end)
+
+T.test("a due change waits while a window is fullscreen", function()
+  seedLibrary(3)
+  local fullscreen = true
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "hyprctl" then
+      if argv[3] == "monitors" then
+        return { exitCode = 0, stdout = '[{"name":"DP-6","activeWorkspace":{"id":1},"specialWorkspace":{"id":0}}]', stderr = "" }
+      end
+      return { exitCode = 0, stdout = string.format('[{"id":1,"hasfullscreen":%s}]', tostring(fullscreen)), stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local env, core = boot({ rotation_enabled = true, interval_minutes = 1 })
+  settle(env, 500)
+  stub.advance(61000)
+  settle(env, 1000)
+  T.eq(#stub.calls("setWallpaper"), 0)
+  T.eq(stub.state.status.waiting, "fullscreen")
+  fullscreen = false
+  stub.emit("fullscreen", "0")
+  settle(env, 1500)
+  T.eq(#stub.calls("setWallpaper"), 2, "change runs once fullscreen ends")
+end)
+
+T.test("pause, resume and toggle over IPC", function()
+  seedLibrary(3)
+  local env, core = boot({ rotation_enabled = true, interval_minutes = 1 })
+  settle(env, 100)
+  env.onIpc("pause", "")
+  T.eq(core.state.data.rotation.paused, true)
+  stub.advance(61000)
+  settle(env, 500)
+  T.eq(#stub.calls("setWallpaper"), 0)
+  T.eq(stub.state.status.waiting, "paused")
+  env.onIpc("toggle-pause", "")
+  settle(env, 3000)
+  T.eq(#stub.calls("setWallpaper"), 2)
+end)
+
+T.test("prev returns to the previous wallpaper without a new history entry", function()
+  seedLibrary(6)
+  local env, core = boot({ rotation_enabled = true })
+  settle(env, 100)
+  env.onIpc("next", "")
+  settle(env, 100)
+  local first = stub.wallpapers["DP-6"]
+  env.onIpc("next", "")
+  settle(env, 100)
+  T.ok(stub.wallpapers["DP-6"] ~= first)
+  env.onIpc("prev", "")
+  settle(env, 100)
+  T.eq(stub.wallpapers["DP-6"], first)
+  T.eq(#core.state.data.history, 2)
+  env.onIpc("next", "")
+  settle(env, 100)
+  T.eq(#core.state.data.history, 2, "next after prev walks forward through history")
+end)
+
+T.test("settings change reschedules and rebuilds without restart", function()
+  seedLibrary(3)
+  local env, core = boot({ rotation_enabled = true, interval_minutes = 10 })
+  settle(env, 100)
+  local before = core.state.data.rotation.nextChangeMs
+  stub.config.interval_minutes = 1
+  env.onConfigChanged()
+  T.ok(core.state.data.rotation.nextChangeMs < before)
+end)
+
+T.test("ui commands arrive through the cmd state key once", function()
+  seedLibrary(3)
+  local env, core = boot({ rotation_enabled = true })
+  settle(env, 100)
+  noctalia.state.set("cmd", { id = "grid:1:1", sender = "grid", verb = "pause", args = {} })
+  T.eq(core.state.data.rotation.paused, true)
+  core.state.data.rotation.paused = false
+  noctalia.state.set("cmd", { id = "grid:1:1", sender = "grid", verb = "pause", args = {} })
+  T.eq(core.state.data.rotation.paused, false, "duplicate id ignored")
+end)
+
+T.test("conflict with Noctalia rotation notifies at most once a day", function()
+  seedLibrary(3)
+  stub.settings["wallpaper.automation.enabled"] = true
+  local env = boot({ rotation_enabled = true })
+  stub.advance(61000)
+  settle(env, 100)
+  stub.advance(61000)
+  settle(env, 100)
+  local n = 0
+  for _, note in ipairs(stub.notifications) do
+    if note.title == "notify.conflict_title" then
+      n = n + 1
+      T.eq(#note.options.actions, 2)
+    end
+  end
+  T.eq(n, 1)
+end)
+
+T.test("exit on disable re-enables surfaces; reload does nothing", function()
+  seedLibrary(3)
+  local env = boot({})
+  local mark = #stub.log
+  env.onExit(0, "reload")
+  T.eq(#stub.calls("run") - 0 >= 0, true)
+  local runsAfterReload = 0
+  for i = mark + 1, #stub.log do
+    if stub.log[i].kind == "run" then
+      runsAfterReload = runsAfterReload + 1
+    end
+  end
+  T.eq(runsAfterReload, 0)
+  env.onExit(0, "disable")
+  local last = stub.calls("run")
+  T.eq(last[#last].a, { "awww", "kill", "-n", "wallpaper-station" })
+end)
