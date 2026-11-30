@@ -1,0 +1,103 @@
+--!nonstrict
+-- Shared pieces for the layer layouts (deck, strip, gallery). Layers get no raw key events,
+-- so keyboard use relies on the focused search field (type, Enter applies), Tab focus
+-- traversal, a slider scrubber that answers arrow keys, and the toggling `open` verb.
+local theme = require("./theme.luau")
+local toolbar = require("./toolbar.luau")
+local util = require("../util.luau")
+
+local M = {}
+local tr = util.tr
+
+-- Entry-kind globals such as `layer` are not guaranteed inside modules, so layouts pass
+-- their own output name in.
+function M.outputName(layerApi)
+  return (layerApi and layerApi.outputName()) or noctalia.focusedOutputName() or "output"
+end
+
+-- Logical size of an output, from core's published status.
+function M.screenSize(model, name, fallbackW, fallbackH)
+  for _, o in ipairs(model.outputs()) do
+    if o.name == name then
+      return o.logicalWidth or o.width or fallbackW, o.logicalHeight or o.height or fallbackH
+    end
+  end
+  return fallbackW or 1920, fallbackH or 1080
+end
+
+function M.close(model, _layout)
+  model.send("close", {})
+end
+
+function M.closeButton(model, layout)
+  return ui.button({ key = "close", glyph = "x", variant = "ghost", controlSize = "sm", tooltip = tr("action.close"),
+    onClick = function()
+      M.close(model, layout)
+    end })
+end
+
+function M.tabChips(model, compact)
+  local row = {}
+  for _, tab in ipairs({ "local", "wallhaven", "favorites", "picks", "history" }) do
+    table.insert(row, toolbar.chip(tr("tab." .. tab), model.query.tab == tab, function()
+      model.setTab(tab)
+    end, { key = "tab-" .. tab }))
+  end
+  return ui.row({ gap = compact and 4 or 6, align = "center" }, row)
+end
+
+-- Search field that owns keyboard focus when the layer appears. Enter applies the selection
+-- when the text did not change, otherwise it runs the search.
+function M.search(model, getSelected, width)
+  return ui.input({
+    key = "layer-search",
+    value = model.query.text,
+    placeholder = model.query.tab == "wallhaven" and tr("search.wallhaven") or tr("search.local"),
+    controlSize = "sm",
+    focus = true,
+    width = width,
+    onChange = function(text)
+      if model.query.tab ~= "wallhaven" then
+        model.setText(text)
+      end
+    end,
+    onSubmit = function(text)
+      if text == model.query.text then
+        local c = getSelected()
+        if c then
+          model.apply(c)
+        end
+      else
+        model.setText(text)
+      end
+    end,
+  })
+end
+
+-- Arrow-key navigation: a focused slider changes its value with Left/Right.
+function M.scrubber(model, selected, onChange, width)
+  local total = math.max(1, model.total)
+  return ui.slider({
+    key = "scrubber", min = 1, max = math.max(2, total), step = 1, value = math.min(selected, total), width = width,
+    controlSize = "sm", enabled = model.total > 1,
+    onChange = function(v)
+      onChange(math.floor(tonumber(v) or 1))
+    end,
+  })
+end
+
+function M.hint()
+  return ui.label({ text = tr("layer.keys_hint"), fontSize = theme.font.small, color = theme.colors.muted })
+end
+
+function M.status(model)
+  if model.total == 0 then
+    if model.loading or model.scanning then
+      return tr("status.loading")
+    end
+    return tr("empty." .. tostring(model.empty or "no_results"))
+  end
+  return nil
+end
+
+return M
