@@ -1,0 +1,534 @@
+--!nonstrict
+local util = require("./util.luau")
+
+local M = {}
+
+M.NAMESPACE = "wallpaper-station"
+M.POLL_MS = 250
+M.DAEMON_WAIT_MS = 5000
+M.SHOW_WAIT_MS = 5000
+M.SHOW_WAIT_SLOW_MS = 30000
+M.HANDBACK_DELAY_MS = 300
+M.IDLE_STOP_MS = 60000
+M.RESTART_BACKOFF_MS = { 1000, 5000, 30000 }
+M.NOTIFY_AFTER_FAILURES = 3
+
+function M.needsAwww(mode, file)
+  if mode == "awww" then
+    return true
+  end
+  return mode == "hybrid" and util.isGif(file)
+end
+
+function M.imgArgv(output, file, opts)
+  opts = opts or {}
+  return {
+    "awww", "img",
+    "-n", M.NAMESPACE,
+    "-o", output,
+    "--resize", "crop",
+    "--filter", opts.filter or "Lanczos3",
+    "-t", opts.transition or "fade",
+    "--transition-duration", string.format("%.2f", tonumber(opts.duration) or 1),
+    "--transition-fps", tostring(math.floor(tonumber(opts.fps) or 60)),
+    util.safeArgPath(file),
+  }
+end
+
+function M.queryArgv()
+  return { "awww", "query", "-j", "-n", M.NAMESPACE }
+end
+
+function M.daemonArgv()
+  return { "awww-daemon", "-n", M.NAMESPACE, "--no-cache", "-q" }
+end
+
+-- Accepts both `awww query -j` JSON and the plain text format; returns output -> image path
+-- ("" when the output shows a color).
+function M.parseQuery(stdout)
+  local shown = {}
+  if type(stdout) ~= "string" then
+    return shown
+  end
+  local trimmed = util.trim(stdout)
+  local first = string.sub(trimmed, 1, 1)
+  if first == "{" or first == "[" then
+    local decoded = noctalia.json.decode(trimmed)
+    if type(decoded) == "table" then
+      local lists = {}
+      if decoded[1] ~= nil then
+        table.insert(lists, decoded)
+      else
+        for _, v in pairs(decoded) do
+          if type(v) == "table" then
+            table.insert(lists, v)
+          end
+        end
+      end
+      for _, list in ipairs(lists) do
+        for _, o in ipairs(list) do
+          if type(o) == "table" and type(o.name) == "string" then
+            local d = o.displaying
+            if type(d) == "table" and type(d.image) == "string" then
+              shown[o.name] = d.image
+            else
+              shown[o.name] = ""
+            end
+          end
+        end
+      end
+      return shown
+    end
+  end
+  for line in string.gmatch(stdout, "[^\n]+") do
+    local name, rest = string.match(line, "([%w_.%-]+): %d+x%d+, scale: [^,]+, currently displaying: (.*)$")
+    if name ~= nil then
+      local image = string.match(rest, "^image: (.*)$")
+      shown[name] = image or ""
+    end
+  end
+  return shown
+end
+
+function M.sameImage(shown, wanted)
+  if shown == nil or shown == "" or wanted == nil then
+    return false
+  end
+  return shown == wanted or util.basename(shown) == util.basename(wanted)
+end
+
+-- opts: host (noctalia-like), timers, config() -> {mode, filter, transition, duration, fps},
+-- prepare(output, file, cb(path)), dryRun() -> bool, notifyError(title, body), onChange()
+function M.new(opts)
+  local host = opts.host or noctalia
+  local timers = opts.timers
+  local self = {
+    owned = {},
+    wanted = {},
+    gen = {},
+    paused = false,
+    desiredPause = false,
+    daemon = { state = "unknown", waiters = {}, failures = 0, restartIndex = 0 },
+    lastError = nil,
+  }
+
+  local function cfg()
+    return opts.config and opts.config() or {}
+  end
+
+  local function changed()
+    if opts.onChange then
+      opts.onChange()
+    end
+  end
+
+  local function isDry()
+    return opts.dryRun ~= nil and opts.dryRun() == true
+  end
+
+  local function prepare(output, file, cb)
+    if opts.prepare then
+      opts.prepare(output, file, cb)
+    else
+      cb(file)
+    end
+  end
+
+  function self.query(cb)
+    host.runAsync(M.queryArgv(), function(res)
+      if res ~= nil and res.exitCode == 0 and not res.timedOut then
+        cb(true, M.parseQuery(res.stdout))
+      else
+        cb(false, {})
+      end
+    end, 3000)
+  end
+
+  local function finishDaemon(ok)
+    local d = self.daemon
+    d.state = ok and "ready" or "down"
+    if ok then
+      d.failures = 0
+      d.restartIndex = 0
+      self.paused = false
+      if d.startedByUs then
+        d.startedByUs = false
+        self.raiseNoctalia()
+      end
+    else
+      d.failures = d.failures + 1
+      self.lastError = "awww-daemon did not start"
+      if d.failures == M.NOTIFY_AFTER_FAILURES and opts.notifyError then
+        opts.notifyError(util.tr("notify.awww_failed_title"), util.tr("notify.awww_failed_body"))
+      end
+    end
+    local waiters = d.waiters
+    d.waiters = {}
+    for _, w in ipairs(waiters) do
+      w(ok)
+    end
+    changed()
+  end
+
+  local function pollDaemon(deadline)
+    timers.after(M.POLL_MS, function()
+      self.query(function(ok)
+        if ok then
+          finishDaemon(true)
+        elseif timers.clock() >= deadline then
+          finishDaemon(false)
+        else
+          pollDaemon(deadline)
+        end
+      end)
+    end, "daemon-poll")
+  end
+
+  function self.ensureDaemon(cb)
+    local d = self.daemon
+    if d.state == "ready" then
+      cb(true)
+      return
+    end
+    table.insert(d.waiters, cb)
+    if d.state == "starting" then
+      return
+    end
+    d.state = "starting"
+    timers.cancelTag("daemon-stop")
+    self.query(function(ok)
+      if ok then
+        finishDaemon(true)
+        return
+      end
+      host.runAsync(M.daemonArgv())
+      d.startedByUs = true
+      pollDaemon(timers.clock() + M.DAEMON_WAIT_MS)
+    end)
+  end
+
+  -- A fresh awww-daemon maps a surface on every output, and a newer surface on the same
+  -- layer can stack above Noctalia's. Re-creating Noctalia's surface on the outputs awww
+  -- is not meant to draw puts it back on top.
+  function self.raiseNoctalia()
+    if opts.outputs == nil then
+      return
+    end
+    for _, name in ipairs(opts.outputs()) do
+      if self.wanted[name] == nil and self.owned[name] == nil then
+        host.setWallpaperEnabled(name, false)
+        host.setWallpaperEnabled(name, true)
+      end
+    end
+  end
+
+  local function releaseOutput(output)
+    host.setWallpaperEnabled(output, true)
+    self.owned[output] = nil
+  end
+
+  function self.scheduleStopIfIdle()
+    if next(self.owned) ~= nil or next(self.wanted) ~= nil then
+      return
+    end
+    timers.cancelTag("daemon-stop")
+    timers.after(M.IDLE_STOP_MS, function()
+      if next(self.owned) == nil and next(self.wanted) == nil and self.daemon.state == "ready" then
+        host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
+        self.daemon.state = "down"
+        self.paused = false
+        changed()
+      end
+    end, "daemon-stop")
+  end
+
+  local function waitShown(output, path, timeoutMs, cb)
+    local deadline = timers.clock() + timeoutMs
+    local function attempt()
+      self.query(function(ok, shown)
+        if ok and M.sameImage(shown[output], path) then
+          cb(true)
+        elseif timers.clock() >= deadline then
+          cb(false)
+        else
+          timers.after(M.POLL_MS, attempt, "show-poll")
+        end
+      end)
+    end
+    attempt()
+  end
+
+  local restartDaemon
+
+  -- Called when `awww img` fails: if the daemon died, hand every output back to Noctalia
+  -- right away, then restart with backoff and redraw what awww was showing.
+  local function onAwwwFailure(output)
+    self.query(function(alive)
+      if alive then
+        releaseOutput(output)
+        changed()
+        return
+      end
+      self.daemon.state = "down"
+      for name in pairs(self.owned) do
+        host.setWallpaperEnabled(name, true)
+      end
+      self.owned = {}
+      host.setWallpaperEnabled(output, true)
+      changed()
+      restartDaemon()
+    end)
+  end
+
+  local applyAwww
+
+  -- A superseded GIF may already be on awww's surface for an output that now belongs to
+  -- Noctalia; blank it so it cannot sit above Noctalia's surface.
+  local function clearIfUnused(output)
+    if self.owned[output] == nil and self.wanted[output] == nil and self.daemon.state == "ready" then
+      host.runAsync({ "awww", "clear", "-n", M.NAMESPACE, "-o", output, "000000" })
+      host.setWallpaperEnabled(output, false)
+      host.setWallpaperEnabled(output, true)
+    end
+  end
+
+  restartDaemon = function()
+    local d = self.daemon
+    d.restartIndex = d.restartIndex + 1
+    d.failures = d.failures + 1
+    if d.failures == M.NOTIFY_AFTER_FAILURES and opts.notifyError then
+      opts.notifyError(util.tr("notify.awww_failed_title"), util.tr("notify.awww_failed_body"))
+    end
+    if d.restartIndex > #M.RESTART_BACKOFF_MS then
+      self.lastError = "awww-daemon keeps failing"
+      self.wanted = {}
+      changed()
+      return
+    end
+    timers.after(M.RESTART_BACKOFF_MS[d.restartIndex], function()
+      for output, file in pairs(util.copy(self.wanted)) do
+        self.gen[output] = (self.gen[output] or 0) + 1
+        applyAwww(output, file, self.gen[output], function() end)
+      end
+    end, "daemon-restart")
+  end
+
+  applyAwww = function(output, file, g, done)
+    timers.cancelTag("daemon-stop")
+    self.wanted[output] = file
+    self.ensureDaemon(function(ok)
+      if g ~= self.gen[output] then
+        done(false, "superseded")
+        return
+      end
+      if not ok then
+        self.wanted[output] = nil
+        releaseOutput(output)
+        changed()
+        done(false, "daemon")
+        return
+      end
+      prepare(output, file, function(path)
+        if g ~= self.gen[output] then
+          done(false, "superseded")
+          return
+        end
+        local c = cfg()
+        host.runAsync(M.imgArgv(output, path, c), function(res)
+          if g ~= self.gen[output] then
+            clearIfUnused(output)
+            done(false, "superseded")
+            return
+          end
+          if res == nil or (res.exitCode ~= 0 and not res.timedOut) then
+            self.lastError = res and util.trim(res.stderr or "") or "awww img failed"
+            onAwwwFailure(output)
+            done(false, "img")
+            return
+          end
+          local waitMs = (res.timedOut and M.SHOW_WAIT_SLOW_MS) or M.SHOW_WAIT_MS
+          waitShown(output, path, waitMs, function(shown)
+            if g ~= self.gen[output] then
+              clearIfUnused(output)
+              done(false, "superseded")
+              return
+            end
+            if not shown then
+              self.lastError = "awww did not confirm " .. output
+              self.wanted[output] = nil
+              releaseOutput(output)
+              changed()
+              done(false, "timeout")
+              return
+            end
+            host.setWallpaperEnabled(output, false)
+            self.owned[output] = path
+            self.daemon.failures = 0
+            self.daemon.restartIndex = 0
+            self.lastError = nil
+            self.syncPause()
+            changed()
+            done(true)
+          end)
+        end, 60000)
+      end)
+    end)
+  end
+
+  local function applyNoctalia(output, g, done)
+    self.wanted[output] = nil
+    if self.owned[output] == nil then
+      done(true)
+      self.scheduleStopIfIdle()
+      return
+    end
+    -- Noctalia already holds the new still from setWallpaper; show it before awww lets go.
+    host.setWallpaperEnabled(output, true)
+    timers.after(M.HANDBACK_DELAY_MS, function()
+      if g ~= self.gen[output] then
+        done(false, "superseded")
+        return
+      end
+      self.owned[output] = nil
+      host.runAsync({ "awww", "clear", "-n", M.NAMESPACE, "-o", output, "000000" })
+      self.scheduleStopIfIdle()
+      changed()
+      done(true)
+    end, "handback")
+  end
+
+  -- Applies `file` to one output. opts.skipSet keeps Noctalia's configured path untouched
+  -- (used when reconciling after a restart).
+  function self.apply(output, file, applyOpts, done)
+    applyOpts = applyOpts or {}
+    done = done or function() end
+    local mode = cfg().mode or "noctalia"
+    if isDry() then
+      util.log("[dry-run] setWallpaper(" .. output .. ", " .. file .. ")")
+      if M.needsAwww(mode, file) then
+        util.log("[dry-run] would run: " .. table.concat(M.imgArgv(output, file, cfg()), " "))
+        util.log("[dry-run] would hide Noctalia's surface on " .. output .. " after awww confirms")
+      elseif self.owned[output] then
+        util.log("[dry-run] would show Noctalia's surface on " .. output .. " and clear awww there")
+      end
+      done(true, "dry-run")
+      return
+    end
+    self.gen[output] = (self.gen[output] or 0) + 1
+    local g = self.gen[output]
+    if not applyOpts.skipSet then
+      host.setWallpaper(output, file)
+    end
+    if M.needsAwww(mode, file) then
+      applyAwww(output, file, g, done)
+    else
+      applyNoctalia(output, g, done)
+    end
+  end
+
+  -- Applies several outputs; `order` must already have the color source last. setWallpaper
+  -- runs for all of them first, in order, so the palette follows the last one.
+  function self.applyMany(items, done)
+    done = done or function() end
+    local remaining = #items
+    if remaining == 0 then
+      done(true)
+      return
+    end
+    local allOk = true
+    for _, it in ipairs(items) do
+      self.apply(it.output, it.file, it.opts, function(ok)
+        if not ok then
+          allOk = false
+        end
+        remaining = remaining - 1
+        if remaining == 0 then
+          done(allOk)
+        end
+      end)
+    end
+  end
+
+  -- After a Noctalia restart (surfaces re-enabled) or a script reload (surfaces may still be
+  -- hidden): redraw awww outputs and make sure every other output shows Noctalia.
+  function self.reconcile(current)
+    if isDry() then
+      return
+    end
+    local mode = cfg().mode or "noctalia"
+    for output, file in pairs(current) do
+      if type(file) == "string" and file ~= "" and M.needsAwww(mode, file) and host.fileExists(file) then
+        self.apply(output, file, { skipSet = true })
+      else
+        host.setWallpaperEnabled(output, true)
+      end
+    end
+    self.scheduleStopIfIdle()
+  end
+
+  function self.shutdown(reason)
+    if reason == "reload" then
+      return
+    end
+    for output in pairs(self.owned) do
+      host.setWallpaperEnabled(output, true)
+    end
+    for output in pairs(self.wanted) do
+      host.setWallpaperEnabled(output, true)
+    end
+    self.owned = {}
+    self.wanted = {}
+    host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
+    self.daemon.state = "down"
+  end
+
+  -- `awww pause` toggles, so the current state is tracked here.
+  function self.syncPause()
+    if self.daemon.state ~= "ready" then
+      self.paused = false
+      return
+    end
+    local animating = false
+    for _, path in pairs(self.owned) do
+      if util.isGif(path) then
+        animating = true
+      end
+    end
+    if not animating or self.paused == self.desiredPause then
+      return
+    end
+    local want = self.desiredPause
+    host.runAsync({ "awww", "pause", "-n", M.NAMESPACE }, function(res)
+      if res ~= nil and res.exitCode == 0 then
+        self.paused = want
+        changed()
+      end
+    end, 3000)
+  end
+
+  function self.setGifPaused(want)
+    self.desiredPause = want == true
+    self.syncPause()
+  end
+
+  function self.drawnBy(output)
+    if self.owned[output] ~= nil then
+      return "awww"
+    end
+    return "noctalia"
+  end
+
+  function self.status()
+    return {
+      daemon = self.daemon.state,
+      owned = util.copy(self.owned),
+      paused = self.paused,
+      failures = self.daemon.failures,
+      lastError = self.lastError,
+    }
+  end
+
+  return self
+end
+
+return M

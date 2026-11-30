@@ -1,0 +1,364 @@
+--!nonstrict
+local util = T.plugin("lib/util.luau")
+local renderer = T.plugin("lib/renderer.luau")
+local outputs = T.plugin("lib/outputs.luau")
+local stub = T.stub
+
+-- A fake awww: daemon up/down, what each output shows, and failure switches.
+local function fakeAwww(opts)
+  opts = opts or {}
+  local fake = { up = opts.up == true, shown = {}, startable = opts.startable ~= false, imgFail = false, dieOnImg = false, queries = 0 }
+  stub.onRun = function(argv)
+    if type(argv) ~= "table" then
+      return { exitCode = 0, stdout = "", stderr = "" }
+    end
+    local cmd, sub = argv[1], argv[2]
+    if cmd == "awww-daemon" then
+      if fake.startable then
+        fake.up = true
+      end
+      return nil
+    elseif cmd == "awww" and sub == "query" then
+      fake.queries = fake.queries + 1
+      if not fake.up then
+        return { exitCode = 1, stdout = "", stderr = "no daemon" }
+      end
+      local list = {}
+      for name, path in pairs(fake.shown) do
+        table.insert(list, { name = name, displaying = { image = path } })
+      end
+      return { exitCode = 0, stdout = noctalia.json.encode({ ["wallpaper-station"] = list }), stderr = "" }
+    elseif cmd == "awww" and sub == "img" then
+      if fake.dieOnImg then
+        fake.up = false
+        return { exitCode = 1, stdout = "", stderr = "socket closed" }
+      end
+      if fake.imgFail or not fake.up then
+        return { exitCode = 1, stdout = "", stderr = "failed" }
+      end
+      local out
+      for i, a in ipairs(argv) do
+        if a == "-o" then
+          out = argv[i + 1]
+        end
+      end
+      fake.shown[out] = argv[#argv]
+      return { exitCode = 0, stdout = "", stderr = "" }
+    elseif cmd == "awww" and sub == "kill" then
+      fake.up = false
+      return { exitCode = 0, stdout = "", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  return fake
+end
+
+local function setup(mode, extra)
+  extra = extra or {}
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local r = renderer.new({
+    host = noctalia,
+    timers = timers,
+    config = function()
+      return { mode = mode, filter = "Lanczos3", transition = "fade", duration = 1, fps = 60 }
+    end,
+    dryRun = function()
+      return extra.dry == true
+    end,
+    outputs = function()
+      return { "DP-6", "DP-5" }
+    end,
+    notifyError = function(t, b)
+      noctalia.notifyError(t, b)
+    end,
+  })
+  local function pump(ms)
+    local elapsed = 0
+    ms = ms or 20000
+    while elapsed <= ms do
+      stub.flush()
+      timers.tick()
+      stub.flush()
+      if #stub.queue == 0 and timers.pending() == 0 then
+        break
+      end
+      stub.advance(50)
+      elapsed = elapsed + 50
+    end
+  end
+  return r, pump, timers
+end
+
+-- Index of the first log entry matching kind (and predicate) after `from`.
+local function find(kind, pred, from)
+  for i = from or 1, #stub.log do
+    local e = stub.log[i]
+    if e.kind == kind and (pred == nil or pred(e)) then
+      return i
+    end
+  end
+  return nil
+end
+
+local function isRun(word)
+  return function(e)
+    return type(e.a) == "table" and e.a[1] == "awww" and e.a[2] == word
+  end
+end
+
+T.test("noctalia renderer: still and gif only call setWallpaper", function()
+  fakeAwww()
+  local r, pump = setup("noctalia")
+  r.apply("DP-6", "/w/a.jpg")
+  r.apply("DP-6", "/w/b.gif")
+  pump()
+  T.eq(#stub.calls("setWallpaper"), 2)
+  T.eq(#stub.calls("run"), 0)
+  T.eq(#stub.calls("setWallpaperEnabled"), 0)
+end)
+
+T.test("hybrid still -> still never touches awww", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.jpg")
+  r.apply("DP-6", "/w/b.png")
+  pump()
+  T.eq(#stub.calls("run"), 0)
+  T.eq(r.drawnBy("DP-6"), "noctalia")
+end)
+
+T.test("hybrid still -> gif: awww shows the image before Noctalia is hidden", function()
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  local result
+  r.apply("DP-6", "/w/anim.gif", nil, function(ok)
+    result = ok
+  end)
+  pump()
+  T.eq(result, true)
+  local set = find("setWallpaper")
+  local daemon = find("run", function(e)
+    return type(e.a) == "table" and e.a[1] == "awww-daemon"
+  end)
+  local img = find("run", isRun("img"))
+  local confirm = find("run", isRun("query"), img)
+  local hide = find("setWallpaperEnabled", function(e)
+    return e.a == "DP-6" and e.b == false
+  end, img)
+  T.ok(set and daemon and img and confirm and hide, "all steps present")
+  T.ok(set < img and img < confirm and confirm < hide, "order: set, img, query, hide")
+  T.eq(fake.shown["DP-6"], "/w/anim.gif")
+  T.eq(r.drawnBy("DP-6"), "awww")
+  T.eq(stub.surfaces["DP-6"], false)
+end)
+
+T.test("hybrid daemon start re-raises Noctalia on the other output only", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/anim.gif")
+  pump()
+  local toggles = {}
+  for _, e in ipairs(stub.calls("setWallpaperEnabled")) do
+    table.insert(toggles, e.a .. ":" .. tostring(e.b))
+  end
+  T.eq(toggles, { "DP-5:false", "DP-5:true", "DP-6:false" })
+end)
+
+T.test("hybrid gif -> still: Noctalia shown before awww is cleared, daemon stops after grace", function()
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/anim.gif")
+  pump()
+  local mark = #stub.log
+  r.apply("DP-6", "/w/still.jpg")
+  pump(2000)
+  local show = find("setWallpaperEnabled", function(e)
+    return e.a == "DP-6" and e.b == true
+  end, mark + 1)
+  local clear = find("run", isRun("clear"), mark + 1)
+  T.ok(show and clear and show < clear, "show Noctalia, then clear awww")
+  T.eq(r.drawnBy("DP-6"), "noctalia")
+  T.ok(fake.up, "daemon still up during grace period")
+  pump(70000)
+  T.ok(find("run", isRun("kill"), mark + 1) ~= nil, "daemon killed after idle grace")
+end)
+
+T.test("hybrid gif -> gif keeps awww and does not re-show Noctalia", function()
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  local mark = #stub.log
+  r.apply("DP-6", "/w/b.gif")
+  pump()
+  T.eq(fake.shown["DP-6"], "/w/b.gif")
+  T.eq(find("setWallpaperEnabled", function(e)
+    return e.b == true
+  end, mark + 1), nil)
+end)
+
+T.test("awww renderer draws stills with awww too", function()
+  local fake = fakeAwww()
+  local r, pump = setup("awww")
+  r.apply("DP-5", "/w/still.jpg")
+  pump()
+  T.eq(fake.shown["DP-5"], "/w/still.jpg")
+  T.eq(r.drawnBy("DP-5"), "awww")
+end)
+
+T.test("img failure with live daemon re-enables Noctalia", function()
+  local fake = fakeAwww({ up = true })
+  local r, pump = setup("hybrid")
+  fake.imgFail = true
+  local result
+  r.apply("DP-6", "/w/a.gif", nil, function(ok)
+    result = ok
+  end)
+  pump()
+  T.eq(result, false)
+  T.eq(stub.surfaces["DP-6"], true)
+  T.eq(r.drawnBy("DP-6"), "noctalia")
+end)
+
+T.test("daemon death re-enables every awww output and restarts with backoff", function()
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-5", "/w/side.gif")
+  pump()
+  T.eq(stub.surfaces["DP-5"], false)
+  fake.dieOnImg = true
+  r.apply("DP-6", "/w/main.gif")
+  stub.flush()
+  for _ = 1, 10 do
+    stub.flush()
+  end
+  T.eq(stub.surfaces["DP-5"], true, "DP-5 handed back immediately")
+  T.eq(stub.surfaces["DP-6"], true)
+  fake.dieOnImg = false
+  pump(10000)
+  T.eq(fake.shown["DP-5"], "/w/side.gif", "redrawn after restart")
+  T.eq(stub.surfaces["DP-5"], false)
+end)
+
+T.test("daemon that never starts leaves Noctalia visible and notifies after 3 failures", function()
+  local fake = fakeAwww({ startable = false })
+  local r, pump = setup("hybrid")
+  for i = 1, 3 do
+    r.apply("DP-6", "/w/a" .. i .. ".gif")
+    pump()
+  end
+  T.eq(stub.surfaces["DP-6"], true)
+  T.eq(#stub.calls("notifyError"), 1)
+  T.eq(r.drawnBy("DP-6"), "noctalia")
+end)
+
+T.test("confirm timeout re-enables Noctalia", function()
+  local fake = fakeAwww({ up = true })
+  local r, pump = setup("hybrid")
+  stub.onRun = (function(orig)
+    return function(argv)
+      if type(argv) == "table" and argv[2] == "img" then
+        return { exitCode = 0, stdout = "", stderr = "" }
+      end
+      return orig(argv)
+    end
+  end)(stub.onRun)
+  local result
+  r.apply("DP-6", "/w/a.gif", nil, function(ok, why)
+    result = why
+  end)
+  pump(10000)
+  T.eq(result, "timeout")
+  T.eq(stub.surfaces["DP-6"], true)
+end)
+
+T.test("applyMany calls setWallpaper with the color source last", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  local list = outputs.current()
+  local order = outputs.applyOrder(outputs.names(list), outputs.colorSource(list, ""))
+  T.eq(order, { "DP-5", "DP-6" })
+  local items = {}
+  for _, name in ipairs(order) do
+    table.insert(items, { output = name, file = "/w/" .. name .. ".jpg" })
+  end
+  r.applyMany(items)
+  pump()
+  local sets = stub.calls("setWallpaper")
+  T.eq(sets[#sets].a, "DP-6")
+end)
+
+T.test("shutdown re-enables surfaces and kills the namespace; reload leaves it", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  local mark = #stub.log
+  r.shutdown("reload")
+  T.eq(#stub.log, mark)
+  r.shutdown("disable")
+  T.eq(stub.surfaces["DP-6"], true)
+  local kill = find("run", isRun("kill"), mark + 1)
+  T.ok(kill ~= nil)
+  T.eq(stub.log[kill].a, { "awww", "kill", "-n", "wallpaper-station" })
+end)
+
+T.test("reconcile redraws gif outputs without setWallpaper and shows Noctalia elsewhere", function()
+  local fake = fakeAwww({ up = true })
+  stub.fs["/w/a.gif"] = { content = "x" }
+  local r, pump = setup("hybrid")
+  r.reconcile({ ["DP-6"] = "/w/a.gif", ["DP-5"] = "/w/b.jpg" })
+  pump()
+  T.eq(#stub.calls("setWallpaper"), 0)
+  T.eq(fake.shown["DP-6"], "/w/a.gif")
+  T.eq(stub.surfaces["DP-6"], false)
+  T.eq(stub.surfaces["DP-5"], true)
+end)
+
+T.test("gif pause toggles once per state change", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  r.setGifPaused(true)
+  pump()
+  r.setGifPaused(true)
+  pump()
+  local pauses = stub.calls("run")
+  local n = 0
+  for _, e in ipairs(pauses) do
+    if type(e.a) == "table" and e.a[2] == "pause" then
+      n = n + 1
+    end
+  end
+  T.eq(n, 1)
+  T.eq(r.paused, true)
+  r.setGifPaused(false)
+  pump()
+  T.eq(r.paused, false)
+end)
+
+T.test("dry run logs and changes nothing", function()
+  fakeAwww()
+  local r, pump = setup("hybrid", { dry = true })
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  T.eq(#stub.calls("setWallpaper"), 0)
+  T.eq(#stub.calls("run"), 0)
+  T.ok(#stub.calls("log") >= 2)
+end)
+
+T.test("parseQuery reads text and json", function()
+  local text = "wallpaper-station: DP-6: 2560x1440, scale: 1, currently displaying: image: /w/a b.gif\nwallpaper-station: DP-5: 1920x1080, scale: 1, currently displaying: color: 000000\n"
+  T.eq(renderer.parseQuery(text), { ["DP-6"] = "/w/a b.gif", ["DP-5"] = "" })
+  local json = '{"wallpaper-station":[{"name":"DP-6","width":2560,"height":1440,"scale":1,"displaying":{"image":"/w/x.gif"}}]}'
+  T.eq(renderer.parseQuery(json), { ["DP-6"] = "/w/x.gif" })
+end)
+
+T.test("img argv uses the namespace and settings", function()
+  local argv = renderer.imgArgv("DP-6", "/w/a.gif", { filter = "Mitchell", transition = "wipe", duration = 1.5, fps = 144 })
+  T.eq(argv, { "awww", "img", "-n", "wallpaper-station", "-o", "DP-6", "--resize", "crop", "--filter", "Mitchell",
+    "-t", "wipe", "--transition-duration", "1.50", "--transition-fps", "144", "/w/a.gif" })
+end)

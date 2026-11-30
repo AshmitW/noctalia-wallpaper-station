@@ -211,10 +211,10 @@ end
 
 function noctalia.runAsync(cmd, cb, timeout)
   record("run", cmd, timeout)
+  local result = stub.onRun(cmd)
   if cb == nil then
     return true
   end
-  local result = stub.onRun(cmd)
   if result ~= nil then
     table.insert(stub.queue, function()
       cb(result)
