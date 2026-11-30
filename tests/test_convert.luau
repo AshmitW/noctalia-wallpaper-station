@@ -1,0 +1,273 @@
+--!nonstrict
+local convert = T.plugin("lib/convert.luau")
+local util = T.plugin("lib/util.luau")
+local stub = T.stub
+
+T.test("frames and estimates", function()
+  T.eq(convert.frames(6, 15), 90)
+  T.eq(convert.frames(0.5, 15), 8)
+  T.eq(math.floor(convert.estimateGifBytes(1280, 720, 60)), math.floor(1280 * 720 * 60 * 0.09))
+  -- Calibration point: 30 frames on 1440p + 1080p is about 320 MB.
+  local mb = convert.estimateAwwwMb(30, { { width = 2560, height = 1440 }, { width = 1920, height = 1080 } })
+  T.near(mb, 320, 10)
+  T.eq(convert.estimateAwwwMb(1, {}), 3)
+end)
+
+T.test("suggestions shrink length and fps until under the limit", function()
+  local sizes = { { width = 2560, height = 1440 }, { width = 1920, height = 1080 } }
+  T.eq(convert.suggest(2, 10, sizes, 1500), nil)
+  local s = convert.suggest(10, 30, sizes, 500)
+  T.ok(s ~= nil)
+  T.ok(convert.estimateAwwwMb(convert.frames(s.length, s.fps), sizes) <= 500)
+end)
+
+T.test("targets per mode", function()
+  local outs = { { width = 2560, height = 1440 }, { width = 1920, height = 1080 }, { width = 2560, height = 1440 } }
+  T.eq(#convert.targets("per_monitor", outs), 2, "duplicate sizes collapse")
+  T.eq(convert.targets("largest", outs)[1], { width = 2560, height = 1440 })
+  T.eq(convert.targets("custom", outs, 1281)[1], { width = 1280, height = 720 })
+end)
+
+T.test("convert argv follows the reference pipeline", function()
+  local argv = convert.convertArgv({ input = "/v/a b.mp4", output = "/o/x.gif.part", start = 2, length = 4, fps = 12, width = 2560, height = 1440, progress = "/t/p" })
+  local s = table.concat(argv, " ")
+  T.ok(string.find(s, "fps=12,scale=2560:1440:force_original_aspect_ratio=increase:flags=lanczos,crop=2560:1440", 1, true) ~= nil, s)
+  T.ok(string.find(s, "palettegen=stats_mode=diff", 1, true) ~= nil)
+  T.ok(string.find(s, "paletteuse=dither=sierra2_4a:diff_mode=rectangle", 1, true) ~= nil)
+  T.ok(util.contains(argv, "/v/a b.mp4"), "path passed as one argument")
+  T.eq(argv[#argv], "/o/x.gif.part")
+  T.ok(util.contains(argv, "-progress"))
+  local bad = convert.convertArgv({ input = "-evil.mp4", output = "/o/x.gif", length = 1, fps = 10, width = 640, height = 360, dither = "$(rm)" })
+  T.ok(util.contains(bad, "./-evil.mp4"))
+  T.ok(string.find(table.concat(bad, " "), "dither=sierra2_4a", 1, true) ~= nil, "unknown dither replaced")
+end)
+
+T.test("crop rect matches the helper's box", function()
+  -- Portrait 1080x1920 for a 2560x1440 monitor: full width, 16:9 tall band.
+  local r = convert.cropRect(1080, 1920, 2560, 1440, 0.5, 0.5)
+  T.eq(r.w, 1080)
+  T.eq(r.h, 607)
+  T.eq(r.x, 0)
+  T.eq(r.y, 657)
+  local top = convert.cropRect(1080, 1920, 2560, 1440, 0.5, 0)
+  T.eq(top.y, 0)
+  local big = convert.cropRect(5120, 2880, 2560, 1440, 1, 1)
+  T.eq({ big.w, big.h }, { 2560, 1440 }, "never upscales the box")
+  T.eq({ big.x, big.y }, { 2560, 1440 })
+end)
+
+T.test("probe and progress parsing", function()
+  local info = convert.parseProbe('{"streams":[{"width":1280,"height":720,"r_frame_rate":"30000/1001","nb_frames":"240"}],"format":{"duration":"8.008"}}')
+  T.eq(info.width, 1280)
+  T.near(info.fps, 29.97, 0.01)
+  T.near(info.duration, 8.008, 0.001)
+  T.eq(convert.parseProbe("nope"), nil)
+  local p = convert.parseProgress("frame=10\nout_time_us=1500000\nprogress=continue\nframe=20\nout_time_us=3000000\nprogress=end\n")
+  T.eq(p.seconds, 3)
+  T.eq(p.done, true)
+end)
+
+T.test("pid wrapper keeps arguments out of the shell", function()
+  local argv = convert.withPidFile("/t/x.pid", { "ffmpeg", "-i", "/a b/$(x).mp4" })
+  T.eq(argv[1], "sh")
+  T.eq(argv[3], 'echo "$$" > "$1"; shift; exec "$@"')
+  T.eq(argv[5], "/t/x.pid")
+  T.eq(argv[#argv], "/a b/$(x).mp4")
+end)
+
+T.test("runner finishes on progress=end and renames the part file", function()
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local runner = convert.newRunner({ timers = timers })
+  local result
+  local job = runner.start({
+    kind = "convert", label = "x", output = "/o/x.gif", duration = 4, dir = "/t",
+    argvFor = function(part, progress)
+      return { "ffmpeg", "-progress", progress, part }
+    end,
+    onDone = function(ok)
+      result = ok
+    end,
+  })
+  T.eq(stub.calls("run")[1].a[1], "sh")
+  stub.fs[job.progressFile] = { content = "out_time_us=2000000\nprogress=continue\n" }
+  stub.advance(600)
+  timers.tick()
+  stub.flush()
+  T.near(job.progress, 0.5, 0.01)
+  stub.fs[job.partFile] = { content = "gif" }
+  stub.fs[job.progressFile] = { content = "out_time_us=4000000\nprogress=end\n" }
+  stub.advance(600)
+  timers.tick()
+  stub.flush()
+  T.eq(result, true)
+  T.ok(stub.fs["/o/x.gif"] ~= nil)
+  T.eq(stub.fs[job.partFile], nil)
+  T.eq(runner.view()[1].state, "done")
+end)
+
+T.test("runner cancel kills by pid and removes partial output", function()
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local runner = convert.newRunner({ timers = timers })
+  local job = runner.start({ kind = "convert", output = "/o/y.gif", duration = 4, dir = "/t", argvFor = function()
+    return { "ffmpeg" }
+  end })
+  stub.fs[job.pidFile] = { content = "4242\n" }
+  stub.fs[job.partFile] = { content = "partial" }
+  runner.cancel(job.id)
+  local kill = stub.calls("run")[2].a
+  T.eq(kill, { "kill", "-TERM", "4242" })
+  T.eq(stub.fs[job.partFile], nil)
+  T.eq(job.state, "cancelled")
+end)
+
+-- Integration through the real core.
+local LIB = "/home/test/Pictures/Wallpapers"
+
+local function boot(config)
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true, awww = true, ["awww-daemon"] = true, python3 = true }
+  stub.fs[LIB .. "/anim.gif"] = { content = "gif" }
+  stub.fs[LIB .. "/tall.jpg"] = { content = "jpg" }
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = {
+    { path = LIB .. "/anim.gif", mtime = 1, size = 10, gif = true, width = 640, height = 360 },
+    { path = LIB .. "/tall.jpg", mtime = 1, size = 10, width = 1080, height = 1920 },
+  } }) }
+  stub.dirs[LIB] = true
+  for k, v in pairs(config or {}) do
+    stub.config[k] = v
+  end
+  local shown = {}
+  local up = false
+  stub.onRun = function(argv)
+    if type(argv) ~= "table" then
+      return { exitCode = 0, stdout = "", stderr = "" }
+    end
+    if argv[1] == "awww-daemon" then
+      up = true
+    elseif argv[1] == "awww" and argv[2] == "query" then
+      if not up then
+        return { exitCode = 1, stdout = "", stderr = "" }
+      end
+      local list = {}
+      for n, p in pairs(shown) do
+        table.insert(list, { name = n, displaying = { image = p } })
+      end
+      return { exitCode = 0, stdout = noctalia.json.encode({ ns = list }), stderr = "" }
+    elseif argv[1] == "awww" and argv[2] == "img" then
+      shown[argv[6]] = argv[#argv]
+    elseif argv[1] == "cp" then
+      stub.fs[argv[#argv]] = stub.fs[argv[#argv - 1]]
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local env = T.entry("core.luau")
+  return env, env.wallpaperStation, shown
+end
+
+local function settle(env, ms)
+  local t = 0
+  while t < (ms or 2000) do
+    stub.flush()
+    env.update()
+    stub.flush()
+    stub.advance(50)
+    t = t + 50
+  end
+end
+
+T.test("gif apply shows the original first, then the per-monitor copy", function()
+  local env, core, shown = boot({})
+  env.onIpc("apply", LIB .. "/anim.gif DP-6")
+  settle(env, 3000)
+  T.eq(shown["DP-6"], LIB .. "/anim.gif", "original shown while the copy is prepared")
+  local scaleJob
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "sh" and util.contains(e.a, "-fps_mode") then
+      scaleJob = e.a
+    end
+  end
+  T.ok(scaleJob ~= nil, "gif scale job started through the pid wrapper")
+  local job = nil
+  for _, j in pairs(core.media.runner.jobs) do
+    job = j
+  end
+  stub.fs[job.partFile] = { content = "scaled" }
+  stub.fs[job.progressFile] = { content = "progress=end\n" }
+  settle(env, 3000)
+  T.ok(string.find(shown["DP-6"], "/gif-scaled/", 1, true) ~= nil, "prepared copy swapped in")
+  T.ok(string.find(shown["DP-6"], "-2560x1440.gif", 1, true) ~= nil)
+  T.eq(stub.surfaces["DP-6"], false)
+end)
+
+T.test("converter start writes into the output folder and notifies with actions", function()
+  local env, core = boot({})
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "convert-start", args = { path = LIB .. "/clip.mp4", length = 4, fps = 12, size = "per_monitor" } })
+  T.eq(#stub.calls("notifyError"), 1, "missing input reported")
+  stub.fs[LIB .. "/clip.mp4"] = { content = "video" }
+  noctalia.state.set("cmd", { id = "g:2", sender = "grid", verb = "convert-start", args = { path = LIB .. "/clip.mp4", length = 4, fps = 12, size = "per_monitor" } })
+  local outs = {}
+  for _, j in pairs(core.media.runner.jobs) do
+    table.insert(outs, j.output)
+  end
+  table.sort(outs)
+  T.eq(outs, { "/home/test/Pictures/Wallpapers/GIFs/clip-1920x1080.gif", "/home/test/Pictures/Wallpapers/GIFs/clip-2560x1440.gif" })
+  for _, j in pairs(core.media.runner.jobs) do
+    stub.fs[j.partFile] = { content = "gif" }
+    stub.fs[j.progressFile] = { content = "progress=end\n" }
+  end
+  settle(env, 1500)
+  local done = 0
+  for _, n in ipairs(stub.notifications) do
+    if n.title == "notify.convert_done" then
+      done = done + 1
+      T.eq(n.options.actions[1].id, "set")
+    end
+  end
+  T.eq(done, 2)
+  env.onConvertAction("set", "/home/test/Pictures/Wallpapers/GIFs/clip-2560x1440.gif")
+  settle(env, 500)
+  T.ok(stub.wallpapers["DP-6"] == "/home/test/Pictures/Wallpapers/GIFs/clip-2560x1440.gif")
+end)
+
+T.test("crop session: helper started, pointer moves the box, apply saves and sets", function()
+  local env, core = boot({})
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "crop-item", args = { card = { id = LIB .. "/tall.jpg", kind = "local", path = LIB .. "/tall.jpg", width = 1080, height = 1920 }, output = "DP-6" } })
+  local crop = stub.state.crop
+  T.eq(crop.active, true)
+  local helper = nil
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "python3" then
+      helper = e.a
+    end
+  end
+  T.ok(helper and string.find(helper[2], "scripts/crop_stream.py", 1, true) ~= nil)
+  noctalia.state.set("cmd", { id = "g:2", sender = "grid", verb = "crop-move", args = { fx = 0.5, fy = 0.0 } })
+  local st = noctalia.json.decode(stub.fs[string.gsub(crop.socket, "%.sock$", ".json")].content)
+  T.eq(st.cy, 0)
+  T.eq(st.monitorWidth, 2560)
+  noctalia.state.set("cmd", { id = "g:3", sender = "grid", verb = "crop-apply", args = {} })
+  local ff = nil
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "ffmpeg" and util.contains(e.a, "-vf") then
+      ff = e.a
+    end
+  end
+  T.ok(ff ~= nil)
+  T.ok(util.contains(ff, "crop=1080:607:0:0,scale=2560:1440:flags=lanczos"))
+  stub.fs[ff[#ff]] = { content = "png" }
+  settle(env, 500)
+  T.eq(stub.wallpapers["DP-6"], "/home/test/Pictures/Wallpapers/Wallhaven/tall-crop-2560x1440.png")
+  T.eq(stub.state.crop.active, false)
+end)
+
+T.test("frame-to-image mapping undoes the letterbox", function()
+  boot({})
+  local media = T.plugin("lib/media.luau")
+  local x, y = media.frameToImage(0.5, 0.5, 1080, 1920)
+  T.eq({ x, y }, { 0.5, 0.5 })
+  local lx = media.frameToImage(0.2, 0.5, 1080, 1920)
+  T.eq(lx, 0, "click in the left letterbox clamps to the image edge")
+end)

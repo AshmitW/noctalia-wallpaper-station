@@ -296,3 +296,30 @@ T.test("every static translation key exists in en.json", function()
   p:close()
   T.eq(missing, {})
 end)
+
+T.test("converter and crop dialogs render in the grid", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  stub.commands.python3 = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.fs["/home/test/Videos/clip.mp4"] = { content = "v" }
+  core.run({ verb = "convert", args = { path = "/home/test/Videos/clip.mp4" } })
+  local tree = stub.lastTree
+  T.ok(#stub.find(tree, function(n)
+    return n.type == "slider" and n.props.key == "conv-len"
+  end) == 1, "converter dialog shown")
+  local est = stub.find(tree, function(n)
+    return n.type == "label" and type(n.props.text) == "string" and string.find(n.props.text, "convert.ram", 1, true) ~= nil
+  end)
+  T.eq(#est, 1, "RAM estimate shown")
+  core.startCrop({ id = "/w/x.jpg", kind = "local", path = "/w/x.jpg", width = 1920, height = 1080 }, "DP-6")
+  local ps = stub.find(stub.lastTree, function(n)
+    return n.type == "pixelStream"
+  end)[1]
+  T.ok(ps ~= nil, "crop pixel stream shown")
+  ps.props.onPointerDown("0.1", "0.5")
+  T.ok(stub.state.crop.active)
+end)
