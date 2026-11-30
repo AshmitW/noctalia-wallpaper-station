@@ -193,6 +193,9 @@ function M.build(core)
       end, "rescan-after-keep")
     end)
   end
+  h.selftest = function()
+    require("./selftest.luau").run(core)
+  end
   h["notification-action"] = function(args)
     if args.action == "keep" then
       for _, ref in pairs(data.current) do
