@@ -16,7 +16,7 @@ function M.build(core)
 
   local function save()
     core.state.markDirty()
-    core.statusDirty = true
+    core.markDirty()
   end
 
   local function currentRef(output)
@@ -213,6 +213,7 @@ function M.build(core)
     end
   end
 
+  require("./ui_handlers.luau").extend(core, h)
   if core.extendHandlers then
     core.extendHandlers(h)
   end

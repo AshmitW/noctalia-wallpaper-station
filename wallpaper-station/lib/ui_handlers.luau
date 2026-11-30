@@ -1,0 +1,335 @@
+--!nonstrict
+local util = require("./util.luau")
+local ipc = require("./ipc.luau")
+local sources = require("./sources.luau")
+local viewsLib = require("./views.luau")
+local wallhaven = require("./wallhaven.luau")
+
+local M = {}
+
+M.PANEL_ID = "ashmitw/wallpaper-station:grid"
+M.MAX_PICKS = 500
+M.QUERY_FIELDS = { "tab", "text", "type", "orientation", "folder", "hue", "sort", "seed", "showGifs" }
+M.WH_FIELDS = { "sfw", "sketchy", "nsfw", "categories", "sorting", "topRange", "atleast", "ratios", "colors", "like" }
+
+local function pickFields(src, fields)
+  local out = {}
+  if type(src) ~= "table" then
+    return out
+  end
+  for _, f in ipairs(fields) do
+    local v = src[f]
+    if type(v) == "string" or type(v) == "number" or type(v) == "boolean" then
+      out[f] = v
+    end
+  end
+  return out
+end
+
+function M.sanitizeQuery(q)
+  local out = pickFields(q, M.QUERY_FIELDS)
+  out.wh = pickFields(type(q) == "table" and q.wh or nil, M.WH_FIELDS)
+  return out
+end
+
+-- A saved search from the browser's current Wallhaven state.
+function M.searchFromState(name, text, wh)
+  wh = type(wh) == "table" and wh or {}
+  return {
+    name = util.trim(tostring(name or "")) ~= "" and util.trim(tostring(name)) or (util.trim(tostring(text or "")) ~= "" and text or "Wallhaven"),
+    query = tostring(text or ""),
+    categories = wallhaven.validCategories(wh.categories),
+    sorting = util.contains(wallhaven.SORTINGS, wh.sorting) and wh.sorting or "toplist",
+    topRange = util.contains(wallhaven.TOP_RANGES, wh.topRange) and wh.topRange or "1M",
+    atleast = type(wh.atleast) == "string" and string.match(wh.atleast, "^%d+x%d+$") and wh.atleast or nil,
+    ratios = type(wh.ratios) == "string" and string.match(wh.ratios, "^[%dx,]+$") and wh.ratios or nil,
+    colors = type(wh.colors) == "string" and string.match(wh.colors, "^%x%x%x%x%x%x$") and wh.colors or nil,
+  }
+end
+
+function M.extend(core, h)
+  local data = core.state.data
+  local station = core.station
+  local cfg = core.cfg
+  local views = viewsLib.new(core)
+  core.views = views
+  core.openState = { grid = false, deck = false, gallery = false, strip = false }
+
+  local function save()
+    core.state.markDirty()
+    core.markDirty()
+  end
+
+  local function refFrom(args)
+    return viewsLib.refFromCard(args.card)
+  end
+
+  local countCache = { key = nil, counts = {} }
+  function core.sourceCounts()
+    local poolSizes = {}
+    for id, pool in pairs(core.remote.pools) do
+      table.insert(poolSizes, id .. "=" .. #pool)
+    end
+    table.sort(poolSizes)
+    local key = table.concat({ tostring(core.library.version), tostring(#data.picks), table.concat(poolSizes, ","), tostring(#data.rotation.sources), tostring(cfg("include_gifs")) }, "|")
+    if countCache.key == key then
+      return countCache.counts
+    end
+    local ctx = station.candidateContext()
+    local counts = {}
+    for _, src in ipairs(data.rotation.sources) do
+      counts[src.id] = #sources.candidates(src, ctx)
+    end
+    countCache = { key = key, counts = counts }
+    return counts
+  end
+
+  core.afterPublish = function()
+    noctalia.state.set("ui", { query = data.ui.query, firstRunDone = data.ui.firstRunDone == true })
+  end
+
+  core.onLibraryChanged = function()
+    views.republishAll()
+  end
+
+  h.query = function(args, parsed)
+    views.query(args, parsed.sender)
+  end
+  h.details = function(args, parsed)
+    views.details(args.id, parsed.sender)
+  end
+  h["ui-state"] = function(args)
+    data.ui.query = M.sanitizeQuery(args.query)
+    core.state.markDirty()
+  end
+  h["apply-item"] = function(args)
+    local ref = refFrom(args)
+    if ref then
+      local out = args.output
+      if out ~= nil and not util.isValidConnector(out) then
+        out = nil
+      end
+      station.applyItem(ref, out)
+    end
+  end
+  h["favorite-item"] = function(args)
+    local ref = refFrom(args)
+    if ref == nil then
+      return
+    end
+    if data.favorites[ref.id] then
+      data.favorites[ref.id] = nil
+      if data.favoriteRefs then
+        data.favoriteRefs[ref.id] = nil
+      end
+    else
+      data.favorites[ref.id] = true
+      if ref.kind == "wallhaven" then
+        data.favoriteRefs = data.favoriteRefs or {}
+        data.favoriteRefs[ref.id] = ref
+      end
+    end
+    views.invalidate()
+    views.republishAll()
+    save()
+  end
+  h["pick-item"] = function(args)
+    local ref = refFrom(args)
+    if ref == nil then
+      return
+    end
+    for i, p in ipairs(data.picks) do
+      if p.id == ref.id then
+        table.remove(data.picks, i)
+        views.republishAll()
+        save()
+        return
+      end
+    end
+    if #data.picks >= M.MAX_PICKS then
+      table.remove(data.picks, 1)
+    end
+    table.insert(data.picks, ref)
+    views.republishAll()
+    station.refill()
+    save()
+  end
+  h["keep-item"] = function(args)
+    local ref = refFrom(args)
+    if ref == nil then
+      return
+    end
+    if ref.kind == "wallhaven" and not (ref.path and noctalia.fileExists(ref.path)) then
+      core.remote.fetchItem(ref, function(path)
+        if path then
+          ref.path = path
+          core.keep(ref)
+        end
+      end, true)
+    else
+      core.keep(ref)
+    end
+  end
+  h["never-item"] = function(args)
+    local ref = refFrom(args)
+    if ref then
+      data.never[ref.id] = true
+      views.invalidate()
+      views.republishAll()
+      save()
+    end
+  end
+  h["reveal-item"] = function(args)
+    local ref = refFrom(args)
+    if ref and ref.path and noctalia.fileExists(ref.path) then
+      noctalia.revealPath(ref.path)
+    end
+  end
+  h["open-source-item"] = function(args)
+    core.openSource(refFrom(args))
+  end
+  h["crop-item"] = function(args)
+    local ref = refFrom(args)
+    if ref and core.startCrop then
+      core.startCrop(ref, args.output)
+    end
+  end
+  h["save-search"] = function(args)
+    local search = M.searchFromState(args.name, args.query, args.wh)
+    table.insert(data.savedSearches, search)
+    if args.addSource ~= false then
+      station.addSource(sources.newSearch(search))
+    end
+    save()
+  end
+  h["source-add"] = function(args)
+    if args.kind == "folder" then
+      local path = util.expand(util.trim(tostring(args.path or "")))
+      local info = util.isAbsolute(path) and noctalia.fileInfo(path) or nil
+      if info == nil or not info.isDir then
+        core.notifyError(util.tr("notify.folder_invalid"), tostring(args.path))
+        return
+      end
+      data.extraFolders = data.extraFolders or {}
+      if not util.contains(data.extraFolders, path) then
+        table.insert(data.extraFolders, path)
+      end
+      station.syncSources()
+      core.rescan()
+    elseif args.kind == "search" then
+      station.addSource(sources.newSearch(M.searchFromState(args.name, args.query, args.wh)))
+    elseif args.kind == "collection" then
+      local user = cfg("wallhaven_username")
+      if not util.isValidId(user) then
+        core.notifyError(util.tr("notify.need_username"), util.tr("notify.need_username_body"))
+        return
+      end
+      if tonumber(args.id) then
+        station.addSource(sources.newCollection(user, tonumber(args.id), tostring(args.label or args.id)))
+      end
+    end
+    save()
+  end
+  h["source-update"] = function(args)
+    if type(args.id) == "string" then
+      station.updateSource(args.id, { enabled = args.enabled, weight = args.weight, recursive = args.recursive })
+    end
+  end
+  h["source-remove"] = function(args)
+    if type(args.id) == "string" then
+      local src = sources.find(data.rotation.sources, args.id)
+      if src and src.kind == "folder" and data.extraFolders and util.removeValue(data.extraFolders, src.path) then
+        station.syncSources()
+      end
+      station.removeSource(args.id)
+      core.remote.dropPool(args.id)
+    end
+  end
+  h["skip-queued"] = function(args)
+    if type(args.slot) == "string" and type(args.id) == "string" then
+      station.skipQueued(args.slot, args.id)
+      station.publishQueue()
+    end
+  end
+  h.collections = function()
+    core.client.collections(function(list, err)
+      noctalia.state.set("collections", { list = list or {}, error = err })
+    end)
+  end
+  h["first-run-done"] = function()
+    data.ui.firstRunDone = true
+    save()
+  end
+  h["open-cache"] = function()
+    noctalia.openPath(core.cacheDir())
+  end
+  h["ui-opened"] = function(args)
+    if core.openState[args.layout] ~= nil then
+      core.openState[args.layout] = true
+    end
+  end
+  h["ui-closed"] = function(args)
+    if core.openState[args.layout] ~= nil then
+      core.openState[args.layout] = false
+    end
+  end
+
+  local function closeLayout(layout)
+    if layout == "grid" then
+      if core.openState.grid then
+        noctalia.togglePanel(M.PANEL_ID)
+        core.openState.grid = false
+      end
+    elseif core.openState[layout] then
+      noctalia.layer.hide(layout)
+      core.openState[layout] = false
+    end
+  end
+
+  -- `open` toggles: asking for the layout that is already open closes it, which is what a
+  -- keybind wants and the only keyboard way out of a layer.
+  h.open = function(args)
+    local layout = args.layout or cfg("default_layout") or "grid"
+    if not util.contains(ipc.LAYOUTS, layout) then
+      layout = "grid"
+    end
+    if core.openState[layout] and args.tab == nil then
+      closeLayout(layout)
+      return
+    end
+    for _, other in ipairs(ipc.LAYOUTS) do
+      if other ~= layout then
+        closeLayout(other)
+      end
+    end
+    if args.tab then
+      data.ui.query = data.ui.query or {}
+      if util.contains({ "local", "wallhaven", "favorites", "picks", "history" }, args.tab) then
+        data.ui.query.tab = args.tab
+      end
+      core.afterPublish()
+    end
+    core.openSeq = (core.openSeq or 0) + 1
+    noctalia.state.set("open_request", { layout = layout, tab = args.tab, seq = core.openSeq })
+    if layout == "grid" then
+      if not core.openState.grid then
+        noctalia.togglePanel(M.PANEL_ID)
+        core.openState.grid = true
+      end
+    else
+      if layout == "strip" then
+        local edge = cfg("strip_position") == "top" and "top" or "bottom"
+        noctalia.layer.configure("strip", { anchors = { edge, "left", "right" } })
+      end
+      noctalia.layer.show(layout)
+      core.openState[layout] = true
+    end
+  end
+  h.close = function()
+    for _, layout in ipairs(ipc.LAYOUTS) do
+      closeLayout(layout)
+    end
+  end
+end
+
+return M

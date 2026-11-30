@@ -1,0 +1,353 @@
+--!nonstrict
+local util = require("./util.luau")
+local libraryLib = require("./library.luau")
+local sources = require("./sources.luau")
+local wallhaven = require("./wallhaven.luau")
+local outputs = require("./outputs.luau")
+
+local M = {}
+
+M.MAX_LIMIT = 120
+M.REPUBLISH_MS = 200
+
+-- Compact card for a UI: everything needed to draw it and to send it back as a ref.
+function M.card(ref, data, extra)
+  local c = {
+    id = ref.id, kind = ref.kind, path = ref.path, thumb = ref.thumb, width = ref.width, height = ref.height,
+    gif = ref.gif == true, color = ref.color, size = ref.size or ref.fileSize, mtime = ref.mtime,
+    fav = data.favorites[ref.id] == true, never = data.never[ref.id] == true,
+    whId = ref.whId, url = ref.url, thumbUrl = ref.thumbUrl, ext = ref.ext, purity = ref.purity,
+    category = ref.category, shortUrl = ref.shortUrl, source = ref.source,
+  }
+  c.name = ref.kind == "wallhaven" and ("wallhaven-" .. tostring(ref.whId)) or util.basename(ref.path or ref.id)
+  if extra then
+    for k, v in pairs(extra) do
+      c[k] = v
+    end
+  end
+  return c
+end
+
+-- Rebuilds a ref from a card a UI sent back; only known fields pass, ids are re-validated.
+function M.refFromCard(card)
+  if type(card) ~= "table" or type(card.id) ~= "string" then
+    return nil
+  end
+  if card.kind == "wallhaven" then
+    if not util.isValidId(card.whId) or card.id ~= "wallhaven:" .. card.whId or not wallhaven.isAllowedUrl(card.url) then
+      return nil
+    end
+    return {
+      id = card.id, kind = "wallhaven", whId = card.whId, url = card.url,
+      thumbUrl = wallhaven.isAllowedUrl(card.thumbUrl) and card.thumbUrl or nil,
+      ext = util.contains({ "jpg", "jpeg", "png", "gif", "webp" }, card.ext) and card.ext or "jpg",
+      width = tonumber(card.width), height = tonumber(card.height), gif = card.gif == true,
+      purity = util.contains(wallhaven.PURITIES, card.purity) and card.purity or "nsfw",
+      shortUrl = "https://wallhaven.cc/w/" .. card.whId, path = card.path, category = card.category,
+    }
+  end
+  if type(card.path) ~= "string" or not util.isAbsolute(card.path) then
+    return nil
+  end
+  return { id = card.path, kind = "local", path = card.path, width = tonumber(card.width), height = tonumber(card.height), gif = util.isGif(card.path), thumb = card.thumb, color = card.color }
+end
+
+function M.clampWindow(offset, limit)
+  offset = math.max(0, math.floor(tonumber(offset) or 0))
+  limit = util.clamp(math.floor(tonumber(limit) or 40), 1, M.MAX_LIMIT)
+  return offset, limit
+end
+
+function M.new(core)
+  local data = core.state.data
+  local cfg = core.cfg
+  local self = { last = {}, localCache = nil, sessions = {}, pendingRepublish = {} }
+
+  local function localKey(args)
+    return table.concat({
+      tostring(core.library.version), tostring(args.text or ""), tostring(args.type or ""), tostring(args.orientation or ""),
+      tostring(args.folder or ""), tostring(args.hue or ""), tostring(args.sort or "name"), tostring(args.seed or ""),
+      tostring(args.showGifs), tostring(cfg("include_gifs")), tostring(self.favVersion or 0),
+    }, "|")
+  end
+
+  local function localList(args, favoritesOnly)
+    local key = localKey(args) .. "|" .. tostring(favoritesOnly)
+    if self.localCache and self.localCache.key == key then
+      return self.localCache.list
+    end
+    local list = libraryLib.query(core.library.items, {
+      text = args.text, type = args.type, orientation = args.orientation, folder = args.folder,
+      hue = tonumber(args.hue), sort = args.sort, seed = args.seed, lastUsed = data.lastUsed,
+      favoritesOnly = favoritesOnly, favorites = data.favorites, never = data.never,
+      includeGifs = cfg("include_gifs") ~= false or args.showGifs == true,
+    })
+    self.localCache = { key = key, list = list }
+    return list
+  end
+
+  function self.invalidate()
+    self.favVersion = (self.favVersion or 0) + 1
+  end
+
+  local function scheduleRepublish(sender)
+    if self.pendingRepublish[sender] then
+      return
+    end
+    self.pendingRepublish[sender] = true
+    core.timers.after(M.REPUBLISH_MS, function()
+      self.pendingRepublish[sender] = nil
+      local args = self.last[sender]
+      if args then
+        self.query(args, sender, true)
+      end
+    end, "republish")
+  end
+
+  local function decorate(cards, sender)
+    for _, c in ipairs(cards) do
+      if c.kind == "local" then
+        local item = core.library.get(c.path)
+        if item then
+          if item.thumb and noctalia.fileExists(item.thumb) then
+            c.thumb = item.thumb
+          else
+            c.thumb = nil
+            core.library.requestThumb(item, true)
+          end
+        end
+      elseif c.kind == "wallhaven" then
+        local tp = core.remote.thumbPath(c)
+        if noctalia.fileExists(tp) then
+          c.thumb = tp
+        else
+          c.thumb = nil
+          core.remote.fetchThumb(c, function(path)
+            if path then
+              scheduleRepublish(sender)
+            end
+          end)
+        end
+        local full = core.remote.fullPath(c)
+        if noctalia.fileExists(full) then
+          c.path = full
+        end
+      end
+      c.pick = self.isPicked(c.id)
+    end
+    return cards
+  end
+
+  function self.isPicked(id)
+    for _, p in ipairs(data.picks) do
+      if p.id == id then
+        return true
+      end
+    end
+    return false
+  end
+
+  local function slice(list, offset, limit, toCard)
+    local out = {}
+    for i = offset + 1, math.min(#list, offset + limit) do
+      table.insert(out, toCard(list[i], i))
+    end
+    return out
+  end
+
+  local function whParams(args)
+    local wh = args.wh or {}
+    local chips = { sfw = wh.sfw ~= false, sketchy = wh.sketchy == true, nsfw = wh.nsfw == true }
+    local list = core.outputsList()
+    local atleast = wh.atleast
+    if atleast == nil or atleast == "auto" then
+      local setting = cfg("min_resolution")
+      if setting == "auto" then
+        local big = outputs.largest(list)
+        atleast = big and outputs.resolutionLabel(big) or nil
+      elseif util.parseResolution(setting) then
+        atleast = setting
+      else
+        atleast = nil
+      end
+    end
+    local ratios = wh.ratios
+    if ratios == nil or ratios == "auto" then
+      local setting = cfg("ratios")
+      ratios = setting == "auto" and outputs.ratioParam(list) or (setting ~= "" and setting or nil)
+    end
+    local q = util.trim(args.text or "")
+    if wh.like and util.isValidId(wh.like) then
+      q = "like:" .. wh.like
+    end
+    return {
+      q = q,
+      categories = wallhaven.validCategories(wh.categories or cfg("categories_default")),
+      purity = wallhaven.purityBits(chips, core.client.key() ~= ""),
+      sorting = wh.sorting or cfg("sorting_default"),
+      topRange = wh.topRange or cfg("toplist_range_default"),
+      atleast = atleast ~= "" and atleast or nil,
+      ratios = ratios,
+      colors = wh.colors,
+      collection = wh.collection,
+    }
+  end
+
+  local function sessionKey(p)
+    return table.concat({ p.q, p.categories, p.purity, p.sorting, p.topRange or "", p.atleast or "", p.ratios or "", p.colors or "", tostring(p.collection or "") }, "|")
+  end
+
+  local function fetchPage(session, sender)
+    if session.loading or (session.lastPage and session.page >= session.lastPage) then
+      return
+    end
+    local blocked = core.client.blockedReason()
+    if blocked then
+      session.error = blocked
+      return
+    end
+    session.loading = true
+    local p = session.params
+    local nextPage = session.page + 1
+    local function done(parsed, err)
+      session.loading = false
+      if parsed == nil then
+        session.error = err
+      else
+        session.error = nil
+        session.page = parsed.page
+        session.lastPage = parsed.lastPage
+        session.total = parsed.total
+        if parsed.seed then
+          session.seed = parsed.seed
+        end
+        local filter = { purities = wallhaven.allowedPurities(p.purity), includeGifs = cfg("include_gifs") ~= false }
+        if p.ratios and p.ratios ~= "" then
+          filter.ratios = wallhaven.parseRatios(p.ratios)
+        end
+        for _, it in ipairs(wallhaven.filterItems(parsed.items, filter)) do
+          if not session.seen[it.id] and not data.never[it.id] then
+            session.seen[it.id] = true
+            table.insert(session.items, it)
+          end
+        end
+      end
+      scheduleRepublish(sender)
+    end
+    if p.collection then
+      core.client.collection(p.collection.user, p.collection.id, nextPage, p.purity, done)
+    else
+      local params = util.copy(p)
+      params.page = nextPage
+      params.seed = session.seed
+      if params.sorting == "random" and params.seed == nil then
+        params.seed = wallhaven.newSeed()
+        session.seed = params.seed
+      end
+      core.client.search(params, done)
+    end
+  end
+
+  function self.query(args, sender, republish)
+    if type(sender) ~= "string" then
+      return
+    end
+    self.last[sender] = args
+    local offset, limit = M.clampWindow(args.offset, args.limit)
+    local tab = args.tab or "local"
+    local result = { reqId = args.reqId, tab = tab, offset = offset, items = {}, total = 0 }
+    if tab == "local" or tab == "favorites" then
+      local list = localList(args, tab == "favorites")
+      result.total = #list
+      result.items = slice(list, offset, limit, function(it)
+        return M.card(sources.itemFromLocal(it), data, { tags = it.tags })
+      end)
+      if tab == "favorites" then
+        local extra = {}
+        for id, ref in pairs(data.favoriteRefs or {}) do
+          if data.favorites[id] then
+            table.insert(extra, ref)
+          end
+        end
+        table.sort(extra, function(a, b)
+          return a.id < b.id
+        end)
+        local base = #list
+        result.total = base + #extra
+        for i = math.max(offset + 1, base + 1), math.min(result.total, offset + limit) do
+          table.insert(result.items, M.card(extra[i - base], data))
+        end
+      end
+      result.scanning = core.library.scanning
+      result.empty = #core.library.items == 0 and "no_folders" or (result.total == 0 and "no_results" or nil)
+    elseif tab == "picks" then
+      result.total = #data.picks
+      result.items = slice(data.picks, offset, limit, function(ref)
+        return M.card(ref, data)
+      end)
+      result.empty = result.total == 0 and "no_picks" or nil
+    elseif tab == "history" then
+      local flat = {}
+      for _, entry in ipairs(data.history) do
+        local seen = {}
+        local outs = util.keys(entry.items)
+        for _, out in ipairs(outs) do
+          local ref = entry.items[out]
+          if ref and not seen[ref.id] then
+            seen[ref.id] = true
+            table.insert(flat, { ref = ref, at = entry.at, outputs = outs })
+          end
+        end
+      end
+      result.total = #flat
+      result.items = slice(flat, offset, limit, function(e)
+        return M.card(e.ref, data, { at = e.at, outputs = e.outputs })
+      end)
+      result.empty = result.total == 0 and "no_history" or nil
+    elseif tab == "wallhaven" then
+      local p = whParams(args)
+      local key = sessionKey(p)
+      local session = self.sessions[sender]
+      if session == nil or session.key ~= key then
+        session = { key = key, params = p, items = {}, seen = {}, page = 0, loading = false }
+        self.sessions[sender] = session
+      end
+      if not republish and offset + limit >= #session.items then
+        fetchPage(session, sender)
+      end
+      result.total = #session.items
+      result.hasMore = session.lastPage == nil or session.page < session.lastPage
+      result.loading = session.loading
+      result.error = session.error or core.client.blockedReason()
+      result.page = session.page
+      result.lastPage = session.lastPage
+      result.remoteTotal = session.total
+      result.items = slice(session.items, offset, limit, function(ref)
+        return M.card(ref, data)
+      end)
+      result.empty = (result.total == 0 and not session.loading) and (result.error or "no_results") or nil
+      result.purityBits = p.purity
+    end
+    result.items = decorate(result.items, sender)
+    noctalia.state.set("result:" .. sender, result)
+  end
+
+  function self.republishAll()
+    for sender in pairs(self.last) do
+      scheduleRepublish(sender)
+    end
+  end
+
+  function self.details(id, sender)
+    if not util.isValidId(id) then
+      return
+    end
+    core.client.details(id, function(d, err)
+      noctalia.state.set("details:" .. sender, { id = id, tags = d and d.tags or {}, uploader = d and d.uploader, source = d and d.source, error = err })
+    end)
+  end
+
+  return self
+end
+
+return M
