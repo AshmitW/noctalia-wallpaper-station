@@ -182,6 +182,10 @@ end
 function noctalia.revealPath(p)
   record("revealPath", p)
 end
+function noctalia.copyToClipboard(text, mime)
+  record("copyToClipboard", text, mime)
+  return true
+end
 function noctalia.openSettings()
   record("openSettings")
 end

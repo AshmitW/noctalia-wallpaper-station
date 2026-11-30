@@ -209,3 +209,48 @@ T.test("exit on disable re-enables surfaces; reload does nothing", function()
   local last = stub.calls("run")
   T.eq(last[#last].a, { "awww", "kill", "-n", "wallpaper-station" })
 end)
+
+T.test("apply wallhaven:<id> fetches details, downloads, then applies", function()
+  seedLibrary(2)
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = T.fixture("wallhaven/wallpaper_detail.json") }
+  end
+  local env, core = boot({})
+  settle(env, 100)
+  env.onIpc("apply", "wallhaven:abc123")
+  settle(env, 300)
+  local http = stub.calls("http")
+  T.ok(string.find(http[#http].a.url, "/w/abc123", 1, true) ~= nil)
+  T.eq(#stub.calls("download"), 1)
+  local sets = stub.calls("setWallpaper")
+  T.eq(#sets, 2)
+  T.ok(string.find(sets[2].b, "/wallhaven/full/", 1, true) ~= nil)
+  T.eq(core.state.data.current["DP-6"].kind, "wallhaven")
+end)
+
+T.test("invalid wallhaven ids never reach the network", function()
+  seedLibrary(2)
+  local env = boot({})
+  settle(env, 100)
+  env.onIpc("apply", "wallhaven:../../etc")
+  settle(env, 100)
+  T.eq(#stub.calls("http"), 0)
+end)
+
+T.test("auto-save copies applied wallhaven images into the save folder", function()
+  seedLibrary(2)
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = T.fixture("wallhaven/wallpaper_detail.json") }
+  end
+  local env = boot({ auto_save = "wallhaven" })
+  settle(env, 100)
+  env.onIpc("apply", "wallhaven:abc123")
+  settle(env, 300)
+  local copied = false
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "cp" and string.find(e.a[5], "/Pictures/Wallpapers/Wallhaven/wallhaven-", 1, true) then
+      copied = true
+    end
+  end
+  T.ok(copied, "cp into save folder")
+end)
