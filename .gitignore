@@ -1,0 +1,7 @@
+/docs/
+/tools/
+/noctalia.d.luau
+/.claude/
+*.part
+*.log
+__pycache__/
