@@ -11,11 +11,12 @@ One place for your wallpapers: browse a local library and Wallhaven, rotate thro
 
 ## Requirements
 
-- `find` for the library scan (required).
+- `find` and `coreutils` (`cp`, `chmod`) for the library scan and cache (required).
 - `awww` for GIFs and the awww renderer. Without it everything is drawn by Noctalia.
 - `ffmpeg` and `ffprobe` for thumbnails, GIF optimization, the video converter and cropping.
 - `python3` for the crop tool.
 - `hyprctl` for the fullscreen check (Hyprland).
+- `xdg-open` to open Wallhaven pages in your browser (otherwise the link is copied).
 
 Fedora: `sudo dnf install awww ffmpeg python3` · Arch: `sudo pacman -S awww ffmpeg python`
 
