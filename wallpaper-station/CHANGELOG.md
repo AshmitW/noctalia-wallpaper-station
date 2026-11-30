@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Video to GIF converter with start, length, fps, size, crop position, dithering and loop smoothing, live estimates, progress and cancel.
+- Watched folder offers new videos for conversion.
+- GIFs are prepared per monitor at the exact pixel size before awww plays them, with an awww memory estimate and warning.
+- Crop to monitor: drag a monitor-shaped box over the image, save the crop and apply it.
+
 ## 0.2.0
 
 - Coverflow deck layer with eased sliding, dimmed backdrop of the selected wallpaper and full screen peek.

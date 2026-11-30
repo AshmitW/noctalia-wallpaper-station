@@ -5,7 +5,7 @@ local util = require("../util.luau")
 local M = {}
 
 M.KEYS = { "status", "current", "deps", "queue", "history", "cache_usage", "rotation_sources", "saved_searches",
-  "convert_jobs", "collections", "ui", "open_request", "selftest" }
+  "convert_jobs", "collections", "ui", "open_request", "selftest", "convert_request", "convert_probe", "crop" }
 
 M.TABS = { "local", "wallhaven", "favorites", "picks", "history" }
 M.SORTS = { "name", "date", "random", "recent", "color" }

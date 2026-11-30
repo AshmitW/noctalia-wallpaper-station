@@ -259,6 +259,8 @@ function core.publishStatus()
   end
   st.colorSource = outputs.colorSource(outputsList(), cfg("color_source_output"))
   st.selftest = core.selftestReport
+  st.gifRamMb = core.gifRamMb
+  st.gifRamWarn = core.gifRamWarn
   st.firstRunDone = state.data.ui.firstRunDone == true
   if core.sourceCounts then
     st.sourceCounts = core.sourceCounts()

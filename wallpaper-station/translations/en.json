@@ -606,5 +606,46 @@
   "layer": {
     "keys_hint": "Type to search · Enter applies · Tab moves focus · arrows on the slider browse",
     "next_tab": "Next tab"
+  },
+  "convert": {
+    "title": "Convert video to GIF",
+    "path": "Video file, e.g. ~/Videos/clip.mp4",
+    "probe": "Read file",
+    "no_info": "Pick a video to see its size, frame rate and length.",
+    "probe_failed": "Could not read this file.",
+    "start": "Start {s} s",
+    "length": "Length {s} s",
+    "fps": "{fps} fps",
+    "size_label": "Size",
+    "width": "Width (px)",
+    "position": "Crop position",
+    "quality": "Dithering",
+    "loop": "Smooth the loop",
+    "frames": "{count} frames",
+    "size": "About {size}",
+    "ram": "awww about {mb} MB",
+    "suggest": "Large for awww. Try {s} s at {fps} fps.",
+    "positions": {
+      "center": "Center",
+      "top": "Top",
+      "bottom": "Bottom",
+      "left": "Left",
+      "right": "Right"
+    },
+    "dithers": {
+      "sierra2_4a": "Sierra (smooth)",
+      "bayer": "Bayer (pattern)",
+      "none": "None (banding)"
+    }
+  },
+  "crop": {
+    "title": "Crop {name} for {output} ({w}x{h})",
+    "hint": "Drag the bright box to choose what stays. Apply saves a copy to the save folder and sets it."
+  },
+  "job": {
+    "running": "converting",
+    "done": "done",
+    "failed": "failed",
+    "cancelled": "cancelled"
   }
 }

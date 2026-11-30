@@ -9,6 +9,7 @@ local preview = require("./lib/ui/preview.luau")
 local rotationView = require("./lib/ui/rotation_view.luau")
 local statusView = require("./lib/ui/status_view.luau")
 local dialogs = require("./lib/ui/dialogs.luau")
+local mediaView = require("./lib/ui/media_view.luau")
 
 local tr = util.tr
 
@@ -56,6 +57,15 @@ end
 model = modelLib.new("grid", function(key)
   if key == "open_request" then
     handleOpenRequest()
+  elseif key == "convert_request" then
+    ui_.dialog = "convert"
+  elseif key == "crop" then
+    local c = model.data.crop
+    if type(c) == "table" and c.active then
+      ui_.dialog = "crop"
+    elseif ui_.dialog == "crop" then
+      ui_.dialog = nil
+    end
   end
   if key == "result" or key == "reset" then
     ui_.selected = math.max(1, math.min(ui_.selected, math.max(1, model.total)))
@@ -320,11 +330,20 @@ render = function()
       ui_.dialog = nil
       render()
     end)
-  elseif ui_.dialog == "convert" and ui_.view.converterNode then
-    content = ui_.view.converterNode(model, ui_.view, function()
+  elseif ui_.dialog == "convert" then
+    content = mediaView.converter(model, ui_.view, function()
       ui_.dialog = nil
       render()
     end)
+  elseif ui_.dialog == "crop" then
+    content = mediaView.crop(model, ui_.view, function()
+      ui_.dialog = nil
+      render()
+    end)
+    if content == nil then
+      ui_.dialog = nil
+      content = browseNode()
+    end
   elseif st.firstRunDone == false and not ui_.view.skipFirstRun then
     content = dialogs.firstRun(model)
   elseif ui_.peek then
@@ -437,13 +456,11 @@ end
 
 function onClose()
   ui_.open = false
+  if ui_.dialog == "crop" then
+    model.send("crop-cancel", {})
+  end
   ui_.dialog = nil
   panel.setWantsSecondTicks(false)
   model.send("ui-closed", { layout = "grid" })
   model.persist()
-end
-
--- Converter dialog is provided by lib/ui/dialogs when the converter module is present.
-if dialogs.converter then
-  ui_.view.converterNode = dialogs.converter
 end

@@ -214,6 +214,7 @@ function M.build(core)
   end
 
   require("./ui_handlers.luau").extend(core, h)
+  require("./media.luau").extend(core, h)
   if core.extendHandlers then
     core.extendHandlers(h)
   end
