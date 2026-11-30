@@ -136,6 +136,23 @@ local function lowerName(item)
   return item.lname
 end
 
+-- Hue buckets and random keys are cached on the item; comparators run thousands of times.
+local function hueOf(item)
+  if item.hueFor ~= item.color then
+    item.hueFor = item.color
+    item.hue = M.hueBucket(item.color) or 99
+  end
+  return item.hue
+end
+
+local function randomKey(item, seed)
+  if item.rseed ~= seed then
+    item.rseed = seed
+    item.rkey = util.hash(seed .. item.path)
+  end
+  return item.rkey
+end
+
 -- Pure query over index items. opts: type ("still"|"gif"), includeGifs, orientation,
 -- folder, favoritesOnly + favorites set, never set, text, hue, sort, seed, lastUsed.
 function M.query(items, opts)
@@ -158,7 +175,7 @@ function M.query(items, opts)
       keep = false
     elseif opts.orientation and opts.orientation ~= "" and M.orientation(it) ~= opts.orientation then
       keep = false
-    elseif opts.hue ~= nil and M.hueBucket(it.color) ~= opts.hue then
+    elseif opts.hue ~= nil and hueOf(it) ~= opts.hue then
       keep = false
     elseif text ~= "" then
       local hay = lowerName(it) .. " " .. string.lower(table.concat(it.tags or {}, " "))
@@ -190,20 +207,23 @@ function M.query(items, opts)
       return ua > ub
     end)
   elseif sort == "color" then
+    for _, it in ipairs(out) do
+      hueOf(it)
+    end
     table.sort(out, function(a, b)
-      local ha, hb = M.hueBucket(a.color) or 99, M.hueBucket(b.color) or 99
+      local ha, hb = a.hue, b.hue
       if ha == hb then
         return a.path < b.path
       end
       return ha < hb
     end)
   elseif sort == "random" then
-    local keyed = {}
+    local seed = opts.seed or ""
     for _, it in ipairs(out) do
-      keyed[it.path] = util.hash((opts.seed or "") .. it.path)
+      randomKey(it, seed)
     end
     table.sort(out, function(a, b)
-      return keyed[a.path] < keyed[b.path]
+      return a.rkey < b.rkey
     end)
   end
   return out
@@ -453,9 +473,12 @@ function M.new(opts)
     return n
   end
 
-  function self.flushIndex()
-    if self.dirtyIndex then
+  -- Thumbnail results arrive one by one; saving the whole index each time would cost a
+  -- full encode per thumbnail, so saves are spaced out unless forced.
+  function self.flushIndex(force)
+    if self.dirtyIndex and (force or util.nowMs() - (self.lastSaveMs or 0) > 30000) then
       self.dirtyIndex = false
+      self.lastSaveMs = util.nowMs()
       self.save()
     end
   end

@@ -508,6 +508,7 @@ end
 
 function onSuspend()
   station.onSuspend()
+  library.flushIndex(true)
   state.flush()
 end
 
@@ -518,7 +519,7 @@ end
 
 function onExit(_signal, reason)
   renderer.shutdown(reason)
-  library.flushIndex()
+  library.flushIndex(true)
   state.flush()
 end
 
