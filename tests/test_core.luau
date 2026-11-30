@@ -254,3 +254,33 @@ T.test("auto-save copies applied wallhaven images into the save folder", functio
   end
   T.ok(copied, "cp into save folder")
 end)
+
+T.test("selftest reports every check and notifies a summary", function()
+  seedLibrary(2)
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = '{"data":[],"meta":{}}' }
+  end
+  local env, core = boot({})
+  settle(env, 100)
+  env.onIpc("selftest", "")
+  settle(env, 300)
+  local report = core.selftestReport
+  T.ok(report ~= nil)
+  local names = {}
+  for _, c in ipairs(report.checks) do
+    names[c.name] = c
+  end
+  for _, n in ipairs({ "dependencies", "cache writable", "state file", "outputs", "compositor events", "noctalia rotation", "awww namespace", "wallhaven" }) do
+    T.ok(names[n] ~= nil, "check " .. n)
+  end
+  T.ok(names.wallhaven.ok)
+  T.eq(stub.state.status.selftest.summary, report.summary)
+  local found = false
+  for _, n in ipairs(stub.notifications) do
+    if n.title == "notify.selftest_title" then
+      found = true
+    end
+  end
+  T.ok(found)
+  T.eq(#stub.calls("http"), 1, "one wallhaven request")
+end)
