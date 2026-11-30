@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1
+
+- Disabling the plugin no longer leaves monitors without a wallpaper; awww keeps drawing and the new `restore` verb hands back explicitly.
+- Outputs awww stops showing (daemon crash, monitor replug) return to Noctalia automatically.
+- Refused background commands no longer leave scans, rotation or downloads stuck; a failed request no longer stops Wallhaven rotation.
+- Switching the renderer to Noctalia hands awww outputs back.
+- Faster rotation picks on large libraries; thumbnails no longer invalidate every query.
+- Rotation weight slider saves its value; Keep moves to Ctrl+K and Shift+Tab works in the grid.
+- The filmstrip no longer takes all keyboard input; monitor ratios snap to Wallhaven's standard ones.
+- Cache cleanup only ever touches the plugin's own cache folders.
+
 ## 0.4.0
 
 - Self-test from the Status screen or the `selftest` verb: dependencies, cache, state, outputs, compositor events, Noctalia rotation conflict, awww and Wallhaven.

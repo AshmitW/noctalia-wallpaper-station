@@ -39,7 +39,7 @@ Click the bar widget (`ashmitw/wallpaper-station:widget`) or toggle the panel:
 noctalia msg panel-toggle ashmitw/wallpaper-station:grid
 ```
 
-The control center tile pauses rotation on click and cycles presets on right click. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to rotation, `/` searches and `.` opens the actions.
+The control center tile pauses rotation on click and cycles presets on right click. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to rotation, Ctrl+K keeps, `x` hides, `c` crops, `/` searches and `.` opens the actions.
 
 ## Settings
 
@@ -51,9 +51,11 @@ Each setting is described on the plugin's settings page. Rotation sources, weigh
 noctalia msg plugin ashmitw/wallpaper-station:core all <verb> [payload]
 ```
 
-Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>`, `rescan`, `clear-cache`, `save-cached`, `selftest`.
+Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>`, `rescan`, `clear-cache`, `save-cached`, `selftest`, `restore` (show Noctalia's wallpaper on every monitor and stop awww).
 
 Example keybinds: Super+W `open`, Super+Shift+W `open grid wallhaven`, Super+Alt+N `next`, Super+Alt+P `prev`, Super+Alt+K `keep`, Super+Alt+Space `toggle-pause`, Super+Alt+M `cycle-preset`. Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard.
+
+When you disable the plugin, awww keeps drawing until Noctalia restarts. Run `restore` first for a clean hand-back.
 
 ## Notes
 

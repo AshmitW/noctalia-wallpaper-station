@@ -1,6 +1,6 @@
 id = "ashmitw/wallpaper-station"
 name = "Wallpaper Station"
-version = "0.4.0"
+version = "0.4.1"
 plugin_api = 56
 author = "ashmitw"
 license = "MIT"
@@ -578,8 +578,8 @@ capture_keys = [
   "Left", "Right", "Up", "Down", "h", "j", "k", "l",
   "Prior", "Next", "Home", "End",
   "Return", "shift+Return", "space",
-  "f", "p", "shift+k", "x", "c",
-  "slash", "period", "Tab", "shift+Tab",
+  "f", "p", "ctrl+k", "x", "c",
+  "slash", "period", "Tab", "shift+ISO_Left_Tab",
 ]
 
 [[layer]]
@@ -606,7 +606,7 @@ entry = "strip.luau"
 layer = "top"
 anchors = ["bottom", "left", "right"]
 height = 220
-keyboard = "exclusive"
+keyboard = "on_demand"
 output = "focused"
 
 [[widget]]
