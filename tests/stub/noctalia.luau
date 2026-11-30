@@ -391,6 +391,91 @@ for _, k in ipairs({ "column", "row", "scroll", "dragSource", "dropZone", "box",
   ui[k] = node(k)
 end
 
+-- Entry-kind globals. Each records into the log; panel/layer keep the last rendered tree.
+function stub.entryGlobals(kind)
+  local g = {}
+  g.panel = {
+    render = function(tree)
+      stub.lastTree = tree
+      stub.renders = (stub.renders or 0) + 1
+    end,
+    close = function()
+      record("panel.close")
+    end,
+    openContextMenu = function(req)
+      record("panel.openContextMenu", req)
+      return stub.contextMenuOk == true
+    end,
+    setWantsSecondTicks = function() end,
+    setNeedsFrameTick = function(v)
+      stub.frameTick = v
+    end,
+  }
+  g.layer = {
+    render = function(tree)
+      stub.lastTree = tree
+      stub.renders = (stub.renders or 0) + 1
+    end,
+    setNeedsFrameTick = function(v)
+      stub.frameTick = v
+    end,
+    outputName = function()
+      return "DP-6"
+    end,
+  }
+  g.barWidget = {
+    setText = function(t)
+      stub.barText = t
+    end,
+    setGlyph = function(n)
+      stub.barGlyph = n
+    end,
+    setTooltip = function(t)
+      stub.barTooltip = t
+    end,
+    outputName = function()
+      return "DP-6"
+    end,
+    isVertical = function()
+      return false
+    end,
+  }
+  g.shortcut = {
+    setLabel = function(l)
+      stub.tileLabel = l
+    end,
+    setIcon = function() end,
+    setActive = function(a)
+      stub.tileActive = a
+    end,
+    setEnabled = function(e)
+      stub.tileEnabled = e
+    end,
+  }
+  return g
+end
+
+-- Depth-first search of a rendered tree.
+function stub.find(tree, pred, out)
+  out = out or {}
+  if type(tree) ~= "table" then
+    return out
+  end
+  if pred(tree) then
+    table.insert(out, tree)
+  end
+  for _, c in ipairs(tree.children or {}) do
+    stub.find(c, pred, out)
+  end
+  return out
+end
+
+function stub.byKey(tree, key)
+  return stub.find(tree, function(n)
+    return n.props and n.props.key == key
+  end)[1]
+end
+
 stub.noctalia = noctalia
 stub.ui = ui
 stub.reset()

@@ -1,0 +1,298 @@
+--!nonstrict
+local virtual = T.plugin("lib/ui/virtual.luau")
+local views = T.plugin("lib/views.luau")
+local stub = T.stub
+
+T.test("virtual window renders visible rows plus one buffer row", function()
+  -- 100 rows of 150 px, 600 px viewport.
+  T.eq({ virtual.window(0, 600, 150, 100, 1) }, { 1, 5 })
+  T.eq({ virtual.window(1500, 600, 150, 100, 1) }, { 10, 15 })
+  T.eq({ virtual.window(14400, 600, 150, 100, 1) }, { 96, 100 })
+  T.eq({ virtual.window(0, 600, 150, 0, 1) }, { 1, 0 })
+  T.eq({ virtual.window(75, 600, 150, 3, 1) }, { 1, 3 })
+end)
+
+T.test("spacers and item ranges cover the whole list", function()
+  local first, last = virtual.window(1500, 600, 150, 100, 1)
+  local above, below = virtual.spacers(first, last, 100, 150)
+  T.eq(above + (last - first + 1) * 150 + below, 100 * 150)
+  T.eq({ virtual.itemRange(10, 15, 4, 398) }, { 37, 60 })
+  T.eq({ virtual.itemRange(99, 100, 4, 398) }, { 393, 398 })
+  T.eq(virtual.rowCount(398, 4), 100)
+end)
+
+T.test("columns and card width", function()
+  T.eq(virtual.columns(756, 200, 10, 0), 3)
+  T.eq(virtual.columns(756, 200, 10, 5), 5)
+  T.eq(virtual.fitCardWidth(756, 3, 10), 245)
+end)
+
+T.test("keyboard moves stay inside the grid", function()
+  T.eq(virtual.move(1, "left", 4, 10), 1)
+  T.eq(virtual.move(1, "down", 4, 10), 5)
+  T.eq(virtual.move(9, "down", 4, 10), 10)
+  T.eq(virtual.move(5, "pagedown", 4, 100, 3), 17)
+  T.eq(virtual.move(5, "end", 4, 100), 100)
+  T.eq(virtual.move(50, "home", 4, 100), 1)
+end)
+
+T.test("coverflow transforms are symmetric and fade out", function()
+  local tx0, s0, r0, o0 = virtual.coverflow(0, 300)
+  T.eq({ tx0, s0, r0, o0 }, { 0, 1, 0, 1 })
+  local txl, sl, rl = virtual.coverflow(-1, 300)
+  local txr, sr, rr = virtual.coverflow(1, 300)
+  T.eq(txl, -txr)
+  T.eq(sl, sr)
+  T.eq(rl, -rr)
+  T.ok(sr < 1)
+  local _, _, _, far = virtual.coverflow(5, 300)
+  T.eq(far, 0)
+  local a = virtual.coverflow(1.5, 300)
+  local b = virtual.coverflow(2, 300)
+  T.ok(b > a, "monotonic")
+end)
+
+T.test("ease converges and snaps when animations are off", function()
+  T.eq({ virtual.ease(0, 1, 16, 0) }, { 1, true })
+  local v, done = 0, false
+  for _ = 1, 200 do
+    v, done = virtual.ease(v, 1, 16, 1)
+    if done then
+      break
+    end
+  end
+  T.ok(done)
+  T.eq(v, 1)
+end)
+
+T.test("strip window", function()
+  T.eq({ virtual.stripWindow(0, 6, 100, 2) }, { 1, 8 })
+  T.eq({ virtual.stripWindow(50, 6, 100, 2) }, { 49, 58 })
+end)
+
+T.test("refFromCard validates what comes back from a UI", function()
+  T.eq(views.refFromCard({ id = "wallhaven:abc", kind = "wallhaven", whId = "abc", url = "https://w.wallhaven.cc/full/ab/wallhaven-abc.jpg" }).kind, "wallhaven")
+  T.eq(views.refFromCard({ id = "wallhaven:abc", kind = "wallhaven", whId = "abc", url = "https://evil.example/x.jpg" }), nil)
+  T.eq(views.refFromCard({ id = "wallhaven:zzz", kind = "wallhaven", whId = "abc", url = "https://w.wallhaven.cc/full/ab/x.jpg" }), nil)
+  T.eq(views.refFromCard({ id = "x", kind = "local", path = "relative.png" }), nil)
+  T.eq(views.refFromCard({ id = "/w/a.png", kind = "local", path = "/w/a.png" }).path, "/w/a.png")
+end)
+
+-- Integration: the real core and the real grid share the stubbed state channel.
+local LIB = "/home/test/Pictures/Wallpapers"
+
+local function seed(n)
+  local items = {}
+  for i = 1, n do
+    local p = string.format("%s/img%03d.jpg", LIB, i)
+    table.insert(items, { path = p, mtime = i, size = 1000, width = 2560, height = 1440, thumb = "/thumbs/" .. i .. ".webp" })
+    stub.fs[p] = { content = "x" }
+    stub.fs["/thumbs/" .. i .. ".webp"] = { content = "t" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+end
+
+local function bootBoth(n, config)
+  seed(n)
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true }
+  for k, v in pairs(config or {}) do
+    stub.config[k] = v
+  end
+  local coreEnv = T.entry("core.luau")
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  return coreEnv.wallpaperStation, grid, coreEnv
+end
+
+local function countRows(tree)
+  return #stub.find(tree, function(n)
+    return n.props.key and string.match(n.props.key, "^row%-%d+$") ~= nil
+  end)
+end
+
+T.test("grid renders only the visible window of a large library", function()
+  local core, grid = bootBoth(400, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  local tree = stub.lastTree
+  T.ok(tree ~= nil, "rendered")
+  local rows = countRows(tree)
+  T.ok(rows > 0 and rows <= 8, "rendered rows: " .. rows)
+  local images = stub.find(tree, function(n)
+    return n.type == "image"
+  end)
+  T.ok(#images > 0 and #images <= 40, "image nodes: " .. #images)
+  local above = stub.byKey(tree, "sp-above")
+  local below = stub.byKey(tree, "sp-below")
+  T.eq(above.props.height, 0)
+  T.ok(below.props.height > 10000, "spacer stands in for the rest")
+end)
+
+T.test("scrolling moves the window and keeps total height", function()
+  local core, grid = bootBoth(400, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  local scroll = stub.byKey(stub.lastTree, "grid-scroll")
+  local function total(tree)
+    local a = stub.byKey(tree, "sp-above").props.height
+    local b = stub.byKey(tree, "sp-below").props.height
+    local rowH = stub.find(tree, function(n)
+      return n.props.key and string.match(n.props.key, "^row%-%d+$") ~= nil
+    end)[1].props.height
+    return a + b + countRows(tree) * rowH, rowH
+  end
+  local before, rowH = total(stub.lastTree)
+  scroll.props.onScroll(tostring(rowH * 40), tostring(before - 600))
+  stub.flush()
+  local tree = stub.lastTree
+  T.ok(stub.byKey(tree, "row-41") ~= nil, "row 41 rendered after scroll")
+  T.eq(stub.byKey(tree, "row-1"), nil, "row 1 dropped")
+  T.eq(total(tree), before)
+end)
+
+T.test("keyboard navigation, apply and actions go through core", function()
+  local core, grid = bootBoth(30, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  grid.onKey("Right", true)
+  grid.onKey("Right", false)
+  grid.onKey("Down", true)
+  grid.onKey("Return", true)
+  stub.flush()
+  local sets = stub.calls("setWallpaper")
+  T.eq(#sets, 2)
+  T.ok(string.find(sets[2].b, "img", 1, true) ~= nil)
+  grid.onKey("f", true)
+  T.ok(next(core.state.data.favorites) ~= nil, "favorite stored in core")
+  grid.onKey("p", true)
+  T.eq(#core.state.data.picks, 1)
+  grid.onKey("Tab", true)
+  T.eq(core.state.data.ui.query.tab, "wallhaven")
+end)
+
+T.test("rotation and status screens render", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("rotation")
+  T.ok(stub.byKey(stub.lastTree, "preset-local") ~= nil, "preset chips on rotation screen")
+  local toggle = stub.find(stub.lastTree, function(n)
+    return n.type == "toggle"
+  end)[1]
+  toggle.props.onChange("false")
+  T.eq(core.state.data.rotation.sources[1].enabled, false)
+  T.eq(core.state.data.rotation.preset, "custom")
+  grid.onOpen("status")
+  T.ok(#stub.find(stub.lastTree, function(n)
+    return n.type == "label" and n.props.text == "awww"
+  end) == 1, "dependency rows")
+end)
+
+T.test("first run card shows until dismissed", function()
+  local core, grid = bootBoth(5, {})
+  grid.onOpen(nil)
+  local done = stub.find(stub.lastTree, function(n)
+    return n.type == "button" and n.props.text == "firstrun.done"
+  end)[1]
+  T.ok(done ~= nil)
+  done.props.onClick()
+  T.eq(core.state.data.ui.firstRunDone, true)
+end)
+
+T.test("context menu falls back to an in-panel menu", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  local menu = stub.byKey(stub.lastTree, "menu-" .. LIB .. "/img001.jpg")
+  T.ok(menu ~= nil, "menu button on card")
+  menu.props.onRightClick()
+  T.eq(#stub.calls("panel.openContextMenu"), 1)
+  T.ok(stub.byKey(stub.lastTree, "m-apply") ~= nil, "fallback menu rendered")
+  stub.byKey(stub.lastTree, "m-apply@DP-5").props.onClick()
+  local sets = stub.calls("setWallpaper")
+  T.eq(sets[#sets].a, "DP-5")
+end)
+
+T.test("open toggles the grid panel and passes the tab", function()
+  local core = bootBoth(5, {})
+  core.run({ verb = "open", args = { layout = "grid", tab = "wallhaven" } })
+  T.eq(#stub.calls("togglePanel"), 1)
+  T.eq(stub.state.open_request.tab, "wallhaven")
+  core.run({ verb = "open", args = { layout = "grid" } })
+  T.eq(#stub.calls("togglePanel"), 2, "second open closes")
+  core.run({ verb = "open", args = { layout = "strip" } })
+  local cfgCall = stub.calls("layer.configure")[1]
+  T.eq(cfgCall.b.anchors, { "bottom", "left", "right" })
+  T.eq(stub.calls("layer.show")[1].a, "strip")
+end)
+
+T.test("bar widget tooltip and clicks; tile toggles pause", function()
+  local core, _, coreEnv = bootBoth(5, { rotation_enabled = true })
+  local w = T.entry("widget.luau", stub.entryGlobals("widget"))
+  T.ok(type(stub.barTooltip) == "table")
+  w.onRightClick()
+  T.eq(#stub.calls("setWallpaper"), 2)
+  local tile = T.entry("tile.luau", stub.entryGlobals("shortcut"))
+  T.eq(stub.tileActive, true)
+  tile.onClick()
+  coreEnv.update()
+  T.eq(core.state.data.rotation.paused, true)
+  T.eq(stub.tileActive, false)
+  tile.onRightClick()
+  coreEnv.update()
+  T.eq(core.state.data.rotation.preset, "wallhaven")
+end)
+
+T.test("End jumps to the last item without rendering everything in between", function()
+  local core, grid = bootBoth(400, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  grid.onKey("End", true)
+  local tree = stub.lastTree
+  T.ok(countRows(tree) <= 8, "rows rendered: " .. countRows(tree))
+  local scroll = stub.byKey(tree, "grid-scroll")
+  T.ok(scroll.props.revealKey ~= nil and stub.byKey(tree, scroll.props.revealKey) ~= nil, "reveal target is rendered")
+end)
+
+T.test("every static translation key exists in en.json", function()
+  local function readAll(p)
+    local f = io.open(p, "rb")
+    local s = f:read("a")
+    f:close()
+    return s
+  end
+  local en = noctalia.json.decode(readAll(T.PLUGIN .. "/translations/en.json"))
+  local function resolve(key)
+    local node = en
+    for part in string.gmatch(key, "[^.]+") do
+      if type(node) ~= "table" then
+        return nil
+      end
+      node = node[part]
+    end
+    return node
+  end
+  local p = io.popen('find "' .. T.PLUGIN .. '" -name "*.luau"')
+  local missing = {}
+  for file in p:lines() do
+    local src = readAll(file)
+    for key in string.gmatch(src, 'tr%("([%w_.%-]+)"[,)]') do
+      if type(resolve(key)) ~= "string" then
+        table.insert(missing, key)
+      end
+    end
+    for key in string.gmatch(src, '"(reason%.[%w_]+)"') do
+      if type(resolve(key)) ~= "string" then
+        table.insert(missing, key)
+      end
+    end
+  end
+  p:close()
+  T.eq(missing, {})
+end)

@@ -114,7 +114,7 @@ T.test("fetchItem prefers a kept copy and refuses foreign urls", function()
   r.fetchItem(bad, function(_, e)
     err = e
   end)
-  T.eq(err, "untrusted url")
+  T.eq(err, "untrusted_url")
 end)
 
 T.test("random search source carries the seed and filters by rotation purity", function()
