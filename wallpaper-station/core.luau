@@ -255,7 +255,7 @@ function core.publishStatus()
   st.outputs = {}
   for _, o in ipairs(outputsList()) do
     st.drawnBy[o.name] = renderer.drawnBy(o.name)
-    table.insert(st.outputs, { name = o.name, width = o.width, height = o.height })
+    table.insert(st.outputs, { name = o.name, width = o.width, height = o.height, logicalWidth = o.logicalWidth, logicalHeight = o.logicalHeight, scale = o.scale })
   end
   st.colorSource = outputs.colorSource(outputsList(), cfg("color_source_output"))
   st.selftest = core.selftestReport

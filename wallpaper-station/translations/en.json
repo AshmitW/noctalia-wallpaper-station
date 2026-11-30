@@ -351,7 +351,8 @@
     "start": "Convert",
     "stop": "Cancel conversion",
     "apply_crop": "Apply crop",
-    "close": "Close"
+    "close": "Close",
+    "peek": "Full screen preview"
   },
   "tab": {
     "local": "Local",
@@ -456,7 +457,8 @@
     "rate_limited": "Wallhaven asked us to slow down. Trying again shortly.",
     "action": {
       "no_results": "Clear filters"
-    }
+    },
+    "loading": "Loading…"
   },
   "error": {
     "network": "Network error",
@@ -600,5 +602,9 @@
     "resolution": "Resolution",
     "preset": "Preset",
     "next": "Next change"
+  },
+  "layer": {
+    "keys_hint": "Type to search · Enter applies · Tab moves focus · arrows on the slider browse",
+    "next_tab": "Next tab"
   }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Coverflow deck layer with eased sliding, dimmed backdrop of the selected wallpaper and full screen peek.
+- Filmstrip layer docked to the bottom or top edge.
+- Fullscreen gallery layer with a virtualized grid, full details preview and color ribbon.
+- Layers browse with the focused search field, Tab focus and an arrow-key scrubber; `open` toggles them.
+
 ## 0.1.0
 
 - Grid panel with Local, Wallhaven, Favorites, Picks and History tabs, a virtualized grid, preview pane and keyboard map.

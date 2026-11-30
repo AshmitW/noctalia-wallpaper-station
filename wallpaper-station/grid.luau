@@ -37,13 +37,25 @@ local model
 
 local function render() end
 
+local handledSeq = 0
+-- `open` from IPC or a layer can name a tab or the rotation/status screen.
+local function handleOpenRequest()
+  local req = model and model.data.open_request
+  if type(req) ~= "table" or req.layout ~= "grid" or (req.seq or 0) <= handledSeq then
+    return
+  end
+  handledSeq = req.seq or 0
+  if req.tab == "rotation" or req.tab == "status" then
+    ui_.screen = req.tab
+  elseif req.tab then
+    ui_.screen = "browse"
+    model.setTab(req.tab)
+  end
+end
+
 model = modelLib.new("grid", function(key)
   if key == "open_request" then
-    local req = model.data.open_request
-    if type(req) == "table" and req.layout == "grid" and req.tab then
-      ui_.screen = "browse"
-      model.setTab(req.tab)
-    end
+    handleOpenRequest()
   end
   if key == "result" or key == "reset" then
     ui_.selected = math.max(1, math.min(ui_.selected, math.max(1, model.total)))
@@ -408,6 +420,7 @@ function onOpen(context)
   ui_.open = true
   ui_.peek = false
   ui_.menu = false
+  handleOpenRequest()
   if type(context) == "string" then
     if util.contains(modelLib.TABS, context) then
       ui_.screen = "browse"
