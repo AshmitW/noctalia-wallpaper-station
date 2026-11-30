@@ -1,0 +1,5 @@
+{
+  "luau-lsp.types.definitionFiles": ["noctalia.d.luau"],
+  "luau-lsp.platform.type": "standard",
+  "luau-lsp.require.mode": "relativeToFile"
+}
