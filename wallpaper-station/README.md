@@ -1,6 +1,6 @@
 # Wallpaper Station
 
-One place for your wallpapers: browse a local library and Wallhaven, rotate through weighted sources, and play animated GIFs through awww while Noctalia keeps generating theme colors.
+One place for your wallpapers: browse your folders and Wallhaven, rotate through weighted sources, and play animated GIFs through awww while Noctalia keeps generating your theme colors.
 
 ## Plugin
 
@@ -9,30 +9,41 @@ One place for your wallpapers: browse a local library and Wallhaven, rotate thro
 | ID | `ashmitw/wallpaper-station` |
 | Entries | Service: `core`; panel: `grid`; layers: `deck`, `gallery`, `strip`; bar widget: `widget`; shortcut: `tile` |
 
+## Features
+
+- Grid panel, coverflow deck, filmstrip and fullscreen gallery, all virtualized for large libraries.
+- Local library with thumbnails, favorites, never-show, folder tags, sorting and a color ribbon.
+- Wallhaven search with purity, category, toplist, ratio and color filters, saved searches and collections.
+- Weighted rotation over folders, saved searches, collections and hand-picked wallpapers, with Local, Wallhaven and Mixed presets.
+- Per-monitor wallpapers matched to each monitor's shape, with the theme colors taken from the monitor you choose.
+- GIFs play through awww and are pre-scaled per monitor; rotation and GIFs pause while a window is fullscreen.
+- Video to GIF converter with size and memory estimates, and crop to monitor.
+- Status screen with a self-test.
+
 ## Requirements
 
-- `find` and `coreutils` (`cp`, `chmod`) for the library scan and cache (required).
-- `awww` for GIFs and the awww renderer. Without it everything is drawn by Noctalia.
-- `ffmpeg` and `ffprobe` for thumbnails, GIF optimization, the video converter and cropping.
+- `find` and `coreutils` for the library scan and cache (required).
+- `awww` for GIFs. Without it, everything is drawn by Noctalia and GIFs show their first frame.
+- `ffmpeg` and `ffprobe` for thumbnails, GIF preparation, the converter and cropping.
 - `python3` for the crop tool.
-- `hyprctl` for the fullscreen check (Hyprland).
-- `xdg-open` to open Wallhaven pages in your browser (otherwise the link is copied).
+- `hyprctl` for the fullscreen check on Hyprland.
+- `xdg-open` to open Wallhaven pages (otherwise the link is copied).
 
 Fedora: `sudo dnf install awww ffmpeg python3` · Arch: `sudo pacman -S awww ffmpeg python`
 
 ## Usage
 
-Open the browser with the bar widget or:
+Click the bar widget (`ashmitw/wallpaper-station:widget`) or toggle the panel:
 
 ```sh
 noctalia msg panel-toggle ashmitw/wallpaper-station:grid
 ```
 
-Add the bar widget as `ashmitw/wallpaper-station:widget` and the control center tile under Settings → Control Center.
+The control center tile pauses rotation on click and cycles presets on right click. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to rotation, `/` searches and `.` opens the actions.
 
 ## Settings
 
-Every setting is described on the plugin's settings page. Rotation sources, weights and presets live in the Rotation screen.
+Each setting is described on the plugin's settings page. Rotation sources, weights and presets are edited in the Rotation screen. Turn on Dry run for a first test: rotation and Apply then only log what they would do.
 
 ## IPC
 
@@ -40,6 +51,16 @@ Every setting is described on the plugin's settings page. Rotation sources, weig
 noctalia msg plugin ashmitw/wallpaper-station:core all <verb> [payload]
 ```
 
+Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>`, `rescan`, `clear-cache`, `save-cached`, `selftest`.
+
+Example keybinds: Super+W `open`, Super+Shift+W `open grid wallhaven`, Super+Alt+N `next`, Super+Alt+P `prev`, Super+Alt+K `keep`, Super+Alt+Space `toggle-pause`, Super+Alt+M `cycle-preset`. Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard.
+
 ## Notes
 
-Network: only `wallhaven.cc`, `w.wallhaven.cc` and `th.wallhaven.cc`.
+What this plugin does on your system:
+
+- Network: only `wallhaven.cc` (API), `w.wallhaven.cc` (images) and `th.wallhaven.cc` (thumbnails). The API key is sent only in the `X-API-Key` header.
+- Writes: its data folder (state and library index), the cache folder (default `~/.cache/wallpaper-station`), the save folder when you keep or download, and the converter output folder.
+- Runs: `sh` (bundled scan script, process wrapper), `awww-daemon` and `awww` in their own `wallpaper-station` namespace, `ffmpeg`/`ffprobe`, `find`, `cp`, `chmod`, `kill` (to cancel conversions), `hyprctl`, `python3` (bundled crop helper) and `xdg-open`.
+
+Credits: Wallhaven API handling and the crop helper are adapted from the official `noctalia/wallhaven` plugin (MIT). License: MIT.

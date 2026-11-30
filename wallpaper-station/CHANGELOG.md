@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Self-test from the Status screen or the `selftest` verb: dependencies, cache, state, outputs, compositor events, Noctalia rotation conflict, awww and Wallhaven.
+- Faster color and random sorting on large libraries; library index saves are batched.
+- Store page README.
+
 ## 0.3.0
 
 - Video to GIF converter with start, length, fps, size, crop position, dithering and loop smoothing, live estimates, progress and cancel.
