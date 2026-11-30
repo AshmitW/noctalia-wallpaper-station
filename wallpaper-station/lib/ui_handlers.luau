@@ -71,7 +71,7 @@ function M.extend(core, h)
       table.insert(poolSizes, id .. "=" .. #pool)
     end
     table.sort(poolSizes)
-    local key = table.concat({ tostring(core.library.version), tostring(#data.picks), table.concat(poolSizes, ","), tostring(#data.rotation.sources), tostring(cfg("include_gifs")) }, "|")
+    local key = table.concat({ tostring(core.library.listVersion), tostring(util.count(data.never)), tostring(#data.picks), table.concat(poolSizes, ","), tostring(#data.rotation.sources), tostring(cfg("include_gifs")) }, "|")
     if countCache.key == key then
       return countCache.counts
     end

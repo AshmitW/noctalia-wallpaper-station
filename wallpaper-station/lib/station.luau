@@ -94,11 +94,32 @@ function M.new(ctx)
     return true
   end
 
+  -- Candidate lists are rebuilt only when their inputs change; a refill can pick many times
+  -- in one callback and each rebuild walks the whole library.
+  local candCache = { key = nil, bySrc = {} }
+  local function candidateKey()
+    local pools = {}
+    for id, pool in pairs((ctx.getPools and ctx.getPools()) or ctx.pools or {}) do
+      table.insert(pools, id .. "=" .. #pool)
+    end
+    table.sort(pools)
+    for _, src in ipairs(data.rotation.sources) do
+      table.insert(pools, src.id .. ":" .. tostring(src.recursive))
+    end
+    return table.concat({ tostring(ctx.library.listVersion), tostring(util.count(data.never)), tostring(#data.picks),
+      table.concat(pools, ","), tostring(cfg("include_gifs")), tostring(cfg("rotation_purity")) }, "|")
+  end
+
   function self.pickFor(slot, exclude)
-    local cctx = self.candidateContext()
-    local cache = {}
+    local key = candidateKey()
+    if candCache.key ~= key then
+      candCache = { key = key, bySrc = {} }
+    end
+    local cctx = nil
+    local cache = candCache.bySrc
     local function cands(src)
       if cache[src.id] == nil then
+        cctx = cctx or self.candidateContext()
         cache[src.id] = sources.candidates(src, cctx)
       end
       return cache[src.id]

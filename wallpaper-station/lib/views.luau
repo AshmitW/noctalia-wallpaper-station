@@ -65,7 +65,7 @@ function M.new(core)
 
   local function localKey(args)
     return table.concat({
-      tostring(core.library.version), tostring(args.text or ""), tostring(args.type or ""), tostring(args.orientation or ""),
+      tostring(core.library.listVersion), tostring(args.text or ""), tostring(args.type or ""), tostring(args.orientation or ""),
       tostring(args.folder or ""), tostring(args.hue or ""), tostring(args.sort or "name"), tostring(args.seed or ""),
       tostring(args.showGifs), tostring(cfg("include_gifs")), tostring(self.favVersion or 0),
     }, "|")
