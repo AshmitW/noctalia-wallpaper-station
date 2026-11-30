@@ -1,0 +1,148 @@
+--!nonstrict
+local theme = require("./theme.luau")
+local util = require("../util.luau")
+
+local M = {}
+local tr = util.tr
+
+local TOOLS = { "awww", "awww-daemon", "ffmpeg", "ffprobe", "python3", "find", "hyprctl" }
+local CACHE_CATS = { "thumbs", "wallhaven", "gif-scaled", "crops-tmp", "convert-tmp" }
+
+local function section(title, children)
+  local list = { ui.label({ text = title, fontSize = theme.font.title, fontWeight = "bold" }) }
+  for _, c in ipairs(children) do
+    table.insert(list, c)
+  end
+  return ui.column({ gap = 6, padding = 12, radius = theme.radius(12), fill = theme.colors.panel }, list)
+end
+
+local function kv(k, v, color)
+  return ui.row({ gap = 8 }, {
+    ui.label({ text = k, width = 170, fontSize = theme.font.small, color = theme.colors.muted }),
+    ui.label({ text = v, flexGrow = 1, fontSize = theme.font.small, color = color or theme.colors.text, maxLines = 3 }),
+  })
+end
+
+function M.render(model, view)
+  local st = model.status()
+  local deps = model.data.deps or {}
+  local found = deps.found or {}
+  local hints = deps.hints or {}
+
+  local depRows = {}
+  for _, tool in ipairs(TOOLS) do
+    local ok = found[tool] == true
+    table.insert(depRows, ui.row({ gap = 8, align = "center" }, {
+      ui.glyph({ name = ok and "circle-check" or "circle-x", size = 14, color = ok and theme.accent() or theme.colors.error }),
+      ui.label({ text = tool, width = 110, fontSize = theme.font.small }),
+      ui.label({ text = ok and tr("status.found") or (hints[tool] and tr("status.install", { cmd = hints[tool] }) or tr("status.missing")),
+        flexGrow = 1, fontSize = theme.font.small, color = ok and theme.colors.muted or theme.colors.error }),
+    }))
+  end
+  table.insert(depRows, kv(tr("status.compositor"), tostring(deps.compositor or "?") .. (st.compositorSubscribed and "" or ("  ·  " .. tr("status.no_events")))))
+
+  local rendRows = {
+    kv(tr("status.renderer_setting"), tr("settings.renderer.options." .. tostring(st.rendererSetting or "hybrid"))),
+    kv(tr("status.renderer_used"), tr("settings.renderer.options." .. tostring(st.renderer or "noctalia"))),
+  }
+  for name, by in pairs(st.drawnBy or {}) do
+    table.insert(rendRows, kv(name, by))
+  end
+  local awww = st.awww or {}
+  table.insert(rendRows, kv(tr("status.awww_daemon"), "wallpaper-station · " .. tostring(awww.daemon or "unknown") .. (awww.paused and ("  ·  " .. tr("status.gif_paused")) or "")))
+  if st.gifRamMb then
+    table.insert(rendRows, kv(tr("status.ram_estimate"), string.format("%d MB", st.gifRamMb), st.gifRamWarn and theme.colors.error or nil))
+  end
+  if awww.lastError then
+    table.insert(rendRows, kv(tr("status.last_error"), tostring(awww.lastError), theme.colors.error))
+  end
+
+  local usage = model.data.cache_usage or {}
+  local totals = usage.totals or {}
+  local cacheRows = { kv(tr("status.cache_total"), util.humanBytes(usage.total or 0) .. " / " .. tostring(noctalia.getConfig("cache_max_mb")) .. " MB") }
+  for _, cat in ipairs(CACHE_CATS) do
+    table.insert(cacheRows, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("cache." .. cat), width = 170, fontSize = theme.font.small, color = theme.colors.muted }),
+      ui.label({ text = util.humanBytes(totals[cat] or 0), flexGrow = 1, fontSize = theme.font.small }),
+      ui.button({ text = view.confirmClear == cat and tr("action.confirm") or tr("action.clear"), controlSize = "sm",
+        variant = view.confirmClear == cat and "destructive" or "ghost",
+        onClick = function()
+          if view.confirmClear == cat then
+            view.confirmClear = nil
+            model.send("clear-cache", { category = cat })
+          else
+            view.confirmClear = cat
+          end
+          if view.rerender then
+            view.rerender()
+          end
+        end }),
+    }))
+  end
+  table.insert(cacheRows, ui.row({ gap = 6 }, {
+    ui.button({ text = tr("action.save_cached"), glyph = "download", controlSize = "sm", variant = "outline", onClick = function()
+      model.send("save-cached", {})
+    end }),
+    ui.button({ text = tr("action.open_cache"), glyph = "folder", controlSize = "sm", variant = "outline", onClick = function()
+      model.send("open-cache", {})
+    end }),
+    ui.button({ text = tr("action.rescan"), glyph = "refresh", controlSize = "sm", variant = "outline", onClick = function()
+      model.send("rescan", {})
+    end }),
+  }))
+
+  local wh = st.wallhaven or {}
+  local whRows = {
+    kv(tr("status.wallhaven_reach"), wh.blocked and tr("error." .. wh.blocked) or (wh.reachable == false and tr("error.network") or (wh.reachable and tr("status.ok") or tr("status.unknown")))),
+    kv(tr("status.api_key"), wh.keyRejected and tr("status.key_rejected") or (wh.hasKey and tr("status.key_set") or tr("status.key_none"))),
+  }
+
+  local otherRows = {
+    kv(tr("status.library"), tr("status.library_count", { count = st.libraryCount or 0 }) .. (st.scanning and ("  ·  " .. tr("status.scanning")) or "")),
+    kv(tr("status.conflict"), st.conflict and tr("notify.conflict_howto") or tr("status.no_conflict"), st.conflict and theme.colors.error or nil),
+  }
+  if st.error then
+    table.insert(otherRows, kv(tr("status.last_error"), tostring(st.error), theme.colors.error))
+  end
+  if st.scanError then
+    table.insert(otherRows, kv(tr("status.scan_error"), tostring(st.scanError), theme.colors.error))
+  end
+
+  local selfRows = {
+    ui.row({ gap = 6 }, {
+      ui.button({ text = tr("action.selftest"), glyph = "stethoscope", controlSize = "sm", variant = "primary", onClick = function()
+        model.send("selftest", {})
+      end }),
+      ui.button({ text = tr("action.convert"), glyph = "movie", controlSize = "sm", variant = "outline",
+        enabled = model.feature("converter").ok, tooltip = (not model.feature("converter").ok) and tr(model.feature("converter").reason or "") or nil,
+        onClick = function()
+          if view.openConverter then
+            view.openConverter()
+          end
+        end }),
+    }),
+  }
+  local report = st.selftest
+  if type(report) == "table" and type(report.checks) == "table" then
+    table.insert(selfRows, ui.label({ text = report.summary or "", fontSize = theme.font.small, fontWeight = "bold" }))
+    for _, c in ipairs(report.checks) do
+      table.insert(selfRows, ui.row({ gap = 8 }, {
+        ui.glyph({ name = c.ok and "circle-check" or (c.warn and "alert-triangle" or "circle-x"), size = 13,
+          color = c.ok and theme.accent() or theme.colors.error }),
+        ui.label({ text = c.name, width = 170, fontSize = theme.font.small }),
+        ui.label({ text = c.detail or "", flexGrow = 1, fontSize = theme.font.small, color = theme.colors.muted, maxLines = 2 }),
+      }))
+    end
+  end
+
+  return ui.scroll({ flexGrow = 1, gap = 12 }, {
+    section(tr("status.self_test"), selfRows),
+    section(tr("status.dependencies"), depRows),
+    section(tr("status.renderer"), rendRows),
+    section(tr("status.cache"), cacheRows),
+    section("Wallhaven", whRows),
+    section(tr("status.general"), otherRows),
+  })
+end
+
+return M

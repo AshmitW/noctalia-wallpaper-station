@@ -1,0 +1,114 @@
+--!nonstrict
+local theme = require("./theme.luau")
+local toolbar = require("./toolbar.luau")
+local util = require("../util.luau")
+
+local M = {}
+local tr = util.tr
+
+local function card(children, width)
+  return ui.column({ width = width or 560, gap = 10, padding = 18, radius = theme.radius(14), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, children)
+end
+
+local function centered(node)
+  return ui.column({ flexGrow = 1, align = "center", justify = "center" }, { node })
+end
+
+function M.firstRun(model)
+  local deps = model.data.deps or {}
+  local found = deps.found or {}
+  local folders = noctalia.getConfig("library_folders") or {}
+  local tools = {}
+  for _, t in ipairs({ "awww", "ffmpeg", "python3", "hyprctl" }) do
+    table.insert(tools, (found[t] and "✓ " or "✗ ") .. t)
+  end
+  local wallDir = noctalia.wallpaperDirectory()
+  local presetRow = {}
+  local st = model.status()
+  for _, p in ipairs({ "local", "wallhaven", "mixed" }) do
+    table.insert(presetRow, toolbar.chip(tr("preset." .. p), st.preset == p, function()
+      model.send("preset", { preset = p })
+    end, { key = "fr-" .. p }))
+  end
+  return centered(card({
+    ui.label({ text = tr("firstrun.title"), fontSize = theme.font.big, fontWeight = "bold" }),
+    ui.label({ text = tr("firstrun.body"), color = theme.colors.muted, maxLines = 4 }),
+    ui.label({ text = tr("firstrun.folders", { folders = table.concat(folders, ", ") }), fontSize = theme.font.small, maxLines = 3 }),
+    wallDir and ui.label({ text = tr("firstrun.noctalia_dir", { dir = wallDir }), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 2 }) or ui.spacer({ height = 0 }),
+    ui.label({ text = tr("firstrun.tools", { tools = table.concat(tools, "   ") }), fontSize = theme.font.small }),
+    ui.label({ text = tr("firstrun.key"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }),
+    ui.row({ gap = 6, align = "center" }, presetRow),
+    ui.row({ gap = 8 }, {
+      ui.button({ text = tr("action.open_settings"), glyph = "settings", variant = "outline", onClick = function()
+        noctalia.openSettings()
+      end }),
+      ui.spacer({ flexGrow = 1 }),
+      ui.button({ text = tr("firstrun.done"), variant = "primary", onClick = function()
+        model.send("first-run-done", {})
+      end }),
+    }),
+  }))
+end
+
+-- state: { name } owned by the layout; onClose() hides the dialog.
+function M.saveSearch(model, state, onClose)
+  return centered(card({
+    ui.label({ text = tr("save_search.title"), fontSize = theme.font.title, fontWeight = "bold" }),
+    ui.label({ text = tr("save_search.body"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }),
+    ui.input({ key = "save-search-name", value = state.name or model.query.text or "", placeholder = tr("save_search.name"), focus = true,
+      onChange = function(t)
+        state.name = t
+      end,
+      onSubmit = function(t)
+        state.name = t
+      end }),
+    ui.row({ gap = 8 }, {
+      ui.toggle({ checked = state.addSource ~= false, onChange = function(v)
+        state.addSource = v == "true"
+      end }),
+      ui.label({ text = tr("save_search.add_to_rotation"), fontSize = theme.font.small }),
+    }),
+    ui.row({ gap = 8 }, {
+      ui.spacer({ flexGrow = 1 }),
+      ui.button({ text = tr("action.cancel"), variant = "ghost", onClick = onClose }),
+      ui.button({ text = tr("action.save"), variant = "primary", onClick = function()
+        model.send("save-search", { name = state.name or model.query.text, query = model.query.text, wh = model.query.wh, addSource = state.addSource ~= false })
+        onClose()
+      end }),
+    }),
+  }, 460))
+end
+
+function M.message(title, body, buttons)
+  local row = { ui.spacer({ flexGrow = 1 }) }
+  for _, b in ipairs(buttons or {}) do
+    table.insert(row, ui.button(b))
+  end
+  return centered(card({
+    ui.label({ text = title, fontSize = theme.font.title, fontWeight = "bold" }),
+    ui.label({ text = body, color = theme.colors.muted, maxLines = 6 }),
+    ui.row({ gap = 8 }, row),
+  }, 460))
+end
+
+function M.empty(kind, onAction)
+  local text = tr("empty." .. tostring(kind))
+  local button = nil
+  if kind == "no_folders" or kind == "no_key" or kind == "auth" then
+    button = ui.button({ text = tr("action.open_settings"), variant = "primary", onClick = function()
+      noctalia.openSettings()
+    end })
+  elseif onAction then
+    button = ui.button({ text = tr("empty.action." .. tostring(kind)), variant = "outline", onClick = onAction })
+  end
+  local children = {
+    ui.glyph({ name = (kind == "offline" or kind == "network") and "wifi-off" or "photo-off", size = 36, color = theme.colors.muted }),
+    ui.label({ text = text, color = theme.colors.muted, textAlign = "center", maxLines = 3 }),
+  }
+  if button then
+    table.insert(children, button)
+  end
+  return ui.column({ flexGrow = 1, gap = 10, align = "center", justify = "center" }, children)
+end
+
+return M

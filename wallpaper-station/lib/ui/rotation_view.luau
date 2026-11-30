@@ -1,0 +1,196 @@
+--!nonstrict
+local theme = require("./theme.luau")
+local toolbar = require("./toolbar.luau")
+local util = require("../util.luau")
+
+local M = {}
+local tr = util.tr
+
+local KIND_GLYPH = { folder = "folder", wallhaven_search = "search", wallhaven_collection = "bookmarks", picks = "pin" }
+
+local function section(title, children)
+  local list = { ui.label({ text = title, fontSize = theme.font.title, fontWeight = "bold" }) }
+  for _, c in ipairs(children) do
+    table.insert(list, c)
+  end
+  return ui.column({ gap = 8, padding = 12, radius = theme.radius(12), fill = theme.colors.panel }, list)
+end
+
+local function sourceLabel(src)
+  if src.kind == "folder" then
+    return util.basename(src.path or "") .. "  ·  " .. (src.path or "")
+  end
+  return src.name or src.id
+end
+
+function M.sourceRow(model, src, counts)
+  local st = model.status()
+  local err = st.poolErrors and st.poolErrors[src.id]
+  local count = counts and counts[src.id]
+  local right = {}
+  if src.kind == "folder" then
+    table.insert(right, toolbar.chip(tr("rotation.subfolders"), src.recursive ~= false, function()
+      model.send("source-update", { id = src.id, recursive = src.recursive == false })
+    end, { key = "rec-" .. src.id }))
+  end
+  if src.kind == "wallhaven_search" or src.kind == "wallhaven_collection" then
+    table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "trash", variant = "ghost", controlSize = "sm", tooltip = tr("action.remove"),
+      onClick = function()
+        model.send("source-remove", { id = src.id })
+      end }))
+  end
+  return ui.row({ key = "src-" .. src.id, gap = 10, align = "center" }, {
+    ui.toggle({ checked = src.enabled == true, onChange = function(v)
+      model.send("source-update", { id = src.id, enabled = v == "true" })
+    end }),
+    ui.glyph({ name = KIND_GLYPH[src.kind] or "photo", size = 16, color = theme.colors.muted }),
+    ui.column({ flexGrow = 1, gap = 2 }, {
+      ui.label({ text = sourceLabel(src), maxLines = 1, fontSize = theme.font.body }),
+      ui.label({
+        text = (count ~= nil and tr("rotation.items", { count = count }) or "") .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
+        fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
+      }),
+    }),
+    ui.label({ text = tostring(src.weight or 50), width = 28, fontSize = theme.font.small, color = theme.colors.muted }),
+    ui.slider({ key = "w-" .. src.id, min = 1, max = 100, step = 1, value = src.weight or 50, width = 160, controlSize = "sm",
+      enabled = src.enabled == true,
+      onDragEnd = function(v)
+        model.send("source-update", { id = src.id, weight = tonumber(v) })
+      end }),
+    ui.row({ gap = 4 }, right),
+  })
+end
+
+function M.queueList(model)
+  local queue = model.data.queue or {}
+  local rows = {}
+  for _, slot in ipairs(util.keys(queue)) do
+    for i, e in ipairs(queue[slot]) do
+      table.insert(rows, ui.row({ key = "q-" .. slot .. i, gap = 8, align = "center" }, {
+        ui.label({ text = slot == "*" and tr("rotation.all_outputs") or slot, width = 70, fontSize = theme.font.small, color = theme.colors.muted }),
+        ui.label({ text = util.basename(e.path or e.id or ""), flexGrow = 1, maxLines = 1, fontSize = theme.font.small }),
+        ui.label({ text = tr("queue." .. tostring(e.state)), fontSize = theme.font.small, color = e.state == "failed" and theme.colors.error or theme.colors.muted }),
+        ui.button({ text = tr("action.skip"), controlSize = "sm", variant = "ghost", onClick = function()
+          model.send("skip-queued", { slot = slot, id = e.id })
+        end }),
+      }))
+    end
+  end
+  if #rows == 0 then
+    table.insert(rows, ui.label({ text = tr("rotation.queue_empty"), fontSize = theme.font.small, color = theme.colors.muted }))
+  end
+  return rows
+end
+
+-- local UI state lives in `view` (owned by the layout): addFolderText, showCollections.
+function M.render(model, view)
+  local st = model.status()
+  local presets = {}
+  for _, p in ipairs({ "local", "wallhaven", "mixed" }) do
+    table.insert(presets, toolbar.chip(tr("preset." .. p), st.preset == p, function()
+      model.send("preset", { preset = p })
+    end, { key = "preset-" .. p }))
+  end
+  if st.preset == "custom" then
+    table.insert(presets, toolbar.chip(tr("preset.custom"), true, function() end, { key = "preset-custom" }))
+  end
+  table.insert(presets, ui.spacer({ flexGrow = 1 }))
+  table.insert(presets, ui.button({ text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
+    controlSize = "sm", variant = "outline", onClick = function()
+      model.send("toggle-pause", {})
+    end }))
+  table.insert(presets, ui.button({ text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline", onClick = function()
+    model.send("prev", {})
+  end }))
+  table.insert(presets, ui.button({ text = tr("action.next"), glyph = "player-skip-forward", controlSize = "sm", variant = "primary", onClick = function()
+    model.send("next", {})
+  end }))
+
+  local top = { ui.row({ gap = 6, align = "center" }, presets), toolbar.statusLine(model) }
+  if not st.enabled then
+    table.insert(top, ui.row({ gap = 8, align = "center", padding = 8, radius = theme.radius(8), fill = theme.colors.errorBox }, {
+      ui.label({ text = tr("rotation.disabled_hint"), color = theme.colors.onErrorBox, flexGrow = 1, fontSize = theme.font.small }),
+      ui.button({ text = tr("action.open_settings"), controlSize = "sm", onClick = function()
+        noctalia.openSettings()
+      end }),
+    }))
+  end
+  if st.conflict then
+    table.insert(top, ui.label({ text = tr("notify.conflict_howto"), color = theme.colors.error, fontSize = theme.font.small, maxLines = 3 }))
+  end
+
+  local srcRows = {}
+  for _, src in ipairs(model.data.rotation_sources or {}) do
+    table.insert(srcRows, M.sourceRow(model, src, st.sourceCounts))
+  end
+  if #srcRows == 0 then
+    table.insert(srcRows, ui.label({ text = tr("empty.no_folders"), color = theme.colors.muted }))
+  end
+
+  local addRow = {
+    ui.input({ key = "add-folder", value = view.addFolderText or "", placeholder = tr("rotation.folder_path"), controlSize = "sm", flexGrow = 1,
+      onChange = function(t)
+        view.addFolderText = t
+      end,
+      onSubmit = function(t)
+        view.addFolderText = t
+        model.send("source-add", { kind = "folder", path = t })
+      end }),
+    ui.button({ text = tr("rotation.add_folder"), glyph = "folder-plus", controlSize = "sm", onClick = function()
+      model.send("source-add", { kind = "folder", path = view.addFolderText or "" })
+    end }),
+    ui.button({ text = tr("rotation.add_search"), glyph = "search", controlSize = "sm", tooltip = tr("rotation.add_search_tip"), onClick = function()
+      model.send("source-add", { kind = "search", query = model.query.text, wh = model.query.wh })
+    end }),
+    ui.button({ text = tr("rotation.add_collection"), glyph = "bookmarks", controlSize = "sm",
+      enabled = model.feature("collections").ok, tooltip = (not model.feature("collections").ok) and tr(model.feature("collections").reason or "") or nil,
+      onClick = function()
+        view.showCollections = not view.showCollections
+        if view.showCollections then
+          model.send("collections", {})
+        end
+      end }),
+  }
+  table.insert(srcRows, ui.separator({}))
+  table.insert(srcRows, ui.row({ gap = 6, align = "center" }, addRow))
+  if view.showCollections then
+    local cols = model.data.collections
+    if type(cols) == "table" and type(cols.list) == "table" then
+      for _, c in ipairs(cols.list) do
+        table.insert(srcRows, ui.row({ key = "col-" .. c.id, gap = 8, align = "center" }, {
+          ui.label({ text = c.label .. "  (" .. tostring(c.count) .. ")", flexGrow = 1, fontSize = theme.font.small }),
+          ui.button({ text = tr("action.add"), controlSize = "sm", onClick = function()
+            model.send("source-add", { kind = "collection", id = c.id, label = c.label })
+          end }),
+        }))
+      end
+      if cols.error then
+        table.insert(srcRows, ui.label({ text = tr("error." .. tostring(cols.error)), color = theme.colors.error, fontSize = theme.font.small }))
+      end
+    else
+      table.insert(srcRows, ui.label({ text = tr("status.loading"), color = theme.colors.muted, fontSize = theme.font.small }))
+    end
+  end
+
+  local cfgRows = {
+    ui.label({ text = tr("rotation.summary", {
+      interval = tostring(noctalia.getConfig("interval_minutes")),
+      scope = tr("settings.scope.options." .. tostring(noctalia.getConfig("scope"))),
+      monitor = tostring(st.colorSource or "-"),
+    }), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }),
+    ui.row({ gap = 6 }, {
+      ui.button({ text = tr("action.open_settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
+        noctalia.openSettings()
+      end }),
+    }),
+  }
+
+  return ui.scroll({ flexGrow = 1, gap = 12 }, {
+    ui.column({ gap = 8 }, top),
+    section(tr("rotation.sources"), srcRows),
+    section(tr("rotation.queue"), M.queueList(model)),
+    section(tr("rotation.schedule"), cfgRows),
+  })
+end
+
+return M

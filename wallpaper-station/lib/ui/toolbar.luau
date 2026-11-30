@@ -1,0 +1,234 @@
+--!nonstrict
+local theme = require("./theme.luau")
+local util = require("../util.luau")
+local libraryLib = require("../library.luau")
+local wallhavenLib = require("../wallhaven.luau")
+
+local M = {}
+
+local tr = util.tr
+
+function M.chip(label, active, onClick, opts)
+  opts = opts or {}
+  return ui.button({
+    key = opts.key, text = label, glyph = opts.glyph, controlSize = "sm",
+    variant = active and "primary" or "outline", selected = active, enabled = opts.enabled ~= false,
+    tooltip = opts.tooltip, onClick = onClick,
+  })
+end
+
+-- screen: "browse" | "rotation" | "status"; onScreen(name) switches screens.
+function M.tabs(model, screen, onScreen)
+  local row = {}
+  for _, tab in ipairs({ "local", "wallhaven", "favorites", "picks", "history" }) do
+    table.insert(row, M.chip(tr("tab." .. tab), screen == "browse" and model.query.tab == tab, function()
+      onScreen("browse")
+      model.setTab(tab)
+    end, { key = "tab-" .. tab }))
+  end
+  table.insert(row, ui.spacer({ flexGrow = 1 }))
+  table.insert(row, M.chip(tr("tab.rotation"), screen == "rotation", function()
+    onScreen("rotation")
+  end, { key = "tab-rotation", glyph = "refresh" }))
+  table.insert(row, M.chip(tr("tab.status"), screen == "status", function()
+    onScreen("status")
+  end, { key = "tab-status", glyph = "info-circle" }))
+  return ui.row({ gap = 6, align = "center" }, row)
+end
+
+-- `focus` gives the field keyboard focus once when the input is created (keyed by focusKey).
+function M.search(model, opts)
+  opts = opts or {}
+  local remote = model.query.tab == "wallhaven"
+  return ui.input({
+    key = "search-" .. (opts.focusKey or "0"),
+    value = model.query.text,
+    placeholder = remote and tr("search.wallhaven") or tr("search.local"),
+    controlSize = "sm",
+    focus = opts.focus == true,
+    flexGrow = 1,
+    onChange = function(text)
+      if not remote then
+        model.setText(text)
+      end
+    end,
+    onSubmit = function(text)
+      model.setText(text)
+      if opts.onSubmit then
+        opts.onSubmit(text)
+      end
+    end,
+  })
+end
+
+local function select(key, labels, index, onChange, width)
+  return ui.select({
+    key = key, options = labels, selectedIndex = math.max(0, index - 1), controlSize = "sm", width = width,
+    onChange = function(i)
+      onChange((tonumber(i) or 0) + 1)
+    end,
+  })
+end
+
+function M.localFilters(model)
+  local q = model.query
+  local row = {}
+  for _, t in ipairs({ { "", "filter.all" }, { "still", "filter.still" }, { "gif", "filter.gif" } }) do
+    table.insert(row, M.chip(tr(t[2]), q.type == t[1], function()
+      model.set("type", t[1])
+    end, { key = "type-" .. t[1] }))
+  end
+  local orient = { "", "landscape", "portrait", "square" }
+  local orientLabels = {}
+  for _, o in ipairs(orient) do
+    table.insert(orientLabels, tr("filter.orientation." .. (o == "" and "any" or o)))
+  end
+  table.insert(row, select("orientation", orientLabels, util.indexOf(orient, q.orientation) or 1, function(i)
+    model.set("orientation", orient[i])
+  end, 130))
+  local sorts = { "name", "date", "random", "recent", "color" }
+  local sortLabels = {}
+  for _, s in ipairs(sorts) do
+    table.insert(sortLabels, tr("sort." .. s))
+  end
+  table.insert(row, select("sort", sortLabels, util.indexOf(sorts, q.sort) or 1, function(i)
+    model.set("sort", sorts[i])
+  end, 130))
+  if noctalia.getConfig("include_gifs") == false then
+    table.insert(row, M.chip(tr("filter.show_gifs"), q.showGifs == true, function()
+      model.set("showGifs", not q.showGifs)
+    end, { key = "show-gifs" }))
+  end
+  if q.hue ~= nil then
+    table.insert(row, M.chip(tr("filter.clear_color"), true, function()
+      model.set("hue", nil)
+    end, { key = "clear-hue", glyph = "x" }))
+  end
+  return ui.row({ gap = 6, align = "center" }, row)
+end
+
+function M.wallhavenFilters(model, onSaveSearch)
+  local wh = model.query.wh
+  local nsfw = model.feature("nsfw")
+  local row = {
+    M.chip("SFW", wh.sfw ~= false, function()
+      model.setWh("sfw", wh.sfw == false)
+    end, { key = "p-sfw" }),
+    M.chip(tr("purity.sketchy"), wh.sketchy == true, function()
+      model.setWh("sketchy", not wh.sketchy)
+    end, { key = "p-sketchy" }),
+    M.chip("NSFW", wh.nsfw == true and nsfw.ok, function()
+      model.setWh("nsfw", not wh.nsfw)
+    end, { key = "p-nsfw", enabled = nsfw.ok, tooltip = (not nsfw.ok) and tr(nsfw.reason or "reason.no_key") or nil }),
+    ui.separator({ orientation = "vertical", spacing = 4 }),
+  }
+  local cats = wh.categories or "111"
+  for i, name in ipairs({ "general", "anime", "people" }) do
+    local on = string.sub(cats, i, i) == "1"
+    table.insert(row, M.chip(tr("category." .. name), on, function()
+      local bits = {}
+      for k = 1, 3 do
+        bits[k] = string.sub(cats, k, k)
+      end
+      bits[i] = on and "0" or "1"
+      local v = table.concat(bits)
+      if v ~= "000" then
+        model.setWh("categories", v)
+      end
+    end, { key = "c-" .. name }))
+  end
+  local sorts = { "toplist", "date_added", "relevance", "random", "views", "favorites" }
+  local labels = {}
+  for _, s in ipairs(sorts) do
+    table.insert(labels, tr("whsort." .. s))
+  end
+  table.insert(row, select("whsort", labels, util.indexOf(sorts, wh.sorting) or 1, function(i)
+    model.setWh("sorting", sorts[i])
+  end, 120))
+  if wh.sorting == "toplist" then
+    local ranges = { "1d", "3d", "1w", "1M", "3M", "6M", "1y" }
+    table.insert(row, select("range", ranges, util.indexOf(ranges, wh.topRange) or 4, function(i)
+      model.setWh("topRange", ranges[i])
+    end, 80))
+  end
+  table.insert(row, M.chip(tr("filter.fit_monitors"), wh.ratios == "auto", function()
+    model.setWh("ratios", wh.ratios == "auto" and "" or "auto")
+  end, { key = "ratio-auto", tooltip = tr("filter.fit_monitors_tip") }))
+  if wh.colors then
+    table.insert(row, M.chip(tr("filter.clear_color"), true, function()
+      model.setWh("colors", nil)
+    end, { key = "clear-color", glyph = "x" }))
+  end
+  if wh.like then
+    table.insert(row, M.chip(tr("filter.similar"), true, function()
+      model.setWh("like", nil)
+    end, { key = "clear-like", glyph = "x" }))
+  end
+  table.insert(row, ui.spacer({ flexGrow = 1 }))
+  if onSaveSearch then
+    table.insert(row, M.chip(tr("action.save_search"), false, onSaveSearch, { key = "save-search", glyph = "device-floppy" }))
+  end
+  return ui.row({ gap = 6, align = "center" }, row)
+end
+
+-- Hue strip for the color ribbon. Local tabs filter by hue bucket, Wallhaven by palette color.
+function M.ribbon(model)
+  local row = {}
+  local remote = model.query.tab == "wallhaven"
+  for bucket = 0, libraryLib.HUE_BUCKETS do
+    local color = libraryLib.bucketColor(bucket)
+    local active = (not remote and model.query.hue == bucket)
+    table.insert(row, ui.box({
+      key = "hue-" .. bucket, height = 10, flexGrow = 1, radius = 3, fill = color,
+      border = active and theme.colors.text or nil, borderWidth = active and 2 or 0,
+      tooltip = tr("ribbon.tooltip"),
+      onClick = function()
+        if remote then
+          model.filterHue(wallhavenLib.nearestColor(color))
+        else
+          model.filterHue(active and nil or bucket)
+        end
+      end,
+    }))
+  end
+  return ui.row({ gap = 2, height = 10 }, row)
+end
+
+function M.statusLine(model, onFix)
+  local st = model.status()
+  local parts = {}
+  local text
+  if st.enabled == nil then
+    text = tr("status.starting")
+  elseif not st.enabled then
+    text = tr("status.rotation_off")
+  elseif st.paused then
+    text = tr("status.paused")
+  elseif st.waiting then
+    text = tr("status.waiting." .. st.waiting)
+  elseif st.nextChangeMs then
+    local secs = math.max(0, (st.nextChangeMs - util.nowMs()) / 1000)
+    text = tr("status.next_in", { time = util.formatCountdown(secs) })
+  end
+  table.insert(parts, ui.glyph({ name = st.paused and "player-pause" or "refresh", size = 13, color = theme.colors.muted }))
+  table.insert(parts, ui.label({ text = tr("preset." .. tostring(st.preset or "local")), fontSize = theme.font.small, color = theme.accent(), fontWeight = "bold" }))
+  table.insert(parts, ui.label({ text = text or "", fontSize = theme.font.small, color = theme.colors.muted }))
+  if st.dryRun then
+    table.insert(parts, ui.label({ text = tr("status.dry_run"), fontSize = theme.font.small, color = theme.colors.error }))
+  end
+  if st.scanning then
+    table.insert(parts, ui.label({ text = tr("status.scanning"), fontSize = theme.font.small, color = theme.colors.muted }))
+  end
+  table.insert(parts, ui.spacer({ flexGrow = 1 }))
+  local err = st.error or st.scanError or (st.awww and st.awww.lastError)
+  if err then
+    table.insert(parts, ui.glyph({ name = "alert-triangle", size = 13, color = theme.colors.error }))
+    table.insert(parts, ui.label({ text = tostring(err), fontSize = theme.font.small, color = theme.colors.error, maxLines = 1, maxWidth = 360 }))
+    if onFix then
+      table.insert(parts, ui.button({ text = tr("action.details"), controlSize = "sm", variant = "ghost", onClick = onFix }))
+    end
+  end
+  return ui.row({ gap = 6, align = "center", height = 24 }, parts)
+end
+
+return M

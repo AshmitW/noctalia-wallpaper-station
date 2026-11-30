@@ -1,0 +1,263 @@
+--!nonstrict
+local ipc = require("../ipc.luau")
+local util = require("../util.luau")
+
+local M = {}
+
+M.KEYS = { "status", "current", "deps", "queue", "history", "cache_usage", "rotation_sources", "saved_searches",
+  "convert_jobs", "collections", "ui", "open_request", "selftest" }
+
+M.TABS = { "local", "wallhaven", "favorites", "picks", "history" }
+M.SORTS = { "name", "date", "random", "recent", "color" }
+M.WH_SORTS = { "toplist", "date_added", "relevance", "random", "views", "favorites" }
+
+local function defaultQuery()
+  local purity = noctalia.getConfig("browse_purity_default")
+  return {
+    tab = "local", text = "", type = "", orientation = "", folder = "", hue = nil, sort = "name",
+    seed = util.randomToken(6), showGifs = false,
+    wh = {
+      sfw = true, sketchy = purity == "sfw_sketchy" or purity == "all", nsfw = purity == "all",
+      categories = noctalia.getConfig("categories_default"), sorting = noctalia.getConfig("sorting_default"),
+      topRange = noctalia.getConfig("toplist_range_default"), atleast = "auto", ratios = "auto",
+    },
+  }
+end
+
+-- sender: unique per UI instance ("grid", "deck:DP-6"); onChange(key) runs after any update.
+function M.new(sender, onChange)
+  local self = {
+    sender = sender,
+    send = ipc.newSender(sender),
+    data = {},
+    query = defaultQuery(),
+    cards = {},
+    total = 0,
+    reqId = 1,
+    window = { offset = 0, limit = 40 },
+    loading = false,
+    error = nil,
+    empty = nil,
+    details = {},
+  }
+
+  local function changed(key)
+    if onChange then
+      onChange(key)
+    end
+  end
+
+  for _, k in ipairs(M.KEYS) do
+    self.data[k] = noctalia.state.get(k)
+  end
+
+  local saved = self.data.ui
+  if type(saved) == "table" and type(saved.query) == "table" then
+    for k, v in pairs(saved.query) do
+      if k ~= "wh" then
+        self.query[k] = v
+      end
+    end
+    if type(saved.query.wh) == "table" then
+      for k, v in pairs(saved.query.wh) do
+        self.query.wh[k] = v
+      end
+    end
+  end
+
+  for _, k in ipairs(M.KEYS) do
+    noctalia.state.watch(k, function(v)
+      self.data[k] = v
+      changed(k)
+    end)
+  end
+
+  noctalia.state.watch("result:" .. sender, function(r)
+    if type(r) ~= "table" or r.reqId ~= self.reqId then
+      return
+    end
+    self.total = r.total or 0
+    self.loading = r.loading == true
+    self.error = r.error
+    self.empty = r.empty
+    self.hasMore = r.hasMore
+    self.scanning = r.scanning
+    for i, card in ipairs(r.items or {}) do
+      self.cards[r.offset + i] = card
+    end
+    changed("result")
+  end)
+
+  noctalia.state.watch("details:" .. sender, function(d)
+    if type(d) == "table" and d.id then
+      self.details[d.id] = d
+      changed("details")
+    end
+  end)
+
+  function self.request(offset, limit, force)
+    offset = math.max(0, math.floor(offset))
+    limit = math.max(1, math.floor(limit))
+    local w = self.window
+    if not force and w.offset == offset and w.limit == limit then
+      return
+    end
+    self.window = { offset = offset, limit = limit }
+    local args = util.deepCopy(self.query)
+    args.reqId = self.reqId
+    args.offset = offset
+    args.limit = limit
+    self.send("query", args)
+  end
+
+  function self.refresh()
+    self.request(self.window.offset, self.window.limit, true)
+  end
+
+  function self.persist()
+    self.send("ui-state", { query = self.query })
+  end
+
+  -- Any change to what is being browsed drops cached cards and starts at the top.
+  function self.reset()
+    self.reqId = self.reqId + 1
+    self.cards = {}
+    self.total = 0
+    self.loading = true
+    self.persist()
+    self.request(0, self.window.limit, true)
+    changed("reset")
+  end
+
+  function self.setTab(tab)
+    if not util.contains(M.TABS, tab) or tab == self.query.tab then
+      return
+    end
+    self.query.tab = tab
+    self.reset()
+  end
+
+  function self.cycleTab(dir)
+    local i = util.indexOf(M.TABS, self.query.tab) or 1
+    local n = #M.TABS
+    self.setTab(M.TABS[((i - 1 + dir) % n) + 1])
+  end
+
+  function self.setText(text)
+    if text == self.query.text then
+      return
+    end
+    self.query.text = text
+    self.query.wh.like = nil
+    self.reset()
+  end
+
+  function self.set(key, value)
+    if self.query[key] == value then
+      return
+    end
+    self.query[key] = value
+    if key == "sort" and value == "random" then
+      self.query.seed = util.randomToken(6)
+    end
+    self.reset()
+  end
+
+  function self.setWh(key, value)
+    if self.query.wh[key] == value then
+      return
+    end
+    self.query.wh[key] = value
+    self.reset()
+  end
+
+  function self.cardAt(i)
+    return self.cards[i]
+  end
+
+  function self.findSimilar(card)
+    if card == nil or card.kind ~= "wallhaven" then
+      return
+    end
+    self.query.tab = "wallhaven"
+    self.query.text = ""
+    self.query.wh.like = card.whId
+    self.reset()
+  end
+
+  function self.filterHue(hue)
+    if self.query.tab == "wallhaven" then
+      self.setWh("colors", hue)
+    else
+      self.set("hue", hue)
+    end
+  end
+
+  local function act(verb, card, extra)
+    if card == nil then
+      return
+    end
+    local args = { card = card }
+    for k, v in pairs(extra or {}) do
+      args[k] = v
+    end
+    self.send(verb, args)
+  end
+
+  function self.apply(card, output)
+    act("apply-item", card, { output = output })
+  end
+  function self.favorite(card)
+    if card then
+      card.fav = not card.fav
+    end
+    act("favorite-item", card)
+  end
+  function self.pick(card)
+    if card then
+      card.pick = not card.pick
+    end
+    act("pick-item", card)
+  end
+  function self.keep(card)
+    act("keep-item", card)
+  end
+  function self.never(card)
+    act("never-item", card)
+  end
+  function self.reveal(card)
+    act("reveal-item", card)
+  end
+  function self.openSource(card)
+    act("open-source-item", card)
+  end
+  function self.crop(card, output)
+    act("crop-item", card, { output = output })
+  end
+  function self.loadDetails(card)
+    if card and card.kind == "wallhaven" and self.details[card.id] == nil then
+      self.details[card.id] = { pending = true }
+      self.send("details", { id = card.whId })
+    end
+  end
+
+  function self.status()
+    return self.data.status or {}
+  end
+
+  function self.feature(name)
+    local deps = self.data.deps
+    if type(deps) ~= "table" or type(deps.features) ~= "table" then
+      return { ok = false }
+    end
+    return deps.features[name] or { ok = false }
+  end
+
+  function self.outputs()
+    return self.status().outputs or {}
+  end
+
+  return self
+end
+
+return M

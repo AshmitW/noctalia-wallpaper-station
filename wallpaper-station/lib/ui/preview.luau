@@ -1,0 +1,172 @@
+--!nonstrict
+local theme = require("./theme.luau")
+local card = require("./card.luau")
+local util = require("../util.luau")
+local outputsLib = require("../outputs.luau")
+
+local M = {}
+local tr = util.tr
+
+local function row(label, value)
+  return ui.row({ gap = 8 }, {
+    ui.label({ text = label, fontSize = theme.font.small, color = theme.colors.muted, width = 78 }),
+    ui.label({ text = value, fontSize = theme.font.small, color = theme.colors.text, maxLines = 2, flexGrow = 1 }),
+  })
+end
+
+-- Per-output fit: ratio within 5 percent and at least the output's pixel size.
+function M.fitLabel(c, output)
+  local score = outputsLib.fitScore({ width = c.width, height = c.height }, output)
+  if c.width == nil then
+    return tr("fit.unknown")
+  elseif score == 2 then
+    return tr("fit.perfect")
+  elseif score == 1 then
+    return tr("fit.upscaled")
+  end
+  return tr("fit.cropped")
+end
+
+function M.actionList(model, c)
+  local nsfwBlocked = c.purity == "nsfw" and not model.feature("nsfw").ok
+  local cropFeature = model.feature("crop")
+  local list = {
+    { id = "apply", glyph = "check", label = tr("action.apply"), primary = true },
+    { id = "favorite", glyph = c.fav and "heart-filled" or "heart", label = c.fav and tr("action.unfavorite") or tr("action.favorite") },
+    { id = "pick", glyph = "pin", label = c.pick and tr("action.unpick") or tr("action.pick") },
+  }
+  if c.kind == "wallhaven" then
+    table.insert(list, { id = "keep", glyph = "download", label = tr("action.download") })
+    table.insert(list, { id = "open-source", glyph = "external-link", label = tr("action.open_wallhaven") })
+    table.insert(list, { id = "similar", glyph = "sparkles", label = tr("action.similar") })
+  else
+    table.insert(list, { id = "reveal", glyph = "folder", label = tr("action.reveal") })
+  end
+  table.insert(list, {
+    id = "crop", glyph = "crop", label = tr("action.crop"),
+    enabled = cropFeature.ok and not c.gif, reason = (not cropFeature.ok) and tr(cropFeature.reason or "") or (c.gif and tr("reason.crop_gif") or nil),
+  })
+  table.insert(list, { id = "never", glyph = "eye-off", label = tr("action.never") })
+  if nsfwBlocked then
+    list[1].enabled = false
+    list[1].reason = tr("reason.no_key")
+  end
+  return list
+end
+
+function M.runAction(model, c, id, output)
+  if id == "apply" then
+    model.apply(c, output)
+  elseif id == "favorite" then
+    model.favorite(c)
+  elseif id == "pick" then
+    model.pick(c)
+  elseif id == "keep" then
+    model.keep(c)
+  elseif id == "open-source" then
+    model.openSource(c)
+  elseif id == "similar" then
+    model.findSimilar(c)
+  elseif id == "reveal" then
+    model.reveal(c)
+  elseif id == "crop" then
+    model.crop(c, output)
+  elseif id == "never" then
+    model.never(c)
+  end
+end
+
+-- Native context menu items for a card (panels only).
+function M.menuItems(model, c)
+  local items = { { kind = "header", label = c.name or "" } }
+  for _, a in ipairs(M.actionList(model, c)) do
+    table.insert(items, { id = a.id, label = a.label, enabled = a.enabled ~= false })
+    if a.id == "apply" then
+      for _, o in ipairs(model.outputs()) do
+        table.insert(items, { id = "apply@" .. o.name, label = tr("action.apply_to", { output = o.name }) })
+      end
+    end
+  end
+  return items
+end
+
+-- width: pane width; onAction(id, output) optional override.
+function M.pane(model, c, opts)
+  local width = opts.width
+  local imgW = width - 24
+  local imgH = math.floor(imgW * 9 / 16)
+  if c == nil then
+    return ui.column({ width = width, padding = 12, gap = 8, fill = theme.colors.panel, radius = theme.radius(12), align = "center", justify = "center" }, {
+      ui.glyph({ name = "photo", size = 28, color = theme.colors.muted }),
+      ui.label({ text = tr("preview.empty"), color = theme.colors.muted, fontSize = theme.font.small }),
+    })
+  end
+  model.loadDetails(c)
+  local details = model.details[c.id]
+  local children = {
+    card.picture(c, imgW, imgH, theme.radius(8)),
+    ui.label({ text = c.name or "", fontSize = theme.font.title, fontWeight = "bold", maxLines = 2 }),
+  }
+  if c.width and c.height then
+    table.insert(children, row(tr("preview.resolution"), string.format("%dx%d", c.width, c.height)))
+  end
+  if c.size then
+    table.insert(children, row(tr("preview.size"), util.humanBytes(c.size)))
+  end
+  table.insert(children, row(tr("preview.source"), c.kind == "wallhaven" and ("Wallhaven · " .. tostring(c.category or "")) or util.dirname(c.path or "")))
+  if c.tags and #c.tags > 0 then
+    table.insert(children, row(tr("preview.tags"), table.concat(c.tags, ", ")))
+  end
+  if details and details.tags and #details.tags > 0 then
+    local shown = {}
+    for i = 1, math.min(10, #details.tags) do
+      shown[i] = details.tags[i]
+    end
+    table.insert(children, row(tr("preview.tags"), table.concat(shown, ", ")))
+    if details.uploader then
+      table.insert(children, row(tr("preview.uploader"), details.uploader))
+    end
+  end
+  for _, o in ipairs(model.outputs()) do
+    table.insert(children, row(o.name, M.fitLabel(c, o)))
+  end
+  if c.gif then
+    local gifs = model.feature("gifs")
+    if not gifs.ok then
+      table.insert(children, ui.label({ text = tr("reason.gif_first_frame"), fontSize = theme.font.small, color = theme.colors.error, maxLines = 3 }))
+    end
+  end
+  local buttons = {}
+  for _, a in ipairs(M.actionList(model, c)) do
+    table.insert(buttons, ui.button({
+      key = "pa-" .. a.id, text = a.label, glyph = a.glyph, controlSize = "sm", contentAlign = "start",
+      variant = a.primary and "primary" or "ghost", enabled = a.enabled ~= false,
+      tooltip = a.reason,
+      onClick = function()
+        if opts.onAction then
+          opts.onAction(a.id, nil)
+        else
+          M.runAction(model, c, a.id, nil)
+        end
+      end,
+    }))
+    if a.id == "apply" and #model.outputs() > 1 then
+      local per = {}
+      for _, o in ipairs(model.outputs()) do
+        table.insert(per, ui.button({
+          key = "pa-apply-" .. o.name, text = o.name, controlSize = "sm", variant = "outline", flexGrow = 1,
+          enabled = a.enabled ~= false,
+          onClick = function()
+            M.runAction(model, c, "apply", o.name)
+          end,
+        }))
+      end
+      table.insert(buttons, ui.row({ gap = 4 }, per))
+    end
+  end
+  table.insert(children, ui.separator({}))
+  table.insert(children, ui.column({ gap = 2 }, buttons))
+  return ui.scroll({ width = width, padding = 12, gap = 8, fill = theme.colors.panel, radius = theme.radius(12) }, children)
+end
+
+return M
