@@ -1,1 +1,436 @@
 --!nonstrict
+local util = require("./lib/util.luau")
+local modelLib = require("./lib/ui/model.luau")
+local theme = require("./lib/ui/theme.luau")
+local virtual = require("./lib/ui/virtual.luau")
+local cardUi = require("./lib/ui/card.luau")
+local toolbar = require("./lib/ui/toolbar.luau")
+local preview = require("./lib/ui/preview.luau")
+local rotationView = require("./lib/ui/rotation_view.luau")
+local statusView = require("./lib/ui/status_view.luau")
+local dialogs = require("./lib/ui/dialogs.luau")
+
+local tr = util.tr
+
+-- Manifest size is 1100x760; the host pads the content, so the usable box is a bit smaller.
+local PANEL_W, PANEL_H = 1068, 728
+local PREVIEW_W = 300
+local GAP = 10
+
+local ui_ = {
+  screen = "browse",
+  selected = 1,
+  scrollOffset = 0,
+  viewport = 520,
+  reveal = nil,
+  revealSeq = 0,
+  showPreview = true,
+  peek = false,
+  menu = false,
+  dialog = nil,
+  searchFocusKey = 0,
+  view = {},
+  open = false,
+}
+
+local model
+
+local function render() end
+
+model = modelLib.new("grid", function(key)
+  if key == "open_request" then
+    local req = model.data.open_request
+    if type(req) == "table" and req.layout == "grid" and req.tab then
+      ui_.screen = "browse"
+      model.setTab(req.tab)
+    end
+  end
+  if key == "result" or key == "reset" then
+    ui_.selected = math.max(1, math.min(ui_.selected, math.max(1, model.total)))
+  end
+  if ui_.open then
+    render()
+  end
+end)
+ui_.view.rerender = function()
+  render()
+end
+
+local function gridWidth()
+  local w = PANEL_W
+  if ui_.showPreview and ui_.screen == "browse" then
+    w = w - PREVIEW_W - GAP
+  end
+  return w
+end
+
+local function layout()
+  local w = gridWidth()
+  local cols = virtual.columns(w - 12, theme.cardWidth(), GAP, noctalia.getConfig("grid_columns"))
+  local cardW = virtual.fitCardWidth(w - 12, cols, GAP)
+  local rowH = cardUi.height(cardW) + GAP
+  return cols, cardW, rowH
+end
+
+local function selectedCard()
+  return model.cardAt(ui_.selected)
+end
+
+local function requestVisible()
+  local cols, _, rowH = layout()
+  local rows = virtual.rowCount(math.max(model.total, 1), cols)
+  local first, last = virtual.window(ui_.scrollOffset, ui_.viewport, rowH, math.max(rows, 1), 1)
+  local a = (first - 1) * cols
+  local count = (last - first + 2) * cols
+  model.request(a, count)
+  return first, last, cols, rows
+end
+
+local function reveal()
+  local cols = layout()
+  ui_.revealSeq = ui_.revealSeq + 1
+  ui_.reveal = "row-" .. tostring(math.floor((ui_.selected - 1) / cols) + 1)
+end
+
+-- Keyboard moves can leave the rendered window; jump the window to the selection first so
+-- the row exists, then revealKey scrolls the real view onto it.
+local function select(i, viaKeyboard)
+  ui_.selected = math.max(1, math.min(i, math.max(1, model.total)))
+  if viaKeyboard then
+    local cols, _, rowH = layout()
+    local selRow = math.floor((ui_.selected - 1) / cols) + 1
+    local top = (selRow - 1) * rowH
+    if top < ui_.scrollOffset or top + rowH > ui_.scrollOffset + ui_.viewport then
+      ui_.scrollOffset = math.max(0, top - math.floor(ui_.viewport / 2))
+    end
+    reveal()
+  end
+  local c = selectedCard()
+  if c then
+    model.loadDetails(c)
+  end
+  render()
+end
+
+local function applySelected(output)
+  local c = selectedCard()
+  if c then
+    model.apply(c, output)
+  end
+end
+
+local function onMenuAction(id, _ctx)
+  local c = selectedCard()
+  if c == nil then
+    return
+  end
+  local action, output = string.match(id, "^([%w-]+)@(.+)$")
+  preview.runAction(model, c, action or id, output)
+  render()
+end
+
+function onGridMenuAction(id, ctx)
+  onMenuAction(id, ctx)
+end
+
+local function openMenu(index)
+  select(index, false)
+  local c = selectedCard()
+  if c == nil then
+    return
+  end
+  local ok = panel.openContextMenu({ items = preview.menuItems(model, c), onActivate = "onGridMenuAction", maxVisible = 14 })
+  if not ok then
+    ui_.menu = true
+    render()
+  end
+end
+
+local function cardNode(index, cardW)
+  local c = model.cardAt(index)
+  return cardUi.card(c, {
+    key = "c-" .. index,
+    width = cardW,
+    selected = index == ui_.selected,
+    showGif = noctalia.getConfig("show_gif_badges"),
+    tooltip = c and c.name or nil,
+    onClick = function()
+      if ui_.selected == index then
+        applySelected(nil)
+      else
+        select(index, false)
+      end
+    end,
+    onMenu = function()
+      openMenu(index)
+    end,
+  })
+end
+
+local function gridNode()
+  if model.total == 0 then
+    if model.loading or model.scanning then
+      return ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
+        ui.label({ text = tr("status.loading"), color = theme.colors.muted }),
+      })
+    end
+    return dialogs.empty(model.empty or "no_results")
+  end
+  local first, last, cols, rows = requestVisible()
+  local _, cardW, rowH = layout()
+  local above, below = virtual.spacers(first, last, rows, rowH)
+  local children = { ui.spacer({ key = "sp-above", height = above }) }
+  for r = first, last do
+    local cells = {}
+    for col = 1, cols do
+      local index = (r - 1) * cols + col
+      if index <= model.total then
+        table.insert(cells, cardNode(index, cardW))
+      end
+    end
+    table.insert(children, ui.row({ key = "row-" .. r, gap = GAP, height = rowH, align = "start" }, cells))
+  end
+  table.insert(children, ui.spacer({ key = "sp-below", height = below }))
+  if model.hasMore and model.query.tab == "wallhaven" then
+    table.insert(children, ui.row({ key = "more", justify = "center", height = 40 }, {
+      ui.label({ text = model.loading and tr("status.loading") or tr("status.scroll_more"), color = theme.colors.muted, fontSize = theme.font.small }),
+    }))
+  end
+  return ui.scroll({
+    key = "grid-scroll",
+    flexGrow = 1,
+    gap = 0,
+    revealKey = ui_.reveal,
+    onScroll = function(offset, maxOffset)
+      local off = tonumber(offset) or 0
+      local max = tonumber(maxOffset) or 0
+      local content = rows * rowH
+      if max > 0 and content > max then
+        ui_.viewport = content - max
+      end
+      local oldFirst = virtual.window(ui_.scrollOffset, ui_.viewport, rowH, rows, 1)
+      ui_.scrollOffset = off
+      local newFirst = virtual.window(off, ui_.viewport, rowH, rows, 1)
+      if model.query.tab == "wallhaven" and model.hasMore and max > 0 and off >= max - rowH then
+        model.request(model.total, cols * 2, true)
+      end
+      if newFirst ~= oldFirst then
+        render()
+      end
+    end,
+  }, children)
+end
+
+local function browseNode()
+  local header = {
+    ui.row({ gap = 8, align = "center" }, {
+      toolbar.search(model, { focusKey = tostring(ui_.searchFocusKey), focus = ui_.searchFocusKey > 0 }),
+      ui.button({ glyph = ui_.showPreview and "layout-sidebar-right-collapse" or "layout-sidebar-right-expand", variant = "ghost", controlSize = "sm",
+        tooltip = tr("action.toggle_preview"), onClick = function()
+          ui_.showPreview = not ui_.showPreview
+          render()
+        end }),
+      ui.button({ glyph = "movie", variant = "ghost", controlSize = "sm", tooltip = tr("action.convert"),
+        enabled = model.feature("converter").ok, onClick = function()
+          ui_.dialog = "convert"
+          render()
+        end }),
+    }),
+  }
+  if model.query.tab == "wallhaven" then
+    table.insert(header, toolbar.wallhavenFilters(model, function()
+      ui_.dialog = "save-search"
+      ui_.view.saveSearch = {}
+      render()
+    end))
+  elseif model.query.tab == "local" or model.query.tab == "favorites" then
+    table.insert(header, toolbar.localFilters(model))
+  end
+  if noctalia.getConfig("color_ribbon") ~= false and (model.query.tab == "local" or model.query.tab == "wallhaven") then
+    table.insert(header, toolbar.ribbon(model))
+  end
+  local body = { gridNode() }
+  if ui_.showPreview then
+    table.insert(body, preview.pane(model, selectedCard(), { width = PREVIEW_W }))
+  end
+  table.insert(header, ui.row({ gap = GAP, flexGrow = 1 }, body))
+  return ui.column({ gap = 8, flexGrow = 1 }, header)
+end
+
+local function peekNode()
+  local c = selectedCard()
+  local path = c and (c.path or c.thumb)
+  return ui.column({ flexGrow = 1, fill = theme.colors.scrim .. "/0.85", radius = theme.radius(12), align = "center", justify = "center", padding = 12, gap = 8,
+    onClick = function()
+      ui_.peek = false
+      render()
+    end }, {
+    path and ui.image({ key = "peek", path = path, width = PANEL_W - 40, height = PANEL_H - 120, fit = "contain", radius = theme.radius(8) }) or ui.spacer({}),
+    ui.label({ text = c and c.name or "", color = "on_surface" }),
+  })
+end
+
+local function menuNode()
+  local c = selectedCard()
+  if c == nil then
+    ui_.menu = false
+    return nil
+  end
+  local buttons = {}
+  for _, item in ipairs(preview.menuItems(model, c)) do
+    if item.kind == "header" then
+      table.insert(buttons, ui.label({ text = item.label, fontWeight = "bold" }))
+    else
+      table.insert(buttons, ui.button({ key = "m-" .. item.id, text = item.label, enabled = item.enabled ~= false, variant = "ghost", contentAlign = "start",
+        onClick = function()
+          ui_.menu = false
+          onMenuAction(item.id)
+        end }))
+    end
+  end
+  table.insert(buttons, ui.button({ text = tr("action.cancel"), variant = "outline", onClick = function()
+    ui_.menu = false
+    render()
+  end }))
+  return ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
+    ui.column({ width = 320, gap = 2, padding = 12, radius = theme.radius(12), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, buttons),
+  })
+end
+
+render = function()
+  if not ui_.open then
+    return
+  end
+  local st = model.status()
+  local content
+  if ui_.dialog == "save-search" then
+    content = dialogs.saveSearch(model, ui_.view.saveSearch or {}, function()
+      ui_.dialog = nil
+      render()
+    end)
+  elseif ui_.dialog == "convert" and ui_.view.converterNode then
+    content = ui_.view.converterNode(model, ui_.view, function()
+      ui_.dialog = nil
+      render()
+    end)
+  elseif st.firstRunDone == false and not ui_.view.skipFirstRun then
+    content = dialogs.firstRun(model)
+  elseif ui_.peek then
+    content = peekNode()
+  elseif ui_.menu then
+    content = menuNode() or browseNode()
+  elseif ui_.screen == "rotation" then
+    content = rotationView.render(model, ui_.view)
+  elseif ui_.screen == "status" then
+    ui_.view.openConverter = function()
+      ui_.dialog = "convert"
+      render()
+    end
+    content = statusView.render(model, ui_.view)
+  else
+    content = browseNode()
+  end
+  panel.render(ui.column({ gap = 10, flexGrow = 1 }, {
+    toolbar.tabs(model, ui_.screen, function(screen)
+      ui_.screen = screen
+      render()
+    end),
+    content,
+    toolbar.statusLine(model, function()
+      ui_.screen = "status"
+      render()
+    end),
+  }))
+end
+
+local KEYMAP = {
+  Left = "left", h = "left", Right = "right", l = "right", Up = "up", k = "up", Down = "down", j = "down",
+  Prior = "pageup", Next = "pagedown", Home = "home", End = "end",
+}
+
+function onKey(chord, pressed)
+  if not pressed then
+    return
+  end
+  if chord == "Tab" or chord == "shift+Tab" then
+    if ui_.screen ~= "browse" then
+      ui_.screen = "browse"
+      render()
+      return
+    end
+    model.cycleTab(chord == "Tab" and 1 or -1)
+    return
+  end
+  if ui_.screen ~= "browse" or ui_.dialog then
+    return
+  end
+  local dir = KEYMAP[chord]
+  if dir then
+    local cols, _, rowH = layout()
+    local pageRows = math.max(1, math.floor(ui_.viewport / rowH))
+    select(virtual.move(ui_.selected, dir, cols, model.total, pageRows), true)
+    return
+  end
+  local c = selectedCard()
+  if chord == "Return" then
+    applySelected(nil)
+  elseif chord == "shift+Return" then
+    applySelected(noctalia.focusedOutputName())
+  elseif chord == "space" then
+    ui_.peek = not ui_.peek
+    render()
+  elseif chord == "f" then
+    model.favorite(c)
+    render()
+  elseif chord == "p" then
+    model.pick(c)
+    render()
+  elseif chord == "shift+k" then
+    model.keep(c)
+  elseif chord == "x" then
+    model.never(c)
+  elseif chord == "c" then
+    model.crop(c, noctalia.focusedOutputName())
+  elseif chord == "slash" then
+    ui_.searchFocusKey = ui_.searchFocusKey + 1
+    render()
+  elseif chord == "period" then
+    ui_.menu = not ui_.menu
+    render()
+  end
+end
+
+function update()
+  render()
+end
+
+function onOpen(context)
+  ui_.open = true
+  ui_.peek = false
+  ui_.menu = false
+  if type(context) == "string" then
+    if util.contains(modelLib.TABS, context) then
+      ui_.screen = "browse"
+      model.setTab(context)
+    elseif context == "rotation" or context == "status" then
+      ui_.screen = context
+    end
+  end
+  panel.setWantsSecondTicks(true)
+  model.send("ui-opened", { layout = "grid" })
+  model.refresh()
+  render()
+end
+
+function onClose()
+  ui_.open = false
+  ui_.dialog = nil
+  panel.setWantsSecondTicks(false)
+  model.send("ui-closed", { layout = "grid" })
+  model.persist()
+end
+
+-- Converter dialog is provided by lib/ui/dialogs when the converter module is present.
+if dialogs.converter then
+  ui_.view.converterNode = dialogs.converter
+end
