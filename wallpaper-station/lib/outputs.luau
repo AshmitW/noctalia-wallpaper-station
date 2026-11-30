@@ -112,15 +112,32 @@ function M.fitScore(item, output)
   return 1
 end
 
+M.STANDARD_RATIOS = { { 16, 9 }, { 16, 10 }, { 21, 9 }, { 32, 9 }, { 48, 9 }, { 4, 3 }, { 5, 4 }, { 3, 2 }, { 9, 16 }, { 10, 16 }, { 9, 18 } }
+
+-- Wallhaven only knows common ratios; 1366x768 or 3440x1440 map to the closest one.
+function M.standardRatio(w, h)
+  if not w or not h or h == 0 then
+    return nil
+  end
+  local r = w / h
+  local best, bestD = nil, math.huge
+  for _, s in ipairs(M.STANDARD_RATIOS) do
+    local d = math.abs(r - s[1] / s[2]) / (s[1] / s[2])
+    if d < bestD then
+      best, bestD = s, d
+    end
+  end
+  if bestD > 0.05 then
+    return nil
+  end
+  return string.format("%dx%d", best[1], best[2])
+end
+
 function M.ratioParam(list)
   local seen, out = {}, {}
   for _, o in ipairs(list) do
-    local g = M.gcd(o.width, o.height)
-    if g > 0 then
-      local key = string.format("%dx%d", math.floor(o.width / g), math.floor(o.height / g))
-      if key == "64x27" or key == "43x18" then
-        key = "21x9"
-      end
+    local key = M.standardRatio(o.width, o.height)
+    if key then
       if not seen[key] then
         seen[key] = true
         table.insert(out, key)

@@ -6,6 +6,8 @@ local util = require("../util.luau")
 local M = {}
 local tr = util.tr
 
+M.pendingWeight = {}
+
 local KIND_GLYPH = { folder = "folder", wallhaven_search = "search", wallhaven_collection = "bookmarks", picks = "pin" }
 
 local function section(title, children)
@@ -54,8 +56,16 @@ function M.sourceRow(model, src, counts)
     ui.label({ text = tostring(src.weight or 50), width = 28, fontSize = theme.font.small, color = theme.colors.muted }),
     ui.slider({ key = "w-" .. src.id, min = 1, max = 100, step = 1, value = src.weight or 50, width = 160, controlSize = "sm",
       enabled = src.enabled == true,
-      onDragEnd = function(v)
-        model.send("source-update", { id = src.id, weight = tonumber(v) })
+      onChange = function(v)
+        M.pendingWeight[src.id] = tonumber(v)
+      end,
+      -- onDragEnd carries no value, so the last onChange value is sent.
+      onDragEnd = function()
+        local w = M.pendingWeight[src.id]
+        if w then
+          M.pendingWeight[src.id] = nil
+          model.send("source-update", { id = src.id, weight = w })
+        end
       end }),
     ui.row({ gap = 4 }, right),
   })

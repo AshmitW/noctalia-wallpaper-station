@@ -383,7 +383,7 @@ function onKey(chord, pressed)
   if not pressed then
     return
   end
-  if chord == "Tab" or chord == "shift+Tab" then
+  if chord == "Tab" or chord == "shift+ISO_Left_Tab" then
     if ui_.screen ~= "browse" then
       ui_.screen = "browse"
       render()
@@ -416,7 +416,7 @@ function onKey(chord, pressed)
   elseif chord == "p" then
     model.pick(c)
     render()
-  elseif chord == "shift+k" then
+  elseif chord == "ctrl+k" then
     model.keep(c)
   elseif chord == "x" then
     model.never(c)
