@@ -266,7 +266,7 @@ function M.newRunner(opts)
       if job.state ~= "running" then
         return
       end
-      noctalia.readFileAsync(job.progressFile, function(text)
+      local accepted = noctalia.readFileAsync(job.progressFile, function(text)
         local p = M.parseProgress(text)
         if p.seconds and job.duration and job.duration > 0 then
           job.progress = util.clamp(p.seconds / job.duration, 0, 0.99)
@@ -279,9 +279,10 @@ function M.newRunner(opts)
         if job.polls % 10 == 0 and noctalia.fileExists(job.pidFile) then
           local pid = util.trim(noctalia.readFile(job.pidFile) or "")
           if string.match(pid, "^%d+$") then
-            noctalia.runAsync({ "kill", "-0", pid }, function(res)
+            util.run({ "kill", "-0", pid }, function(res)
               if res and res.exitCode ~= 0 and job.state == "running" then
-                finish(job, noctalia.fileExists(job.partFile) and p.done, "ffmpeg exited")
+                local latest = M.parseProgress(noctalia.readFile(job.progressFile) or "")
+                finish(job, noctalia.fileExists(job.partFile) and latest.done, "ffmpeg exited")
               end
             end, 3000)
           end
@@ -289,6 +290,9 @@ function M.newRunner(opts)
         publish()
         poll(job)
       end)
+      if not accepted then
+        poll(job)
+      end
     end, "job-" .. job.id)
   end
 

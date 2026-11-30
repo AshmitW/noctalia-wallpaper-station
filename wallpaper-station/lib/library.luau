@@ -247,6 +247,9 @@ function M.new(opts)
     thumbSize = opts.thumbSize or 400,
     canThumb = opts.canThumb,
     version = 0,
+    -- Changes only when the item list changes (load, scan) or when the periodic index save
+    -- folds in new colors and sizes; thumbnail progress alone does not invalidate queries.
+    listVersion = 0,
   }
 
   local function indexPath()
@@ -277,6 +280,7 @@ function M.new(opts)
       end
       self.lastScanMs = tonumber(data.scannedMs) or 0
     end
+    self.listVersion = self.listVersion + 1
     touch()
   end
 
@@ -317,6 +321,7 @@ function M.new(opts)
     self.scanning = false
     self.lastScanMs = util.nowMs()
     self.save()
+    self.listVersion = self.listVersion + 1
     touch()
   end
 
@@ -369,7 +374,7 @@ function M.new(opts)
     for _, f in ipairs(folders) do
       table.insert(argv, f)
     end
-    noctalia.runAsync(argv, function(res)
+    util.run(argv, function(res)
       if res == nil or res.exitCode ~= 0 then
         self.scanning = false
         self.scanError = res and util.trim(res.stderr or "") or "scan failed"
@@ -405,7 +410,7 @@ function M.new(opts)
     local dest = self.thumbPath(item)
     local tmp = dest .. ".part"
     self.thumbRunning = self.thumbRunning + 1
-    noctalia.runAsync(M.thumbArgv(item.path, tmp, self.thumbSize), function(res)
+    util.run(M.thumbArgv(item.path, tmp, self.thumbSize), function(res)
       self.thumbRunning = self.thumbRunning - 1
       self.thumbQueued[item.path] = nil
       if res ~= nil and res.exitCode == 0 and noctalia.fileExists(tmp) then
@@ -480,6 +485,7 @@ function M.new(opts)
       self.dirtyIndex = false
       self.lastSaveMs = util.nowMs()
       self.save()
+      self.listVersion = self.listVersion + 1
     end
   end
 

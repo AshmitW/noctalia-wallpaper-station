@@ -119,7 +119,7 @@ function M.extend(core, h)
 
   -- Measures a GIF's frames once it is applied and publishes the awww RAM estimate.
   local function estimateRam(path)
-    noctalia.runAsync({ "ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", util.safeArgPath(path) }, function(res)
+    util.run({ "ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", util.safeArgPath(path) }, function(res)
       local frames = res and tonumber(util.trim(res.stdout or ""))
       if frames == nil then
         return
@@ -186,7 +186,7 @@ function M.extend(core, h)
       noctalia.state.set("convert_probe", { path = args.path, error = "missing" })
       return
     end
-    noctalia.runAsync(convert.probeArgv(path), function(res)
+    util.run(convert.probeArgv(path), function(res)
       local info = res and res.exitCode == 0 and convert.parseProbe(res.stdout) or nil
       noctalia.state.set("convert_probe", { path = args.path, info = info, error = info == nil and "probe" or nil })
     end, 15000)
@@ -371,7 +371,7 @@ function M.extend(core, h)
         beginCrop(path, ref.width, ref.height, output)
         return
       end
-      noctalia.runAsync(convert.probeArgv(path), function(res)
+      util.run(convert.probeArgv(path), function(res)
         local info = res and res.exitCode == 0 and convert.parseProbe(res.stdout) or nil
         if info and info.width then
           beginCrop(path, info.width, info.height, output)
@@ -421,12 +421,15 @@ function M.extend(core, h)
     local c = crop
     local rect = convert.cropRect(c.imageW, c.imageH, c.outW, c.outH, c.cx, c.cy)
     local tmp = util.joinPath(core.cache.dir("crops-tmp"), "crop-" .. c.seq .. ".png")
-    noctalia.runAsync(convert.cropArgv(c.path, tmp, rect, c.outW, c.outH), function(res)
+    util.run(convert.cropArgv(c.path, tmp, rect, c.outW, c.outH), function(res)
       if res == nil or res.exitCode ~= 0 then
         core.notifyError(tr("notify.crop_failed"), res and util.trim(res.stderr or "") or "")
         return
       end
       local folder = util.expand(cfg("save_folder") or "")
+      if folder == "" then
+        folder = util.dirname(c.path)
+      end
       local name = string.format("%s-crop-%dx%d.png", util.stem(c.path), c.outW, c.outH)
       core.cache.copyTo(tmp, folder, name, function(dest)
         noctalia.removeFile(tmp)

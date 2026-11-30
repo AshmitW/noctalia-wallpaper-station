@@ -179,19 +179,30 @@ function M.build(core)
       return
     end
     core.cache.refresh(function()
-      local count = 0
+      local todo = {}
       for _, f in ipairs(core.cache.files) do
         local id, ext = string.match(f.path, "/wallhaven/full/([%w_-]+)%.(%w+)$")
         if id then
-          count = count + 1
-          core.cache.copyTo(f.path, folder, "wallhaven-" .. id .. "." .. ext, function() end)
+          table.insert(todo, { path = f.path, name = "wallhaven-" .. id .. "." .. ext })
         end
       end
-      noctalia.notify(util.tr("notify.saved_cached"), util.tr("notify.files_saved", { count = count }))
-      core.timers.after(5000, function()
-        core.rescan()
-      end, "rescan-after-keep")
+      -- One copy at a time keeps the host's per-plugin process slots free.
+      local i = 0
+      local function step()
+        i = i + 1
+        local t = todo[i]
+        if t == nil then
+          noctalia.notify(util.tr("notify.saved_cached"), util.tr("notify.files_saved", { count = #todo }))
+          core.rescan()
+          return
+        end
+        core.cache.copyTo(t.path, folder, t.name, step)
+      end
+      step()
     end)
+  end
+  h.restore = function()
+    core.renderer.restoreSurfaces()
   end
   h.selftest = function()
     require("./selftest.luau").run(core)

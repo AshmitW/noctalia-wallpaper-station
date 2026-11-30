@@ -67,7 +67,8 @@ function M.pruneDecision(files, limitBytes, protected, lastAccess)
   end
   local candidates = {}
   for _, f in ipairs(files) do
-    if not (protected and protected[f.path]) then
+    -- Only files in the plugin's own subfolders are ever deleted, whatever cache_dir points at.
+    if f.category ~= "other" and f.category ~= nil and not (protected and protected[f.path]) then
       table.insert(candidates, f)
     end
   end
@@ -124,8 +125,13 @@ function M.new(opts)
     for _, c in ipairs(M.CATEGORIES) do
       noctalia.mkdirAll(self.dir(c))
     end
-    -- New dirs follow the umask; the cache holds only user data, so keep it private.
-    noctalia.runAsync({ "chmod", "700", root() })
+    -- New dirs follow the umask; only the plugin's own subfolders are made private, so a
+    -- cache_dir pointed at a shared folder keeps its permissions.
+    local argv = { "chmod", "700" }
+    for _, c in ipairs(M.CATEGORIES) do
+      table.insert(argv, self.dir(c))
+    end
+    noctalia.runAsync(argv)
   end
 
   function self.touch(path)
@@ -142,7 +148,7 @@ function M.new(opts)
       return
     end
     self.refreshing = true
-    noctalia.runAsync(M.listArgv(root()), function(res)
+    util.run(M.listArgv(root()), function(res)
       self.refreshing = false
       if res == nil or res.exitCode ~= 0 then
         if cb then
@@ -213,7 +219,7 @@ function M.new(opts)
     self.refresh(function()
       local paths = {}
       for _, f in ipairs(self.files) do
-        if (category == nil or f.category == category) and not (protected and protected[f.path]) then
+        if f.category ~= "other" and (category == nil or f.category == category) and not (protected and protected[f.path]) then
           table.insert(paths, f.path)
         end
       end
@@ -234,7 +240,7 @@ function M.new(opts)
       cb(dest, true)
       return
     end
-    noctalia.runAsync({ "cp", "-f", "--", src, dest .. ".part" }, function(res)
+    util.run({ "cp", "-f", "--", src, dest .. ".part" }, function(res)
       if res ~= nil and res.exitCode == 0 and noctalia.renameFile(dest .. ".part", dest) then
         cb(dest, false)
       else

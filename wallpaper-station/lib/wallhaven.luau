@@ -346,8 +346,10 @@ function M.newClient(opts)
     return nil
   end
 
+  -- A failed request only marks Wallhaven unreachable for display; the next request is
+  -- still allowed, so a boot before the network comes up does not stop rotation.
   function self.available()
-    return self.blockedReason() == nil and self.reachable ~= false
+    return self.blockedReason() == nil
   end
 
   local pump

@@ -89,7 +89,7 @@ function M.run(core, done)
 
   if core.rendererMode() ~= "noctalia" then
     pending = pending + 1
-    noctalia.runAsync(renderer.queryArgv(), function(res)
+    util.run(renderer.queryArgv(), function(res)
       pending = pending - 1
       local state = core.renderer.daemon.state
       local up = res ~= nil and res.exitCode == 0
