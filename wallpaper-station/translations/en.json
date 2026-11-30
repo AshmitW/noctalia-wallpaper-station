@@ -303,6 +303,302 @@
     "dry_run": {
       "label": "Dry run",
       "description": "Rotation and Apply log what they would do instead of changing the wallpaper or starting awww. Useful for a first test. Default: off."
+    },
+    "wallhaven_username": {
+      "label": "Wallhaven username",
+      "description": "Your Wallhaven username, needed to read your own collections as a rotation source. Default: empty."
     }
+  },
+  "action": {
+    "add": "Add",
+    "apply": "Apply",
+    "apply_to": "Apply to {output}",
+    "cancel": "Cancel",
+    "clear": "Clear",
+    "confirm": "Confirm",
+    "convert": "Convert video…",
+    "crop": "Crop to monitor",
+    "details": "Details",
+    "download": "Download",
+    "favorite": "Favorite",
+    "unfavorite": "Remove favorite",
+    "how_to_fix": "How to fix",
+    "keep": "Keep",
+    "never": "Never show",
+    "next": "Next",
+    "prev": "Previous",
+    "open": "Open",
+    "open_cache": "Open cache folder",
+    "open_settings": "Open settings",
+    "open_wallhaven": "Open on Wallhaven",
+    "pause": "Pause",
+    "resume": "Resume",
+    "pick": "Add to rotation",
+    "unpick": "Remove from rotation",
+    "plugin_settings": "Plugin settings",
+    "remove": "Remove",
+    "rescan": "Rescan library",
+    "reveal": "Show in folder",
+    "save": "Save",
+    "save_cached": "Save all cached wallpapers",
+    "save_search": "Save this search",
+    "selftest": "Run self-test",
+    "similar": "Find similar",
+    "skip": "Skip",
+    "toggle_preview": "Toggle preview",
+    "set_wallpaper": "Set as wallpaper",
+    "show_in_folder": "Show in folder",
+    "start": "Convert",
+    "stop": "Cancel conversion",
+    "apply_crop": "Apply crop",
+    "close": "Close"
+  },
+  "tab": {
+    "local": "Local",
+    "wallhaven": "Wallhaven",
+    "favorites": "Favorites",
+    "picks": "Picks",
+    "history": "History",
+    "rotation": "Rotation",
+    "status": "Status"
+  },
+  "preset": {
+    "local": "Local",
+    "wallhaven": "Wallhaven",
+    "mixed": "Mixed",
+    "custom": "Custom"
+  },
+  "card": {
+    "actions": "Actions"
+  },
+  "category": {
+    "general": "General",
+    "anime": "Anime",
+    "people": "People"
+  },
+  "purity": {
+    "sketchy": "Sketchy"
+  },
+  "sort": {
+    "name": "Name",
+    "date": "Date added",
+    "random": "Random",
+    "recent": "Recently used",
+    "color": "Color"
+  },
+  "whsort": {
+    "toplist": "Toplist",
+    "date_added": "Latest",
+    "relevance": "Relevance",
+    "random": "Random",
+    "views": "Views",
+    "favorites": "Favorites"
+  },
+  "filter": {
+    "all": "All",
+    "still": "Stills",
+    "gif": "GIFs",
+    "show_gifs": "Show GIFs",
+    "clear_color": "Color",
+    "fit_monitors": "Fit my monitors",
+    "fit_monitors_tip": "Only ratios and sizes that fit your monitors",
+    "similar": "Similar",
+    "orientation": {
+      "any": "Any shape",
+      "landscape": "Landscape",
+      "portrait": "Portrait",
+      "square": "Square"
+    }
+  },
+  "search": {
+    "local": "Search names and folders",
+    "wallhaven": "Search Wallhaven (Enter)"
+  },
+  "ribbon": {
+    "tooltip": "Filter by color"
+  },
+  "fit": {
+    "perfect": "Fits",
+    "upscaled": "Fits, upscaled",
+    "cropped": "Cropped to fill",
+    "unknown": "Size unknown"
+  },
+  "preview": {
+    "empty": "Select a wallpaper",
+    "resolution": "Resolution",
+    "size": "Size",
+    "source": "Source",
+    "tags": "Tags",
+    "uploader": "Uploader"
+  },
+  "queue": {
+    "pending": "waiting",
+    "preparing": "preparing",
+    "ready": "ready",
+    "failed": "failed"
+  },
+  "cache": {
+    "thumbs": "Thumbnails",
+    "wallhaven": "Wallhaven downloads",
+    "gif-scaled": "Prepared GIFs",
+    "crops-tmp": "Crop temp files",
+    "convert-tmp": "Converter temp files"
+  },
+  "empty": {
+    "no_folders": "No folders yet. Add a library folder in settings.",
+    "no_results": "No results. Try loosening the filters.",
+    "no_picks": "No picks yet. Use Add to rotation on any wallpaper.",
+    "no_history": "Nothing applied yet.",
+    "no_key": "No API key. Paste one in settings to unlock NSFW and collections.",
+    "offline": "Offline mode is on, so Wallhaven is unavailable.",
+    "network": "Wallhaven cannot be reached right now.",
+    "auth": "Wallhaven rejected the API key. Check it in settings.",
+    "rate_limited": "Wallhaven asked us to slow down. Trying again shortly.",
+    "action": {
+      "no_results": "Clear filters"
+    }
+  },
+  "error": {
+    "network": "Network error",
+    "offline": "Offline",
+    "auth": "API key rejected",
+    "rate_limited": "Rate limited, backing off",
+    "no_key": "No API key",
+    "busy": "Busy",
+    "malformed": "Unexpected response",
+    "invalid_id": "Invalid id",
+    "http_404": "Not found",
+    "http_500": "Wallhaven server error",
+    "invalid_collection": "Invalid collection",
+    "untrusted_url": "Untrusted address",
+    "download_failed": "Download failed"
+  },
+  "reason": {
+    "no_awww": "Install awww to play GIFs: sudo dnf install awww",
+    "no_ffmpeg": "Install ffmpeg for this: sudo dnf install ffmpeg",
+    "no_ffmpeg_thumbs": "Install ffmpeg for fast thumbnails: sudo dnf install ffmpeg",
+    "no_python": "Install python3 to crop: sudo dnf install python3",
+    "no_find": "The find command is missing (findutils).",
+    "no_hyprctl": "hyprctl is missing, so only the event stream is used.",
+    "compositor_unsupported": "Fullscreen detection supports Hyprland only for now.",
+    "no_key": "Needs a Wallhaven API key in settings.",
+    "offline": "Offline mode is on.",
+    "crop_gif": "GIFs cannot be cropped here; use the converter.",
+    "gif_first_frame": "Without awww, GIFs show their first frame only. Install awww or switch the renderer to Hybrid."
+  },
+  "rotation": {
+    "sources": "Sources",
+    "queue": "Up next",
+    "schedule": "Schedule",
+    "subfolders": "Subfolders",
+    "items": "{count} items",
+    "all_outputs": "All",
+    "queue_empty": "Nothing queued.",
+    "disabled_hint": "Rotation is off. Turn it on in settings to change wallpapers on a schedule.",
+    "folder_path": "Folder path, e.g. ~/Pictures/More",
+    "add_folder": "Add folder",
+    "add_search": "Add current search",
+    "add_search_tip": "Adds the Wallhaven tab's current search as a source",
+    "add_collection": "Add collection",
+    "summary": "Every {interval} min · {scope} · colors from {monitor}. Change these in settings."
+  },
+  "save_search": {
+    "title": "Save this search",
+    "body": "Saved searches can feed rotation. Purity in rotation follows the Rotation purity setting.",
+    "name": "Name",
+    "add_to_rotation": "Add to rotation"
+  },
+  "firstrun": {
+    "title": "Welcome to Wallpaper Station",
+    "body": "Browse your folders and Wallhaven, apply with Enter, and let rotation change wallpapers for you. This card shows once.",
+    "folders": "Library folders: {folders}",
+    "noctalia_dir": "Noctalia's wallpaper folder: {dir}",
+    "tools": "Tools: {tools}",
+    "key": "Optional: a Wallhaven API key in settings unlocks NSFW and your collections.",
+    "done": "Get started"
+  },
+  "status": {
+    "starting": "Starting…",
+    "rotation_off": "Rotation off",
+    "paused": "Paused",
+    "next_in": "Next in {time}",
+    "dry_run": "DRY RUN",
+    "scanning": "Scanning library…",
+    "loading": "Loading…",
+    "scroll_more": "Scroll for more",
+    "waiting": {
+      "fullscreen": "Waiting: fullscreen window",
+      "paused": "Paused",
+      "network": "Waiting for network",
+      "locked": "Waiting: screen locked",
+      "disabled": "Rotation off"
+    },
+    "found": "found",
+    "missing": "missing",
+    "install": "missing · {cmd}",
+    "compositor": "Compositor",
+    "no_events": "no event stream",
+    "renderer": "Renderer",
+    "renderer_setting": "Renderer setting",
+    "renderer_used": "Renderer in use",
+    "awww_daemon": "awww namespace",
+    "gif_paused": "GIFs paused",
+    "ram_estimate": "awww RAM estimate",
+    "last_error": "Last error",
+    "cache": "Cache",
+    "cache_total": "Cache in use",
+    "wallhaven_reach": "Reachability",
+    "api_key": "API key",
+    "key_rejected": "rejected",
+    "key_set": "set",
+    "key_none": "not set",
+    "ok": "OK",
+    "unknown": "unknown",
+    "library": "Library",
+    "library_count": "{count} wallpapers",
+    "conflict": "Noctalia rotation",
+    "no_conflict": "No conflict",
+    "scan_error": "Scan error",
+    "self_test": "Self-test",
+    "dependencies": "Dependencies",
+    "general": "General",
+    "missing_file": "The file no longer exists.",
+    "nothing_available": "No wallpaper available from the enabled sources."
+  },
+  "notify": {
+    "changed_title": "Wallpaper changed",
+    "awww_failed_title": "awww is not working",
+    "awww_failed_body": "Wallpaper Station could not start or reach awww-daemon and fell back to Noctalia.",
+    "conflict_title": "Noctalia's own rotation is on and will fight Wallpaper Station",
+    "conflict_body": "Turn off Noctalia's wallpaper automation to let Wallpaper Station rotate.",
+    "conflict_howto": "Open Noctalia Settings → Wallpaper → Automation and switch it off.",
+    "cache_cleared": "Cache cleared",
+    "files_removed": "{count} files removed",
+    "saved_cached": "Saving cached wallpapers",
+    "files_saved": "{count} files copied to the save folder",
+    "folder_invalid": "Not a folder",
+    "keep_failed": "Could not save the wallpaper",
+    "kept_title": "Saved to your library",
+    "need_username": "Wallhaven username needed",
+    "need_username_body": "Set your Wallhaven username in settings to use your collections.",
+    "scan_failed_title": "Library scan failed",
+    "url_copied": "Link copied",
+    "wallhaven_auth_title": "Wallhaven rejected the API key",
+    "wallhaven_auth_body": "Wallhaven sources are paused until the key changes.",
+    "wallhaven_failed": "Wallhaven request failed",
+    "convert_done": "GIF ready",
+    "convert_failed": "Conversion failed",
+    "convert_found": "New video to convert",
+    "crop_saved": "Crop saved",
+    "crop_failed": "Crop failed",
+    "selftest_title": "Wallpaper Station self-test",
+    "gif_ram_title": "Large GIF",
+    "gif_ram_body": "awww may use about {mb} MB for this GIF."
+  },
+  "widget": {
+    "current": "Current",
+    "resolution": "Resolution",
+    "preset": "Preset",
+    "next": "Next change"
   }
 }

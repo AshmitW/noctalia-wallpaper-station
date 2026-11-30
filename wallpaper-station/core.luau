@@ -218,7 +218,7 @@ local station = stationLib.new({
     end
   end,
   onPublish = function()
-    core.statusDirty = true
+    core.markDirty()
   end,
 })
 
@@ -260,6 +260,9 @@ function core.publishStatus()
   st.colorSource = outputs.colorSource(outputsList(), cfg("color_source_output"))
   st.selftest = core.selftestReport
   st.firstRunDone = state.data.ui.firstRunDone == true
+  if core.sourceCounts then
+    st.sourceCounts = core.sourceCounts()
+  end
   publish("status", st)
   publish("current", state.data.current)
   publish("history", state.data.history)
@@ -274,6 +277,11 @@ function core.rescan(done)
   local folders = {}
   for _, f in ipairs(cfg("library_folders") or {}) do
     table.insert(folders, util.expand(f))
+  end
+  for _, f in ipairs(state.data.extraFolders or {}) do
+    if not util.contains(folders, f) then
+      table.insert(folders, f)
+    end
   end
   library.scan({ folders = folders, recursive = cfg("recursive"), formats = cfg("formats") }, function(ok, err)
     if ok then
@@ -396,6 +404,16 @@ end
 
 local FAST_MS, SLOW_MS = 50, 1000
 local currentInterval = SLOW_MS
+
+-- Publishing is batched into the next tick; dropping to the fast interval keeps user
+-- actions feeling immediate.
+function core.markDirty()
+  core.statusDirty = true
+  if currentInterval ~= FAST_MS then
+    currentInterval = FAST_MS
+    noctalia.setUpdateInterval(FAST_MS)
+  end
+end
 local lastMinute, lastPrune = 0, 0
 
 function update()

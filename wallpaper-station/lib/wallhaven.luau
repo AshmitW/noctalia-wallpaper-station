@@ -154,7 +154,7 @@ end
 function M.parseSearch(body)
   local decoded = noctalia.json.decode(body or "")
   if type(decoded) ~= "table" or type(decoded.data) ~= "table" then
-    return nil, "malformed response"
+    return nil, "malformed"
   end
   local items = {}
   for _, w in ipairs(decoded.data) do
@@ -441,7 +441,7 @@ function M.newClient(opts)
 
   function self.details(id, cb)
     if not util.isValidId(id) then
-      cb(nil, "invalid id")
+      cb(nil, "invalid_id")
       return
     end
     if self.detailsCache[id] then
@@ -481,7 +481,7 @@ function M.newClient(opts)
 
   function self.collection(user, id, page, purity, cb)
     if not util.isValidId(user) or not tonumber(id) then
-      cb(nil, "invalid collection")
+      cb(nil, "invalid_collection")
       return
     end
     local url = string.format("%s/collections/%s/%d?page=%d&purity=%s", M.BASE, user, math.floor(tonumber(id)), math.max(1, page or 1), purity or "100")

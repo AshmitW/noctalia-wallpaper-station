@@ -1,6 +1,6 @@
 id = "ashmitw/wallpaper-station"
 name = "Wallpaper Station"
-version = "0.0.1"
+version = "0.1.0"
 plugin_api = 56
 author = "ashmitw"
 license = "MIT"
@@ -389,6 +389,13 @@ type = "string"
 label_key = "settings.ratios.label"
 description_key = "settings.ratios.description"
 default = "auto"
+
+[[setting]]
+key = "wallhaven_username"
+type = "string"
+label_key = "settings.wallhaven_username.label"
+description_key = "settings.wallhaven_username.description"
+default = ""
 
 [[setting]]
 key = "collection_sync_folder"

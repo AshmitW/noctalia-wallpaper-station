@@ -74,6 +74,11 @@ function M.new(ctx)
     for _, f in ipairs(cfg("library_folders") or {}) do
       table.insert(folders, util.expand(f))
     end
+    for _, f in ipairs(data.extraFolders or {}) do
+      if not util.contains(folders, f) then
+        table.insert(folders, f)
+      end
+    end
     data.rotation.sources = sources.sync(data.rotation.sources, folders, cfg("recursive"))
     if data.rotation.preset ~= "custom" then
       rotation.applyPreset(data.rotation.sources, data.rotation.preset or "local")

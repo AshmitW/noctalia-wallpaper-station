@@ -29,7 +29,7 @@ local function newPool(slots)
         local waiters = pool.waiters[job.dest] or {}
         pool.waiters[job.dest] = nil
         for _, w in ipairs(waiters) do
-          w(final, final == nil and "download failed" or nil)
+          w(final, final == nil and "download_failed" or nil)
         end
         pump()
       end)
@@ -113,7 +113,7 @@ function M.new(opts)
   -- Resolves a Wallhaven ref to a local file: kept copy, cached copy, or a fresh download.
   function self.fetchItem(ref, cb, urgent)
     if ref.kind ~= "wallhaven" or not util.isValidId(ref.whId) then
-      cb(nil, "invalid item")
+      cb(nil, "invalid_id")
       return
     end
     local kept = self.keptPath(ref)
@@ -128,7 +128,7 @@ function M.new(opts)
       return
     end
     if not wallhaven.isAllowedUrl(ref.url) then
-      cb(nil, "untrusted url")
+      cb(nil, "untrusted_url")
       return
     end
     if noctalia.getSetting("shell.offline_mode") == true then

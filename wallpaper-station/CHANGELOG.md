@@ -1,5 +1,12 @@
 # Changelog
 
-## 0.0.1
+## 0.1.0
 
-- Manifest with every entry and setting, state store, IPC parser and dependency detection.
+- Grid panel with Local, Wallhaven, Favorites, Picks and History tabs, a virtualized grid, preview pane and keyboard map.
+- Rotation and Status screens, first-run card, color ribbon, disabled-with-reason hints.
+- Bar widget (click opens, right click next, scroll next/prev) and control center tile (pause, cycle presets).
+- Weighted rotation over folders, saved Wallhaven searches, collections and picks, with presets, per-monitor scope, queue, history and no-repeat memory.
+- Hybrid renderer: Noctalia draws stills, awww draws GIFs in its own namespace; fullscreen pause on Hyprland.
+- Wallhaven client with header-only auth, client-side purity and ratio checks, seeds, rate limiting and backoff.
+- Cache with LRU pruning, Keep/Download, auto-save and startup cleanup.
+- Dry run mode for safe first tests.
