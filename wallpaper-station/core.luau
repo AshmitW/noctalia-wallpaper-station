@@ -433,6 +433,7 @@ function update()
       return station.memory().has(id)
     end)
     library.backfill(20)
+    renderer.checkHealth(core.configuredWallpapers)
     if core.everyMinute then
       core.everyMinute()
     end
@@ -501,6 +502,7 @@ function onConfigChanged()
 end
 
 function onOutputsChanged()
+  renderer.checkHealth(core.configuredWallpapers)
   station.queues = {}
   station.refill()
   core.statusDirty = true

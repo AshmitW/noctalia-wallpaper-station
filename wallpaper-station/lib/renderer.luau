@@ -35,6 +35,14 @@ function M.imgArgv(output, file, opts)
   }
 end
 
+function M.run(host, argv, cb, timeoutMs)
+  local accepted = host.runAsync(argv, cb, timeoutMs)
+  if not accepted and cb then
+    cb(nil)
+  end
+  return accepted
+end
+
 function M.queryArgv()
   return { "awww", "query", "-j", "-n", M.NAMESPACE }
 end
@@ -135,7 +143,7 @@ function M.new(opts)
   end
 
   function self.query(cb)
-    host.runAsync(M.queryArgv(), function(res)
+    M.run(host, M.queryArgv(), function(res)
       if res ~= nil and res.exitCode == 0 and not res.timedOut then
         cb(true, M.parseQuery(res.stdout))
       else
@@ -334,7 +342,7 @@ function M.new(opts)
           return
         end
         local c = cfg()
-        host.runAsync(M.imgArgv(output, path, c), function(res)
+        M.run(host, M.imgArgv(output, path, c), function(res)
           if g ~= self.gen[output] then
             clearIfUnused(output)
             done(false, "superseded")
@@ -459,6 +467,9 @@ function M.new(opts)
     for output, file in pairs(current) do
       if type(file) == "string" and file ~= "" and M.needsAwww(mode, file) and host.fileExists(file) then
         self.apply(output, file, { skipSet = true })
+      elseif self.owned[output] ~= nil or self.wanted[output] ~= nil then
+        self.gen[output] = (self.gen[output] or 0) + 1
+        applyNoctalia(output, self.gen[output], function() end)
       else
         host.setWallpaperEnabled(output, true)
       end
@@ -466,20 +477,52 @@ function M.new(opts)
     self.scheduleStopIfIdle()
   end
 
-  function self.shutdown(reason)
-    if reason == "reload" then
-      return
+  -- Noctalia 5.6.0 drops the side effects an onExit handler queues (setWallpaperEnabled
+  -- among them) but still runs processes, so killing awww here would leave outputs with no
+  -- wallpaper until Noctalia restarts. awww keeps drawing instead; a Noctalia restart or
+  -- `restoreSurfaces` (the `restore` verb) hands the outputs back.
+  function self.shutdown(_reason)
+  end
+
+  -- Explicit hand-back while the runtime is alive: show Noctalia everywhere, stop awww.
+  function self.restoreSurfaces()
+    for _, name in ipairs(opts.outputs and opts.outputs() or {}) do
+      host.setWallpaperEnabled(name, true)
     end
     for output in pairs(self.owned) do
-      host.setWallpaperEnabled(output, true)
-    end
-    for output in pairs(self.wanted) do
       host.setWallpaperEnabled(output, true)
     end
     self.owned = {}
     self.wanted = {}
     host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
     self.daemon.state = "down"
+    changed()
+  end
+
+  -- Health check: an awww output that awww no longer shows (daemon died, monitor replugged)
+  -- goes back to Noctalia, then the configured wallpapers are reconciled.
+  function self.checkHealth(current)
+    if next(self.owned) == nil or isDry() then
+      return
+    end
+    self.query(function(alive, shown)
+      local lost = false
+      for output, path in pairs(util.copy(self.owned)) do
+        if not alive or not M.sameImage(shown[output], path) then
+          host.setWallpaperEnabled(output, true)
+          self.owned[output] = nil
+          self.wanted[output] = nil
+          lost = true
+        end
+      end
+      if not alive then
+        self.daemon.state = "down"
+      end
+      if lost then
+        changed()
+        self.reconcile(current())
+      end
+    end)
   end
 
   -- `awww pause` toggles, so the current state is tracked here.
@@ -498,7 +541,7 @@ function M.new(opts)
       return
     end
     local want = self.desiredPause
-    host.runAsync({ "awww", "pause", "-n", M.NAMESPACE }, function(res)
+    M.run(host, { "awww", "pause", "-n", M.NAMESPACE }, function(res)
       if res ~= nil and res.exitCode == 0 then
         self.paused = want
         changed()

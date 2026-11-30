@@ -380,6 +380,16 @@ function M.newTimers(clock)
   return timers
 end
 
+-- The host refuses callback commands past its per-runtime limit and drops the callback;
+-- this reports the refusal as a nil result so callers never wait forever.
+function M.run(argv, cb, timeoutMs)
+  local accepted = noctalia.runAsync(argv, cb, timeoutMs)
+  if not accepted and cb then
+    cb(nil)
+  end
+  return accepted
+end
+
 function M.tr(key, subst)
   if noctalia ~= nil and noctalia.tr ~= nil then
     return noctalia.tr(key, subst)

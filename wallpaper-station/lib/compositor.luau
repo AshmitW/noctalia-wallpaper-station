@@ -61,13 +61,13 @@ backends.hyprland = function(self)
 
   function api.query(cb)
     local monitorsOut = nil
-    noctalia.runAsync({ "hyprctl", "-j", "monitors" }, function(res)
+    util.run({ "hyprctl", "-j", "monitors" }, function(res)
       if res == nil or res.exitCode ~= 0 then
         cb(nil)
         return
       end
       monitorsOut = res.stdout
-      noctalia.runAsync({ "hyprctl", "-j", "workspaces" }, function(res2)
+      util.run({ "hyprctl", "-j", "workspaces" }, function(res2)
         if res2 == nil or res2.exitCode ~= 0 then
           cb(nil)
           return

@@ -159,6 +159,7 @@ M.verbs = {
   ["clear-cache"] = noArgs,
   ["save-cached"] = noArgs,
   selftest = noArgs,
+  restore = noArgs,
 }
 
 function M.parse(event, payload)
