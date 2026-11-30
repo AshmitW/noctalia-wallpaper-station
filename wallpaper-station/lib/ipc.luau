@@ -1,0 +1,211 @@
+--!nonstrict
+local util = require("./util.luau")
+
+local M = {}
+
+M.LAYOUTS = { "grid", "deck", "strip", "gallery" }
+M.TABS = { "local", "wallhaven", "favorites", "picks", "history", "rotation", "status" }
+M.PRESETS = { "local", "wallhaven", "mixed" }
+
+-- Splits on whitespace; double quotes group a token so paths with spaces survive.
+function M.tokenize(payload)
+  local tokens = {}
+  if type(payload) ~= "string" then
+    return tokens
+  end
+  local i, n = 1, #payload
+  while i <= n do
+    local c = string.sub(payload, i, i)
+    if string.match(c, "%s") then
+      i = i + 1
+    elseif c == '"' then
+      local j = i + 1
+      local buf = {}
+      while j <= n do
+        local d = string.sub(payload, j, j)
+        if d == "\\" and j < n then
+          table.insert(buf, string.sub(payload, j + 1, j + 1))
+          j = j + 2
+        elseif d == '"' then
+          break
+        else
+          table.insert(buf, d)
+          j = j + 1
+        end
+      end
+      table.insert(tokens, table.concat(buf))
+      i = j + 1
+    else
+      local j = i
+      while j <= n and not string.match(string.sub(payload, j, j), "%s") do
+        j = j + 1
+      end
+      table.insert(tokens, string.sub(payload, i, j - 1))
+      i = j
+    end
+  end
+  return tokens
+end
+
+local function optionalOutput(tokens, index)
+  local out = tokens[index]
+  if out == nil then
+    return true, nil
+  end
+  if not util.isValidConnector(out) then
+    return false, "invalid output name"
+  end
+  return true, out
+end
+
+local function noArgs(tokens)
+  if #tokens > 0 then
+    return nil, "takes no arguments"
+  end
+  return {}
+end
+
+local function outputOnly(tokens)
+  if #tokens > 1 then
+    return nil, "takes at most one output"
+  end
+  local ok, out = optionalOutput(tokens, 1)
+  if not ok then
+    return nil, out
+  end
+  return { output = out }
+end
+
+function M.parseTarget(target)
+  if type(target) ~= "string" or target == "" then
+    return nil, "missing target"
+  end
+  local id = string.match(target, "^wallhaven:(.+)$")
+  if id ~= nil then
+    if not util.isValidId(id) then
+      return nil, "invalid wallhaven id"
+    end
+    return { kind = "wallhaven", id = id }
+  end
+  if string.find(target, "\n", 1, true) then
+    return nil, "invalid path"
+  end
+  if util.startsWith(target, "~/") or util.isAbsolute(target) then
+    return { kind = "file", path = target }
+  end
+  return nil, "path must be absolute, start with ~/ or be wallhaven:<id>"
+end
+
+M.verbs = {
+  open = function(tokens)
+    if #tokens > 2 then
+      return nil, "usage: open [layout] [tab]"
+    end
+    local layout, tab = tokens[1], tokens[2]
+    if layout ~= nil and not util.contains(M.LAYOUTS, layout) then
+      if util.contains(M.TABS, layout) and tab == nil then
+        return { layout = nil, tab = layout }
+      end
+      return nil, "unknown layout"
+    end
+    if tab ~= nil and not util.contains(M.TABS, tab) then
+      return nil, "unknown tab"
+    end
+    return { layout = layout, tab = tab }
+  end,
+  close = noArgs,
+  next = outputOnly,
+  prev = outputOnly,
+  pause = noArgs,
+  resume = noArgs,
+  ["toggle-pause"] = noArgs,
+  preset = function(tokens)
+    if #tokens ~= 1 or not util.contains(M.PRESETS, tokens[1]) then
+      return nil, "usage: preset local|wallhaven|mixed"
+    end
+    return { preset = tokens[1] }
+  end,
+  ["cycle-preset"] = noArgs,
+  keep = outputOnly,
+  favorite = outputOnly,
+  never = outputOnly,
+  ["open-source"] = outputOnly,
+  apply = function(tokens)
+    if #tokens < 1 or #tokens > 2 then
+      return nil, "usage: apply <path|wallhaven:id> [output]"
+    end
+    local target, err = M.parseTarget(tokens[1])
+    if target == nil then
+      return nil, err
+    end
+    local ok, out = optionalOutput(tokens, 2)
+    if not ok then
+      return nil, out
+    end
+    target.output = out
+    return target
+  end,
+  convert = function(tokens)
+    if #tokens ~= 1 then
+      return nil, "usage: convert <file>"
+    end
+    local target, err = M.parseTarget(tokens[1])
+    if target == nil or target.kind ~= "file" then
+      return nil, err or "convert needs a file path"
+    end
+    return { path = target.path }
+  end,
+  rescan = noArgs,
+  ["clear-cache"] = noArgs,
+  ["save-cached"] = noArgs,
+  selftest = noArgs,
+}
+
+function M.parse(event, payload)
+  if type(event) ~= "string" then
+    return nil, "missing verb"
+  end
+  local parser = M.verbs[event]
+  if parser == nil then
+    return nil, "unknown verb '" .. event .. "'"
+  end
+  local args, err = parser(M.tokenize(payload))
+  if args == nil then
+    return nil, event .. ": " .. err
+  end
+  return { verb = event, args = args }
+end
+
+-- Commands from the plugin's own UIs carry structured args; only the shape is checked here,
+-- each handler validates its own fields.
+function M.parseCommand(cmd)
+  if type(cmd) ~= "table" or type(cmd.verb) ~= "string" then
+    return nil, "malformed command"
+  end
+  if cmd.args ~= nil and type(cmd.args) ~= "table" then
+    return nil, "malformed args"
+  end
+  return { verb = cmd.verb, args = cmd.args or {}, id = cmd.id, sender = cmd.sender }
+end
+
+function M.dispatch(handlers, parsed)
+  local handler = handlers[parsed.verb]
+  if handler == nil then
+    util.log("wallpaper-station: no handler for verb " .. tostring(parsed.verb))
+    return false
+  end
+  handler(parsed.args or {}, parsed)
+  return true
+end
+
+-- Command sender used by UI entries. Ids only need to be unique per sender.
+function M.newSender(name)
+  local seq = 0
+  local base = tostring(util.nowMs())
+  return function(verb, args)
+    seq = seq + 1
+    noctalia.state.set("cmd", { id = name .. ":" .. base .. ":" .. seq, sender = name, verb = verb, args = args or {} })
+  end
+end
+
+return M
