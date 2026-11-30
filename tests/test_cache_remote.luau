@@ -19,10 +19,10 @@ end)
 
 T.test("LRU prune evicts oldest first and never protected files", function()
   local files = {
-    { path = "/c/a", size = 40, atime = 1 },
-    { path = "/c/current", size = 40, atime = 0 },
-    { path = "/c/b", size = 40, atime = 2 },
-    { path = "/c/c", size = 40, atime = 3 },
+    { path = "/c/a", size = 40, atime = 1, category = "thumbs" },
+    { path = "/c/current", size = 40, atime = 0, category = "wallhaven" },
+    { path = "/c/b", size = 40, atime = 2, category = "thumbs" },
+    { path = "/c/c", size = 40, atime = 3, category = "thumbs" },
   }
   local victims, remaining = cache.pruneDecision(files, 100, { ["/c/current"] = true }, {})
   local paths = {}
@@ -37,7 +37,7 @@ T.test("LRU prune evicts oldest first and never protected files", function()
 end)
 
 T.test("protected-only cache over the limit deletes nothing", function()
-  local files = { { path = "/c/q", size = 500, atime = 1 } }
+  local files = { { path = "/c/q", size = 500, atime = 1, category = "thumbs" } }
   T.eq(#cache.pruneDecision(files, 100, { ["/c/q"] = true }), 0)
 end)
 
@@ -149,4 +149,12 @@ T.test("maintain fetches only for sources below the low-water mark", function()
   r.maintain(srcs)
   stub.flush()
   T.eq(#stub.calls("http"), 1, "pool is stocked")
+end)
+
+T.test("files outside the plugin's own cache folders are never pruned", function()
+  local files, _, total = cache.parseListing("1\t900\t/home/u/Pictures/mine.jpg\n2\t10\t/home/u/Pictures/thumbs/a.webp\n", "/home/u/Pictures")
+  local victims = cache.pruneDecision(files, 1, {}, {})
+  T.eq(#victims, 1)
+  T.eq(victims[1].path, "/home/u/Pictures/thumbs/a.webp")
+  T.eq(total, 910)
 end)

@@ -33,6 +33,8 @@ end)
 T.test("ratioParam from outputs", function()
   T.eq(outputs.ratioParam(outputs.current()), "16x9")
   T.eq(outputs.ratioParam(outputs.normalize({ { name = "A", width = 3440, height = 1440, scale = 1 } })), "21x9")
+  T.eq(outputs.standardRatio(1366, 768), "16x9")
+  T.eq(outputs.standardRatio(1000, 1000), nil)
 end)
 
 local MONITORS = '[{"name":"DP-6","activeWorkspace":{"id":1,"name":"1"},"specialWorkspace":{"id":0,"name":""}},{"name":"DP-5","activeWorkspace":{"id":2,"name":"2"},"specialWorkspace":{"id":0,"name":""}}]'

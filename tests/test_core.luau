@@ -192,20 +192,15 @@ T.test("conflict with Noctalia rotation notifies at most once a day", function()
   T.eq(n, 1)
 end)
 
-T.test("exit on disable re-enables surfaces; reload does nothing", function()
+T.test("exit leaves awww alone; the restore verb hands back", function()
   seedLibrary(3)
   local env = boot({})
   local mark = #stub.log
-  env.onExit(0, "reload")
-  T.eq(#stub.calls("run") - 0 >= 0, true)
-  local runsAfterReload = 0
-  for i = mark + 1, #stub.log do
-    if stub.log[i].kind == "run" then
-      runsAfterReload = runsAfterReload + 1
-    end
-  end
-  T.eq(runsAfterReload, 0)
   env.onExit(0, "disable")
+  for i = mark + 1, #stub.log do
+    T.ok(stub.log[i].kind ~= "run" and stub.log[i].kind ~= "setWallpaperEnabled", "no process or surface change in onExit")
+  end
+  env.onIpc("restore", "")
   local last = stub.calls("run")
   T.eq(last[#last].a, { "awww", "kill", "-n", "wallpaper-station" })
 end)

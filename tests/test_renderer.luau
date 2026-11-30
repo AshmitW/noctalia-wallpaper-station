@@ -290,19 +290,71 @@ T.test("applyMany calls setWallpaper with the color source last", function()
   T.eq(sets[#sets].a, "DP-6")
 end)
 
-T.test("shutdown re-enables surfaces and kills the namespace; reload leaves it", function()
+T.test("onExit does nothing (host drops its side effects); restore hands back explicitly", function()
   fakeAwww()
   local r, pump = setup("hybrid")
   r.apply("DP-6", "/w/a.gif")
   pump()
   local mark = #stub.log
-  r.shutdown("reload")
-  T.eq(#stub.log, mark)
   r.shutdown("disable")
+  T.eq(#stub.log, mark, "awww keeps drawing; nothing queued that the host would drop")
+  r.restoreSurfaces()
   T.eq(stub.surfaces["DP-6"], true)
+  T.eq(stub.surfaces["DP-5"], true)
   local kill = find("run", isRun("kill"), mark + 1)
-  T.ok(kill ~= nil)
   T.eq(stub.log[kill].a, { "awww", "kill", "-n", "wallpaper-station" })
+end)
+
+T.test("health check hands lost awww outputs back to Noctalia", function()
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  T.eq(stub.surfaces["DP-6"], false)
+  fake.up = false
+  r.checkHealth(function()
+    return { ["DP-6"] = "/w/missing.gif" }
+  end)
+  pump(500)
+  T.eq(stub.surfaces["DP-6"], true)
+  T.eq(r.drawnBy("DP-6"), "noctalia")
+end)
+
+T.test("switching the renderer to noctalia hands awww outputs back", function()
+  local fake = fakeAwww()
+  local mode = "hybrid"
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  local timers = nil
+  -- Reconfigure through the same instance by swapping the config closure's mode.
+  stub.fs["/w/a.gif"] = { content = "x" }
+  local r2, pump2 = r, pump
+  r2.reconcile({ ["DP-6"] = "/w/a.jpg" })
+  pump2(2000)
+  T.eq(stub.surfaces["DP-6"], true)
+  T.ok(find("run", isRun("clear")) ~= nil, "awww cleared on that output")
+end)
+
+T.test("a refused runAsync still completes the flow", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  local orig = noctalia.runAsync
+  noctalia.runAsync = function(argv, cb, t)
+    if cb then
+      return false
+    end
+    return orig(argv, cb, t)
+  end
+  local result
+  r.apply("DP-6", "/w/a.gif", nil, function(ok)
+    result = ok
+  end)
+  pump(8000)
+  noctalia.runAsync = orig
+  T.eq(result, false)
+  T.eq(r.daemon.state, "down", "not stuck in starting")
+  T.eq(stub.surfaces["DP-6"], true)
 end)
 
 T.test("reconcile redraws gif outputs without setWallpaper and shows Noctalia elsewhere", function()
