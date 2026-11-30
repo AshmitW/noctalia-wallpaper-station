@@ -1,0 +1,452 @@
+--!nonstrict
+local util = require("./util.luau")
+local convert = require("./convert.luau")
+local outputs = require("./outputs.luau")
+local store = require("./store.luau")
+
+local M = {}
+
+M.CROP_W, M.CROP_H = 960, 540
+M.WATCH_SEEN_MAX = 500
+
+function M.extend(core, h)
+  local cfg = core.cfg
+  local data = core.state.data
+  local tr = util.tr
+  local scaling = {}
+  local ramWarned = {}
+  local runner = convert.newRunner({
+    timers = core.timers,
+    onChange = function()
+      noctalia.state.set("convert_jobs", core.media.runner.view())
+    end,
+  })
+  core.media = { runner = runner }
+
+  local function feature(name)
+    local f = core.features[name]
+    return f ~= nil and f.ok
+  end
+
+  local function tmpDir(cat)
+    return core.cache.dir(cat)
+  end
+
+  function core.media.scaledPath(file, w, h)
+    local info = noctalia.fileInfo(file)
+    local key = util.hash(file .. "|" .. tostring(info and info.mtime or 0))
+    return util.joinPath(core.cache.dir("gif-scaled"), string.format("%s-%dx%d.gif", key, w, h))
+  end
+
+  local function startScale(file, w, h, done)
+    local dest = core.media.scaledPath(file, w, h)
+    if noctalia.fileExists(dest) then
+      core.cache.touch(dest)
+      done(true, dest)
+      return
+    end
+    if scaling[dest] then
+      table.insert(scaling[dest], done)
+      return
+    end
+    scaling[dest] = { done }
+    runner.start({
+      kind = "gif-scale", hidden = true, label = util.basename(file), output = dest, dir = tmpDir("convert-tmp"),
+      argvFor = function(part, progress)
+        return convert.gifScaleArgv(file, part, w, h, progress)
+      end,
+      onDone = function(ok)
+        local waiters = scaling[dest] or {}
+        scaling[dest] = nil
+        for _, cb in ipairs(waiters) do
+          cb(ok, ok and dest or nil)
+        end
+      end,
+    })
+  end
+
+  local function optimizing()
+    return cfg("optimize_gifs") == true and feature("converter")
+  end
+
+  -- Renderer hook: returns the prepared copy when it exists, otherwise starts it and shows the
+  -- original now, swapping in the copy once it is ready and the output still shows this GIF.
+  function core.prepareGifFor(output, file, cb)
+    if not optimizing() or not util.isGif(file) or util.startsWith(file, core.cache.dir("gif-scaled") .. "/") then
+      cb(file)
+      return
+    end
+    local o = outputs.byName(core.outputsList(), output)
+    if o == nil then
+      cb(file)
+      return
+    end
+    local dest = core.media.scaledPath(file, o.width, o.height)
+    if noctalia.fileExists(dest) then
+      core.cache.touch(dest)
+      cb(dest)
+      return
+    end
+    startScale(file, o.width, o.height, function(ok, path)
+      if ok and core.renderer.wanted[output] == file then
+        core.renderer.apply(output, path, { skipSet = true })
+      end
+    end)
+    cb(file)
+  end
+
+  -- Station hook for prefetch: prepares copies for every output before the change is due.
+  function core.prepareGifAll(file, cb)
+    if not optimizing() then
+      cb()
+      return
+    end
+    local list = core.outputsList()
+    local remaining = #list
+    if remaining == 0 then
+      cb()
+      return
+    end
+    for _, o in ipairs(list) do
+      startScale(file, o.width, o.height, function()
+        remaining = remaining - 1
+        if remaining == 0 then
+          cb()
+        end
+      end)
+    end
+  end
+
+  -- Measures a GIF's frames once it is applied and publishes the awww RAM estimate.
+  local function estimateRam(path)
+    noctalia.runAsync({ "ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", util.safeArgPath(path) }, function(res)
+      local frames = res and tonumber(util.trim(res.stdout or ""))
+      if frames == nil then
+        return
+      end
+      local sizes = {}
+      for _, o in ipairs(core.outputsList()) do
+        local ref = data.current[o.name]
+        if ref and ref.path == path then
+          table.insert(sizes, { width = o.width, height = o.height })
+        end
+      end
+      local mb = convert.estimateAwwwMb(frames, sizes)
+      core.gifRamMb = mb
+      local limit = cfg("gif_ram_warning_mb") or 1500
+      core.gifRamWarn = mb > limit
+      core.markDirty()
+      if mb > limit and not ramWarned[path] then
+        ramWarned[path] = true
+        noctalia.notify(tr("notify.gif_ram_title"), tr("notify.gif_ram_body", { mb = mb }))
+      end
+    end, 30000)
+  end
+
+  local baseAfterApply = core.afterApply
+  core.afterApply = function(ref, output)
+    if baseAfterApply then
+      baseAfterApply(ref, output)
+    end
+    if ref.path and util.isGif(ref.path) and feature("converter") and core.renderer.drawnBy and core.rendererMode() ~= "noctalia" then
+      core.timers.cancelTag("ram-estimate")
+      core.timers.after(500, function()
+        estimateRam(ref.path)
+      end, "ram-estimate")
+    end
+  end
+
+  -- Converter -----------------------------------------------------------------------------
+
+  local function uniquePath(folder, stem, suffix)
+    local path = util.joinPath(folder, stem .. suffix .. ".gif")
+    local n = 1
+    while noctalia.fileExists(path) do
+      n = n + 1
+      path = util.joinPath(folder, stem .. suffix .. "-" .. n .. ".gif")
+    end
+    return path
+  end
+
+  function core.openConverter(path)
+    core.convertSeq = (core.convertSeq or 0) + 1
+    noctalia.state.set("convert_request", { path = path, seq = core.convertSeq })
+    if not core.openState.grid then
+      h.open({ layout = "grid" })
+    end
+  end
+
+  h.convert = function(args)
+    core.openConverter(util.expand(args.path))
+  end
+
+  h["convert-probe"] = function(args)
+    local path = util.expand(util.trim(tostring(args.path or "")))
+    if not util.isAbsolute(path) or not noctalia.fileExists(path) then
+      noctalia.state.set("convert_probe", { path = args.path, error = "missing" })
+      return
+    end
+    noctalia.runAsync(convert.probeArgv(path), function(res)
+      local info = res and res.exitCode == 0 and convert.parseProbe(res.stdout) or nil
+      noctalia.state.set("convert_probe", { path = args.path, info = info, error = info == nil and "probe" or nil })
+    end, 15000)
+  end
+
+  h["convert-start"] = function(args)
+    if not feature("converter") then
+      return
+    end
+    local input = util.expand(util.trim(tostring(args.path or "")))
+    if not util.isAbsolute(input) or not noctalia.fileExists(input) then
+      core.notifyError(tr("notify.convert_failed"), tostring(args.path))
+      return
+    end
+    local length = util.clamp(tonumber(args.length) or cfg("convert_default_seconds") or 6, 0.5, 60)
+    local fps = util.clamp(math.floor(tonumber(args.fps) or cfg("convert_default_fps") or 15), 1, 60)
+    local start = math.max(0, tonumber(args.start) or 0)
+    local mode = args.size or cfg("convert_default_size")
+    local folder = util.expand(cfg("convert_output_folder") or "~/Pictures/Wallpapers/GIFs")
+    local targets = convert.targets(mode, core.outputsList(), args.customWidth or cfg("convert_custom_width"))
+    local stem = util.stem(input)
+    for _, t in ipairs(targets) do
+      local suffix = #targets > 1 and string.format("-%dx%d", t.width, t.height) or ""
+      local out = uniquePath(folder, stem, suffix)
+      runner.start({
+        kind = "convert", label = util.basename(out), output = out, duration = length, dir = tmpDir("convert-tmp"),
+        argvFor = function(part, progress)
+          return convert.convertArgv({
+            input = input, output = part, start = start, length = length, fps = fps, width = t.width, height = t.height,
+            progress = progress, dither = args.dither, loopSmooth = args.loopSmooth == true, position = args.position,
+          })
+        end,
+        onDone = function(ok, job)
+          if ok then
+            noctalia.notify(tr("notify.convert_done"), util.basename(job.output), {
+              actions = { { id = "set", label = tr("action.set_wallpaper") }, { id = "show", label = tr("action.show_in_folder") } },
+              onAction = "onConvertAction",
+              context = job.output,
+            })
+            core.timers.cancelTag("rescan-after-convert")
+            core.timers.after(3000, function()
+              core.rescan()
+            end, "rescan-after-convert")
+          elseif job.state ~= "cancelled" then
+            core.notifyError(tr("notify.convert_failed"), util.basename(input))
+          end
+        end,
+      })
+    end
+  end
+
+  h["convert-cancel"] = function(args)
+    if type(args.id) == "string" then
+      runner.cancel(args.id)
+    end
+  end
+
+  function core.onConvertAction(id, path)
+    if type(path) ~= "string" or not util.isAbsolute(path) then
+      return
+    end
+    if id == "set" then
+      core.station.applyItem(core.localRef(path), nil)
+    elseif id == "show" then
+      noctalia.revealPath(path)
+    elseif id == "convert" then
+      core.openConverter(path)
+    end
+  end
+
+  -- New videos in the watched folder are offered once each.
+  local baseMinute = core.everyMinute
+  core.everyMinute = function()
+    if baseMinute then
+      baseMinute()
+    end
+    local folder = util.expand(cfg("convert_watch_folder") or "")
+    if folder == "" or not feature("converter") then
+      return
+    end
+    local names = noctalia.listDir(folder)
+    if names == nil then
+      return
+    end
+    data.watchSeen = data.watchSeen or {}
+    local seen = {}
+    for _, n in ipairs(data.watchSeen) do
+      seen[n] = true
+    end
+    for _, name in ipairs(names) do
+      local path = util.joinPath(folder, name)
+      if convert.isVideo(name) and not seen[path] then
+        table.insert(data.watchSeen, path)
+        seen[path] = true
+        if #data.watchSeen > M.WATCH_SEEN_MAX then
+          table.remove(data.watchSeen, 1)
+        end
+        core.state.markDirty()
+        noctalia.notify(tr("notify.convert_found"), name, {
+          actions = { { id = "convert", label = tr("action.convert") } },
+          onAction = "onConvertAction",
+          context = path,
+        })
+      end
+    end
+  end
+
+  -- Crop to monitor -------------------------------------------------------------------------
+
+  local crop = nil
+
+  local function writeCropState(extra)
+    if crop == nil then
+      return
+    end
+    local st = { fit = true, cx = crop.cx, cy = crop.cy, monitorWidth = crop.outW, monitorHeight = crop.outH }
+    for k, v in pairs(extra or {}) do
+      st[k] = v
+    end
+    store.writeJson(crop.state, st)
+  end
+
+  local function publishCrop()
+    if crop == nil then
+      noctalia.state.set("crop", { active = false, seq = core.cropSeq or 0 })
+      return
+    end
+    noctalia.state.set("crop", {
+      active = true, seq = crop.seq, socket = crop.socket, width = M.CROP_W, height = M.CROP_H,
+      output = crop.output, name = util.basename(crop.path), cx = crop.cx, cy = crop.cy, outW = crop.outW, outH = crop.outH,
+    })
+  end
+
+  local function endCrop()
+    if crop then
+      writeCropState({ quit = true })
+      crop = nil
+    end
+    publishCrop()
+  end
+
+  local function beginCrop(path, imageW, imageH, output)
+    local o = outputs.byName(core.outputsList(), output)
+    if o == nil then
+      return
+    end
+    endCrop()
+    core.cropSeq = (core.cropSeq or 0) + 1
+    local dir = core.cache.dir("crops-tmp")
+    noctalia.mkdirAll(dir)
+    crop = {
+      seq = core.cropSeq, path = path, imageW = imageW, imageH = imageH, output = output, outW = o.width, outH = o.height,
+      cx = 0.5, cy = 0.5,
+      socket = util.joinPath(dir, "crop-" .. core.cropSeq .. ".sock"),
+      state = util.joinPath(dir, "crop-" .. core.cropSeq .. ".json"),
+    }
+    writeCropState()
+    noctalia.runAsync({
+      "python3", util.joinPath(noctalia.pluginDir() or ".", "scripts/crop_stream.py"),
+      "--socket", crop.socket, "--state", crop.state, "--image", path,
+      "--image-width", tostring(imageW), "--image-height", tostring(imageH),
+      "--width", tostring(M.CROP_W), "--height", tostring(M.CROP_H),
+    })
+    publishCrop()
+    if not core.openState.grid then
+      h.open({ layout = "grid" })
+    end
+  end
+
+  function core.startCrop(ref, output)
+    if not feature("crop") then
+      local f = core.features.crop or {}
+      core.notifyError(tr("action.crop"), tr(f.reason or "reason.no_ffmpeg"))
+      return
+    end
+    if ref.gif then
+      return
+    end
+    output = output or outputs.colorSource(core.outputsList(), cfg("color_source_output"))
+    local function withPath(path)
+      if ref.width and ref.height then
+        beginCrop(path, ref.width, ref.height, output)
+        return
+      end
+      noctalia.runAsync(convert.probeArgv(path), function(res)
+        local info = res and res.exitCode == 0 and convert.parseProbe(res.stdout) or nil
+        if info and info.width then
+          beginCrop(path, info.width, info.height, output)
+        end
+      end, 15000)
+    end
+    if ref.kind == "wallhaven" and not (ref.path and noctalia.fileExists(ref.path)) then
+      core.remote.fetchItem(ref, function(path)
+        if path then
+          withPath(path)
+        end
+      end, true)
+    elseif ref.path then
+      withPath(ref.path)
+    end
+  end
+
+  -- Pointer positions arrive relative to the whole frame; the image sits letterboxed inside
+  -- it exactly as crop_stream.py draws it.
+  function M.frameToImage(fx, fy, imageW, imageH)
+    local scale = math.min(M.CROP_W / imageW, M.CROP_H / imageH)
+    local dw, dh = imageW * scale, imageH * scale
+    local dx, dy = (M.CROP_W - dw) / 2, (M.CROP_H - dh) / 2
+    return util.clamp((fx * M.CROP_W - dx) / dw, 0, 1), util.clamp((fy * M.CROP_H - dy) / dh, 0, 1)
+  end
+
+  h["crop-move"] = function(args)
+    if crop == nil then
+      return
+    end
+    local fx, fy = tonumber(args.fx), tonumber(args.fy)
+    if fx == nil or fy == nil then
+      return
+    end
+    crop.cx, crop.cy = M.frameToImage(fx, fy, crop.imageW, crop.imageH)
+    writeCropState()
+  end
+
+  h["crop-cancel"] = function()
+    endCrop()
+  end
+
+  h["crop-apply"] = function()
+    if crop == nil then
+      return
+    end
+    local c = crop
+    local rect = convert.cropRect(c.imageW, c.imageH, c.outW, c.outH, c.cx, c.cy)
+    local tmp = util.joinPath(core.cache.dir("crops-tmp"), "crop-" .. c.seq .. ".png")
+    noctalia.runAsync(convert.cropArgv(c.path, tmp, rect, c.outW, c.outH), function(res)
+      if res == nil or res.exitCode ~= 0 then
+        core.notifyError(tr("notify.crop_failed"), res and util.trim(res.stderr or "") or "")
+        return
+      end
+      local folder = util.expand(cfg("save_folder") or "")
+      local name = string.format("%s-crop-%dx%d.png", util.stem(c.path), c.outW, c.outH)
+      core.cache.copyTo(tmp, folder, name, function(dest)
+        noctalia.removeFile(tmp)
+        if dest == nil then
+          core.notifyError(tr("notify.crop_failed"), name)
+          return
+        end
+        noctalia.notify(tr("notify.crop_saved"), name)
+        core.station.applyItem(core.localRef(dest), c.output)
+        core.timers.after(3000, function()
+          core.rescan()
+        end, "rescan-after-keep")
+      end)
+    end, 60000)
+    endCrop()
+  end
+
+  core.media.cropActive = function()
+    return crop ~= nil
+  end
+end
+
+return M
