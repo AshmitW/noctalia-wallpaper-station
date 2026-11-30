@@ -1,0 +1,222 @@
+--!nonstrict
+local util = require("./util.luau")
+local outputs = require("./outputs.luau")
+local sources = require("./sources.luau")
+local cacheLib = require("./cache.luau")
+local wallhaven = require("./wallhaven.luau")
+
+local M = {}
+
+-- Builds the verb table shared by IPC and the UI command channel.
+function M.build(core)
+  local h = {}
+  local data = core.state.data
+  local station = core.station
+  local cfg = core.cfg
+
+  local function save()
+    core.state.markDirty()
+    core.statusDirty = true
+  end
+
+  local function currentRef(output)
+    local name = output or outputs.colorSource(core.outputsList(), cfg("color_source_output"))
+    return data.current[name], name
+  end
+
+  function core.localRef(path)
+    local item = core.library.get(path)
+    if item then
+      return sources.itemFromLocal(item)
+    end
+    return { id = path, kind = "local", path = path, gif = util.isGif(path) }
+  end
+
+  -- Copies a ref into the save folder and registers the copy with the library.
+  function core.keep(ref, done)
+    done = done or function() end
+    if ref == nil or ref.path == nil then
+      done(false)
+      return
+    end
+    if ref.kind == "local" then
+      done(true, ref.path)
+      return
+    end
+    local folder = util.expand(cfg("save_folder") or "")
+    if folder == "" then
+      done(false)
+      return
+    end
+    core.cache.copyTo(ref.path, folder, cacheLib.keptName(ref), function(dest, existed)
+      if dest == nil then
+        core.notifyError(util.tr("notify.keep_failed"), util.basename(ref.path))
+        done(false)
+        return
+      end
+      if not existed then
+        noctalia.notify(util.tr("notify.kept_title"), util.basename(dest))
+        core.timers.cancelTag("rescan-after-keep")
+        core.timers.after(5000, function()
+          core.rescan()
+        end, "rescan-after-keep")
+      end
+      done(true, dest)
+    end)
+  end
+
+  function core.afterApply(ref, _output)
+    if ref.path then
+      core.cache.touch(ref.path)
+    end
+    local mode = cfg("auto_save")
+    if mode == "all" or (mode == "wallhaven" and ref.kind == "wallhaven") then
+      core.keep(ref)
+    end
+  end
+
+  function core.applyRemote(id, output)
+    if not util.isValidId(id) then
+      return
+    end
+    core.client.details(id, function(d, err)
+      if d == nil or d.item == nil then
+        core.notifyError(util.tr("notify.wallhaven_failed"), tostring(err))
+        return
+      end
+      station.applyItem(d.item, output)
+    end)
+  end
+
+  local function openUrl(url)
+    if not wallhaven.isAllowedUrl(url) and not util.startsWith(url, "https://wallhaven.cc/") then
+      return
+    end
+    if noctalia.commandExists("xdg-open") then
+      noctalia.runAsync({ "xdg-open", url })
+    else
+      noctalia.copyToClipboard(url, "text/plain")
+      noctalia.notify(util.tr("notify.url_copied"), url)
+    end
+  end
+  core.openUrl = openUrl
+
+  function core.openSource(ref)
+    if ref == nil then
+      return
+    end
+    if ref.kind == "wallhaven" and ref.shortUrl then
+      openUrl(ref.shortUrl)
+    elseif ref.path then
+      noctalia.revealPath(ref.path)
+    end
+  end
+
+  h.next = function(args)
+    station.next(args.output)
+  end
+  h.prev = function(args)
+    station.prev(args.output)
+  end
+  h.pause = function()
+    station.setPaused(true)
+  end
+  h.resume = function()
+    station.setPaused(false)
+  end
+  h["toggle-pause"] = function()
+    station.setPaused(not data.rotation.paused)
+  end
+  h.preset = function(args)
+    station.setPreset(args.preset)
+  end
+  h["cycle-preset"] = function()
+    station.cyclePreset()
+  end
+  h.rescan = function()
+    core.rescan()
+  end
+  h.keep = function(args)
+    core.keep((currentRef(args.output)))
+  end
+  h.favorite = function(args)
+    local ref = currentRef(args.output)
+    if ref then
+      data.favorites[ref.id] = (not data.favorites[ref.id]) or nil
+      if ref.kind == "wallhaven" then
+        data.favoriteRefs = data.favoriteRefs or {}
+        data.favoriteRefs[ref.id] = data.favorites[ref.id] and ref or nil
+      end
+      save()
+    end
+  end
+  h.never = function(args)
+    local ref = currentRef(args.output)
+    if ref then
+      data.never[ref.id] = true
+      save()
+      station.next(args.output)
+    end
+  end
+  h["open-source"] = function(args)
+    core.openSource((currentRef(args.output)))
+  end
+  h.apply = function(args)
+    if args.kind == "file" then
+      station.applyItem(core.localRef(util.expand(args.path)), args.output)
+    elseif args.kind == "wallhaven" then
+      core.applyRemote(args.id, args.output)
+    end
+  end
+  h["clear-cache"] = function(args)
+    core.cache.clear(args.category, core.protectedPaths(), function(n)
+      noctalia.notify(util.tr("notify.cache_cleared"), util.tr("notify.files_removed", { count = n }))
+    end)
+  end
+  h["save-cached"] = function()
+    local folder = util.expand(cfg("save_folder") or "")
+    if folder == "" then
+      return
+    end
+    core.cache.refresh(function()
+      local count = 0
+      for _, f in ipairs(core.cache.files) do
+        local id, ext = string.match(f.path, "/wallhaven/full/([%w_-]+)%.(%w+)$")
+        if id then
+          count = count + 1
+          core.cache.copyTo(f.path, folder, "wallhaven-" .. id .. "." .. ext, function() end)
+        end
+      end
+      noctalia.notify(util.tr("notify.saved_cached"), util.tr("notify.files_saved", { count = count }))
+      core.timers.after(5000, function()
+        core.rescan()
+      end, "rescan-after-keep")
+    end)
+  end
+  h["notification-action"] = function(args)
+    if args.action == "keep" then
+      for _, ref in pairs(data.current) do
+        if ref.id == args.id then
+          core.keep(ref)
+          return
+        end
+      end
+    elseif args.action == "skip" then
+      station.next(nil)
+    elseif args.action == "open" then
+      for _, ref in pairs(data.current) do
+        if ref.id == args.id then
+          core.openSource(ref)
+          return
+        end
+      end
+    end
+  end
+
+  if core.extendHandlers then
+    core.extendHandlers(h)
+  end
+  return h
+end
+
+return M

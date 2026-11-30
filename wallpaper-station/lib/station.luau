@@ -64,7 +64,7 @@ function M.new(ctx)
       never = data.never,
       includeGifs = cfg("include_gifs"),
       purity = cfg("rotation_purity"),
-      pools = ctx.pools or {},
+      pools = (ctx.getPools and ctx.getPools()) or ctx.pools or {},
       picks = data.picks,
     }
   end

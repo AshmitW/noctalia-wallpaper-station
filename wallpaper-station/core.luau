@@ -8,7 +8,10 @@ local compositorLib = require("./lib/compositor.luau")
 local rendererLib = require("./lib/renderer.luau")
 local libraryLib = require("./lib/library.luau")
 local stationLib = require("./lib/station.luau")
-local sourcesLib = require("./lib/sources.luau")
+local cacheLib = require("./lib/cache.luau")
+local wallhavenLib = require("./lib/wallhaven.luau")
+local remoteLib = require("./lib/remote.luau")
+local handlersLib = require("./lib/handlers.luau")
 
 local SETTING_KEYS = {
   "default_layout", "renderer", "include_gifs", "awww_transition", "awww_transition_duration",
@@ -16,7 +19,7 @@ local SETTING_KEYS = {
   "interval_minutes", "scope", "color_source_output", "pause_fullscreen", "no_repeat_size",
   "rotation_purity", "library_folders", "recursive", "rescan_hours", "formats", "api_key", "cache_dir",
   "cache_max_mb", "prefetch_count", "history_size", "auto_save", "save_folder", "debug_logging",
-  "dry_run", "card_size", "strip_position",
+  "dry_run", "card_size", "strip_position", "min_resolution", "ratios", "convert_watch_folder",
 }
 
 local function cfg(key)
@@ -32,6 +35,7 @@ local function snapshot()
   return s
 end
 
+local core = { cfg = cfg, features = {} }
 local settings = snapshot()
 local state = store.new(noctalia.pluginDataDir(), "state.json")
 state.load()
@@ -40,8 +44,6 @@ if state.loadIssue == "corrupt" or state.loadIssue == "newer" then
 end
 
 local timers = util.newTimers()
-local features = {}
-local core = {}
 
 local function cacheDir()
   return util.expand(cfg("cache_dir") or "~/.cache/wallpaper-station")
@@ -52,7 +54,7 @@ local function outputsList()
 end
 
 local function rendererMode()
-  return deps.effectiveRenderer(cfg("renderer"), features)
+  return deps.effectiveRenderer(cfg("renderer"), core.features)
 end
 
 local function publish(key, value)
@@ -61,16 +63,33 @@ end
 
 local function refreshDeps()
   local found = deps.detect()
-  features = deps.evaluate(found, {
+  core.found = found
+  core.features = deps.evaluate(found, {
     compositor = noctalia.compositor.name(),
     apiKey = cfg("api_key"),
     offline = noctalia.getSetting("shell.offline_mode") == true,
   })
-  publish("deps", { found = found, features = features, renderer = rendererMode(), compositor = noctalia.compositor.name() })
+  local hints = {}
+  for tool, present in pairs(found) do
+    if not present then
+      hints[tool] = deps.installHint(tool)
+    end
+  end
+  publish("deps", { found = found, features = core.features, renderer = rendererMode(), compositor = noctalia.compositor.name(), hints = hints })
 end
 
 refreshDeps()
 util.configureLog(cfg("debug_logging"), cfg("api_key"))
+
+local lastErrorNotifyMs = 0
+function core.notifyError(title, body)
+  util.log("wallpaper-station: " .. tostring(title) .. ": " .. tostring(body))
+  if util.nowMs() - lastErrorNotifyMs < 60000 then
+    return
+  end
+  lastErrorNotifyMs = util.nowMs()
+  noctalia.notifyError(title, body)
+end
 
 local library = libraryLib.new({
   timers = timers,
@@ -78,7 +97,7 @@ local library = libraryLib.new({
   dataDir = noctalia.pluginDataDir(),
   thumbSize = math.floor((cfg("card_size") or 200) * 2),
   canThumb = function()
-    return features.thumbnails ~= nil and features.thumbnails.ok
+    return core.features.thumbnails ~= nil and core.features.thumbnails.ok
   end,
   onChange = function()
     core.libraryChanged = true
@@ -115,7 +134,7 @@ local renderer = rendererLib.new({
     core.notifyError(title, body)
   end,
   onChange = function()
-    core.publishStatus()
+    core.statusDirty = true
   end,
 })
 
@@ -124,7 +143,46 @@ local compositor = compositorLib.new({
   canQuery = noctalia.commandExists("hyprctl"),
   onChange = function(any)
     renderer.setGifPaused(any and cfg("pause_gifs_fullscreen") == true)
-    core.publishStatus()
+    core.statusDirty = true
+  end,
+})
+
+local cache = cacheLib.new({
+  root = cacheDir,
+  timers = timers,
+  onChange = function()
+    publish("cache_usage", core.cache.usage())
+  end,
+})
+
+local authNotified = false
+local client = wallhavenLib.newClient({
+  getKey = function()
+    return cfg("api_key")
+  end,
+  offline = function()
+    return noctalia.getSetting("shell.offline_mode") == true
+  end,
+  timers = timers,
+  onAuthError = function()
+    if not authNotified then
+      authNotified = true
+      core.notifyError(util.tr("notify.wallhaven_auth_title"), util.tr("notify.wallhaven_auth_body"))
+    end
+  end,
+  onChange = function()
+    core.statusDirty = true
+  end,
+})
+
+local remote = remoteLib.new({
+  client = client,
+  cache = cache,
+  store = state,
+  cfg = cfg,
+  outputsList = outputsList,
+  onChange = function()
+    core.statusDirty = true
   end,
 })
 
@@ -138,50 +196,78 @@ local station = stationLib.new({
   publish = publish,
   outputsList = outputsList,
   rendererMode = rendererMode,
-  pools = {},
+  getPools = function()
+    return remote.pools
+  end,
+  remoteAvailable = function()
+    return client.available()
+  end,
+  fetchItem = function(ref, cb)
+    remote.fetchItem(ref, cb)
+  end,
+  prepareGif = function(path, cb)
+    if core.prepareGifAll then
+      core.prepareGifAll(path, cb)
+    else
+      cb()
+    end
+  end,
+  afterApply = function(ref, output)
+    if core.afterApply then
+      core.afterApply(ref, output)
+    end
+  end,
   onPublish = function()
-    core.publishStatus()
+    core.statusDirty = true
   end,
 })
-core.station = station
+
+core.state = state
+core.timers = timers
 core.library = library
 core.renderer = renderer
 core.compositor = compositor
-core.state = state
-core.timers = timers
+core.cache = cache
+core.client = client
+core.remote = remote
+core.station = station
 core.cacheDir = cacheDir
-
-local lastErrorNotifyMs = 0
-function core.notifyError(title, body)
-  if util.nowMs() - lastErrorNotifyMs < 60000 then
-    util.log("wallpaper-station: " .. tostring(title) .. ": " .. tostring(body))
-    return
-  end
-  lastErrorNotifyMs = util.nowMs()
-  noctalia.notifyError(title, body)
-end
+core.outputsList = outputsList
+core.rendererMode = rendererMode
+core.publish = publish
+core.refreshDeps = refreshDeps
 
 function core.publishStatus()
+  core.statusDirty = false
   local st = station.statusView()
   st.renderer = rendererMode()
   st.rendererSetting = cfg("renderer")
   st.awww = renderer.status()
   st.fullscreen = compositor.isFullscreen()
   st.compositorSupported = compositor.supported
+  st.compositorSubscribed = compositor.subscribed
   st.scanning = library.scanning
   st.scanError = library.scanError
   st.libraryCount = #library.items
+  st.wallhaven = client.status()
+  st.poolErrors = remote.poolErrors
   st.drawnBy = {}
+  st.outputs = {}
   for _, o in ipairs(outputsList()) do
     st.drawnBy[o.name] = renderer.drawnBy(o.name)
+    table.insert(st.outputs, { name = o.name, width = o.width, height = o.height })
   end
+  st.colorSource = outputs.colorSource(outputsList(), cfg("color_source_output"))
+  st.selftest = core.selftestReport
+  st.firstRunDone = state.data.ui.firstRunDone == true
   publish("status", st)
-  local current = {}
-  for name, ref in pairs(state.data.current) do
-    current[name] = ref
-  end
-  publish("current", current)
+  publish("current", state.data.current)
   publish("history", state.data.history)
+  publish("rotation_sources", state.data.rotation.sources)
+  publish("saved_searches", state.data.savedSearches)
+  if core.afterPublish then
+    core.afterPublish()
+  end
 end
 
 function core.rescan(done)
@@ -195,14 +281,14 @@ function core.rescan(done)
       state.markDirty()
       station.refill()
     else
-      util.log("wallpaper-station: scan failed: " .. tostring(err))
+      core.notifyError(util.tr("notify.scan_failed_title"), tostring(err))
     end
-    core.publishStatus()
+    core.statusDirty = true
     if done then
       done(ok, err)
     end
   end)
-  core.publishStatus()
+  core.statusDirty = true
 end
 
 -- Rescan at startup only when a library folder's mtime changed since the last scan.
@@ -223,70 +309,49 @@ local function foldersChanged()
   return changed
 end
 
-local handlers = {}
+function core.protectedPaths()
+  local protected = {}
+  for _, ref in pairs(state.data.current) do
+    if type(ref) == "table" and ref.path then
+      protected[ref.path] = true
+    end
+  end
+  for _, o in ipairs(outputsList()) do
+    local p = noctalia.wallpaperPath(o.name)
+    if p then
+      protected[p] = true
+    end
+  end
+  for _, q in pairs(station.queues) do
+    for _, e in ipairs(q) do
+      if e.path then
+        protected[e.path] = true
+      end
+    end
+  end
+  for _, path in pairs(renderer.owned) do
+    protected[path] = true
+  end
+  return protected
+end
+
+function core.configuredWallpapers()
+  local current = {}
+  for _, o in ipairs(outputsList()) do
+    current[o.name] = noctalia.wallpaperPath(o.name)
+  end
+  return current
+end
+
+local handlers = handlersLib.build(core)
 core.handlers = handlers
-
-local function currentRef(output)
-  local name = output or outputs.colorSource(outputsList(), cfg("color_source_output"))
-  return state.data.current[name], name
-end
-
-handlers.next = function(args)
-  station.next(args.output)
-end
-handlers.prev = function(args)
-  station.prev(args.output)
-end
-handlers.pause = function()
-  station.setPaused(true)
-end
-handlers.resume = function()
-  station.setPaused(false)
-end
-handlers["toggle-pause"] = function()
-  station.setPaused(not state.data.rotation.paused)
-end
-handlers.preset = function(args)
-  station.setPreset(args.preset)
-end
-handlers["cycle-preset"] = function()
-  station.cyclePreset()
-end
-handlers.rescan = function()
-  core.rescan()
-end
-handlers.favorite = function(args)
-  local ref = currentRef(args.output)
-  if ref then
-    state.data.favorites[ref.id] = not state.data.favorites[ref.id] or nil
-    state.markDirty()
-    core.publishStatus()
-  end
-end
-handlers.never = function(args)
-  local ref = currentRef(args.output)
-  if ref then
-    state.data.never[ref.id] = true
-    state.markDirty()
-    station.next(args.output)
-  end
-end
-handlers.apply = function(args)
-  if args.kind == "file" then
-    local path = util.expand(args.path)
-    local item = library.get(path)
-    local ref = item and sourcesLib.itemFromLocal(item) or { id = path, kind = "local", path = path, gif = util.isGif(path) }
-    station.applyItem(ref, args.output)
-  elseif core.applyRemote then
-    core.applyRemote(args.id, args.output)
-  end
-end
 
 local function runParsed(parsed)
   if not ipc.dispatch(handlers, parsed) then
-    util.log("wallpaper-station: verb not handled: " .. tostring(parsed.verb))
+    util.log("wallpaper-station: unknown verb " .. tostring(parsed.verb))
   end
 end
+core.run = runParsed
 
 function onIpc(event, payload)
   local parsed, err = ipc.parse(event, payload)
@@ -297,8 +362,7 @@ function onIpc(event, payload)
   runParsed(parsed)
 end
 
-local seenCommands = {}
-local seenOrder = {}
+local seenCommands, seenOrder = {}, {}
 noctalia.state.watch("cmd", function(cmd)
   local parsed = ipc.parseCommand(cmd)
   if parsed == nil or parsed.id == nil or seenCommands[parsed.id] then
@@ -313,18 +377,7 @@ noctalia.state.watch("cmd", function(cmd)
 end)
 
 function onChangeNotificationAction(id, refId)
-  if id == "keep" and handlers.keep then
-    handlers.keep({})
-  elseif id == "skip" then
-    station.next(nil)
-  elseif id == "open" then
-    for _, ref in pairs(state.data.current) do
-      if ref.id == refId and ref.path then
-        noctalia.revealPath(ref.path)
-        return
-      end
-    end
-  end
+  handlers["notification-action"]({ action = id, id = refId })
 end
 
 function onConflictAction(id)
@@ -335,31 +388,53 @@ function onConflictAction(id)
   end
 end
 
-local lastRescanCheck = 0
+function onConvertAction(id, path)
+  if core.onConvertAction then
+    core.onConvertAction(id, path)
+  end
+end
+
 local FAST_MS, SLOW_MS = 50, 1000
 local currentInterval = SLOW_MS
+local lastMinute, lastPrune = 0, 0
 
 function update()
   timers.tick()
   station.tick()
   local now = util.nowMs()
-  if now - lastRescanCheck > 60000 then
-    lastRescanCheck = now
+  if now - lastMinute > 60000 then
+    lastMinute = now
     local hours = cfg("rescan_hours") or 0
     if hours > 0 and now - (state.data.lastRescanMs or 0) > hours * 3600000 and not library.scanning then
       core.rescan()
     end
     station.checkConflict()
+    remote.maintain(state.data.rotation.sources, function(id)
+      return station.memory().has(id)
+    end)
+    library.backfill(20)
+    if core.everyMinute then
+      core.everyMinute()
+    end
+  end
+  if now - lastPrune > 600000 then
+    lastPrune = now
+    cache.prune(cfg("cache_max_mb"), core.protectedPaths())
   end
   if core.libraryChanged then
     core.libraryChanged = false
+    core.statusDirty = true
     if core.onLibraryChanged then
       core.onLibraryChanged()
     end
   end
+  if core.statusDirty then
+    core.publishStatus()
+  end
   library.flushIndex()
   state.flush()
-  local want = (timers.pending() > 0 and timers.nextDue() ~= nil and timers.nextDue() - now < SLOW_MS) and FAST_MS or SLOW_MS
+  local due = timers.nextDue()
+  local want = (due ~= nil and due - now < SLOW_MS) and FAST_MS or SLOW_MS
   if want ~= currentInterval then
     currentInterval = want
     noctalia.setUpdateInterval(want)
@@ -380,6 +455,12 @@ function onConfigChanged()
   if changed.card_size then
     library.thumbSize = math.floor((cfg("card_size") or 200) * 2)
   end
+  if changed.api_key then
+    authNotified = false
+  end
+  if changed.rotation_purity or changed.include_gifs or changed.min_resolution or changed.api_key then
+    remote.resetPools()
+  end
   station.onConfigChanged(changed)
   if changed.library_folders or changed.recursive or changed.formats then
     core.rescan()
@@ -390,6 +471,9 @@ function onConfigChanged()
   if changed.pause_gifs_fullscreen then
     renderer.setGifPaused(compositor.isFullscreen() and cfg("pause_gifs_fullscreen") == true)
   end
+  if changed.cache_dir then
+    cache.ensureDirs()
+  end
   if core.onConfigChanged then
     core.onConfigChanged(changed)
   end
@@ -399,7 +483,7 @@ end
 function onOutputsChanged()
   station.queues = {}
   station.refill()
-  core.publishStatus()
+  core.statusDirty = true
 end
 
 function onSuspend()
@@ -408,8 +492,7 @@ function onSuspend()
 end
 
 function onResume()
-  local action = station.onResume()
-  util.debug("resume: " .. action)
+  station.onResume()
   compositor.requery()
 end
 
@@ -419,21 +502,16 @@ function onExit(_signal, reason)
   state.flush()
 end
 
-function core.configuredWallpapers()
-  local current = {}
-  for _, o in ipairs(outputsList()) do
-    current[o.name] = noctalia.wallpaperPath(o.name)
-  end
-  return current
-end
-
 noctalia.setUpdateInterval(SLOW_MS)
+cache.ensureDirs()
+cache.cleanup()
 station.start()
 compositor.start()
 renderer.reconcile(core.configuredWallpapers())
 if #library.items == 0 or foldersChanged() then
   core.rescan()
 end
+cache.refresh()
 core.publishStatus()
 
 -- Exposed for tests; the host ignores extra globals.
