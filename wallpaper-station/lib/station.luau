@@ -1,0 +1,679 @@
+--!nonstrict
+local util = require("./util.luau")
+local rotation = require("./rotation.luau")
+local sources = require("./sources.luau")
+local outputs = require("./outputs.luau")
+local renderer = require("./renderer.luau")
+
+local M = {}
+
+M.CONFLICT_REPEAT_MS = 24 * 3600 * 1000
+
+-- The stateful rotation/apply controller. ctx supplies: cfg(key), store, library, renderer,
+-- compositor, timers, publish(), outputsList(), fetchItem(ref, cb(path, err)) for remote
+-- items, prepareGif(path, cb) (optional), pools, afterApply(ref, slot) (optional),
+-- rendererMode().
+function M.new(ctx)
+  local data = ctx.store.data
+  local self = {
+    queues = {},
+    waiting = nil,
+    lastError = nil,
+    historyCursor = 1,
+    suspendedAt = nil,
+    networkWaitUntil = nil,
+    changing = false,
+  }
+  local memory = rotation.newMemory(data.noRepeat, ctx.cfg("no_repeat_size"))
+  data.noRepeat = memory.list
+
+  local function cfg(k)
+    return ctx.cfg(k)
+  end
+
+  local function now()
+    return util.nowMs()
+  end
+
+  local function save()
+    ctx.store.markDirty()
+  end
+
+  function self.slots()
+    if cfg("scope") == "per-monitor" then
+      local names = {}
+      for _, o in ipairs(ctx.outputsList()) do
+        table.insert(names, o.name)
+      end
+      return names
+    end
+    return { "*" }
+  end
+
+  local function slotOutput(slot)
+    local list = ctx.outputsList()
+    if slot == "*" then
+      return outputs.byName(list, outputs.colorSource(list, cfg("color_source_output")))
+    end
+    return outputs.byName(list, slot)
+  end
+
+  function self.candidateContext()
+    return {
+      libraryItems = ctx.library.items,
+      never = data.never,
+      includeGifs = cfg("include_gifs"),
+      purity = cfg("rotation_purity"),
+      pools = ctx.pools or {},
+      picks = data.picks,
+    }
+  end
+
+  function self.syncSources()
+    local folders = {}
+    for _, f in ipairs(cfg("library_folders") or {}) do
+      table.insert(folders, util.expand(f))
+    end
+    data.rotation.sources = sources.sync(data.rotation.sources, folders, cfg("recursive"))
+    if data.rotation.preset ~= "custom" then
+      rotation.applyPreset(data.rotation.sources, data.rotation.preset or "local")
+    end
+    save()
+  end
+
+  -- Wallhaven sources are skipped while Wallhaven is paused, offline or rate limited.
+  local function sourceUsable(src)
+    if sources.needsNetwork(src) and ctx.remoteAvailable and not ctx.remoteAvailable() then
+      return false
+    end
+    return true
+  end
+
+  function self.pickFor(slot, exclude)
+    local cctx = self.candidateContext()
+    local cache = {}
+    local function cands(src)
+      if cache[src.id] == nil then
+        cache[src.id] = sources.candidates(src, cctx)
+      end
+      return cache[src.id]
+    end
+    local src = rotation.pickSource(data.rotation.sources, function(s)
+      return sourceUsable(s) and #cands(s) > 0
+    end, ctx.rng)
+    if src == nil then
+      return nil
+    end
+    local out = slotOutput(slot)
+    local item = rotation.pickItem(cands(src), {
+      memory = memory,
+      exclude = exclude,
+      rng = ctx.rngInt,
+      fit = function(it)
+        return outputs.fitScore(it, out)
+      end,
+    })
+    if item ~= nil then
+      item = util.copy(item)
+      item.source = src.id
+    end
+    return item
+  end
+
+  local function needsAwww(path)
+    return renderer.needsAwww(ctx.rendererMode(), path)
+  end
+
+  -- Downloads remote items and prepares per-output GIF copies, then marks the entry ready.
+  function self.prepare(slot, entry)
+    entry.state = "preparing"
+    local function finish(path, err)
+      if path == nil then
+        entry.state = "failed"
+        entry.error = err
+      else
+        entry.state = "ready"
+        entry.path = path
+      end
+      self.publishQueue()
+    end
+    local function afterLocal(path)
+      if util.isGif(path) and needsAwww(path) and ctx.prepareGif then
+        ctx.prepareGif(path, function()
+          finish(path)
+        end)
+      else
+        finish(path)
+      end
+    end
+    local item = entry.item
+    if item.kind == "local" then
+      if noctalia.fileExists(item.path) then
+        afterLocal(item.path)
+      else
+        finish(nil, "missing file")
+      end
+    elseif ctx.fetchItem then
+      ctx.fetchItem(item, function(path, err)
+        if path then
+          item.path = path
+          afterLocal(path)
+        else
+          finish(nil, err)
+        end
+      end)
+    else
+      finish(nil, "remote sources unavailable")
+    end
+  end
+
+  function self.refill()
+    if not cfg("rotation_enabled") then
+      return
+    end
+    local target = math.max(1, cfg("prefetch_count") or 2)
+    local chosen = {}
+    for _, ref in pairs(data.current) do
+      if type(ref) == "table" and ref.id then
+        chosen[ref.id] = true
+      end
+    end
+    for _, slot in ipairs(self.slots()) do
+      self.queues[slot] = self.queues[slot] or {}
+      local q = self.queues[slot]
+      for id in pairs(rotation.queueIds(q)) do
+        chosen[id] = true
+      end
+      local need = rotation.queueNeeds(q, target)
+      for _ = 1, need do
+        local item = self.pickFor(slot, chosen)
+        if item == nil then
+          break
+        end
+        chosen[item.id] = true
+        self.prepare(slot, rotation.queuePush(q, item))
+      end
+    end
+    self.publishQueue()
+  end
+
+  function self.publishQueue()
+    local view = {}
+    for slot, q in pairs(self.queues) do
+      local list = {}
+      for _, e in ipairs(q) do
+        table.insert(list, { id = e.item.id, kind = e.item.kind, path = e.path or e.item.path, thumb = e.item.thumb,
+          thumbUrl = e.item.thumbUrl, state = e.state, error = e.error, gif = e.item.gif, source = e.item.source })
+      end
+      view[slot] = list
+    end
+    ctx.publish("queue", view)
+  end
+
+  -- Records a change: current per output, history, no-repeat memory, last-used times.
+  local function record(assignments, manual)
+    local entry = { at = now(), items = {}, manual = manual == true }
+    for output, ref in pairs(assignments) do
+      data.current[output] = ref
+      entry.items[output] = ref
+      memory.push(ref.id)
+      if ref.path then
+        data.lastUsed[ref.path] = now()
+      end
+      if ctx.afterApply then
+        ctx.afterApply(ref, output)
+      end
+    end
+    rotation.pushHistory(data.history, entry, cfg("history_size"))
+    self.historyCursor = 1
+    save()
+  end
+
+  local function applyAssignments(assignments, done, opts)
+    opts = opts or {}
+    local list = ctx.outputsList()
+    local order = outputs.applyOrder(outputs.names(list), outputs.colorSource(list, cfg("color_source_output")))
+    local items = {}
+    for _, name in ipairs(order) do
+      local ref = assignments[name]
+      if ref and ref.path then
+        table.insert(items, { output = name, file = ref.path })
+      end
+    end
+    if #items == 0 then
+      done(false)
+      return
+    end
+    ctx.renderer.applyMany(items, function(ok)
+      if not ok then
+        self.lastError = ctx.renderer.lastError or "apply failed"
+      else
+        self.lastError = nil
+      end
+      done(ok)
+    end)
+    -- Dry run logs the plan in the renderer and leaves current/history untouched.
+    if cfg("dry_run") then
+      return
+    end
+    if not opts.noRecord then
+      record(assignments, opts.manual)
+    end
+  end
+
+  -- Takes ready queue entries (or picks a local item right away) and applies them.
+  -- `only` limits the change to one output.
+  function self.change(reason, only, done)
+    done = done or function() end
+    local assignments = {}
+    local list = ctx.outputsList()
+    local slots = self.slots()
+    for _, slot in ipairs(slots) do
+      local q = self.queues[slot] or {}
+      self.queues[slot] = q
+      local entry = rotation.queueTake(q)
+      local ref = nil
+      if entry ~= nil then
+        ref = entry.item
+        ref.path = entry.path or ref.path
+      else
+        local item = self.pickFor(slot, {})
+        if item ~= nil and item.kind == "local" then
+          ref = item
+        elseif item ~= nil then
+          rotation.queuePush(q, item)
+          self.prepare(slot, q[#q])
+        end
+      end
+      if ref ~= nil then
+        if slot == "*" then
+          for _, o in ipairs(list) do
+            if only == nil or only == o.name then
+              assignments[o.name] = ref
+            end
+          end
+        elseif only == nil or only == slot then
+          assignments[slot] = ref
+        end
+      end
+    end
+    data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
+    save()
+    if next(assignments) == nil then
+      self.lastError = util.tr("status.nothing_available")
+      self.refill()
+      self.publish()
+      done(false)
+      return
+    end
+    applyAssignments(assignments, function(ok)
+      self.publish()
+      done(ok)
+    end)
+    if cfg("notify_on_change") and reason == "schedule" then
+      self.notifyChange(assignments)
+    end
+    self.refill()
+    self.publish()
+  end
+
+  function self.notifyChange(assignments)
+    local ref = nil
+    for _, r in pairs(assignments) do
+      ref = r
+      break
+    end
+    if ref == nil then
+      return
+    end
+    local body = util.basename(ref.path or ref.id)
+    if ref.width and ref.height then
+      body = body .. " · " .. ref.width .. "x" .. ref.height
+    end
+    noctalia.notify(util.tr("notify.changed_title"), body, {
+      actions = {
+        { id = "keep", label = util.tr("action.keep") },
+        { id = "skip", label = util.tr("action.skip") },
+        { id = "open", label = util.tr("action.open") },
+      },
+      onAction = "onChangeNotificationAction",
+      context = ref.id,
+    })
+  end
+
+  -- Applies a specific item (from a UI or IPC). Remote items are fetched first.
+  function self.applyItem(ref, output, done)
+    done = done or function() end
+    local function go(path)
+      ref.path = path
+      local assignments = {}
+      if output ~= nil then
+        assignments[output] = ref
+      else
+        for _, o in ipairs(ctx.outputsList()) do
+          assignments[o.name] = ref
+        end
+      end
+      if cfg("rotation_enabled") then
+        data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
+      end
+      applyAssignments(assignments, function(ok)
+        self.publish()
+        done(ok)
+      end, { manual = true })
+      self.publish()
+    end
+    if ref.kind == "local" then
+      if not noctalia.fileExists(ref.path) then
+        self.lastError = util.tr("status.missing_file")
+        self.publish()
+        done(false)
+        return
+      end
+      go(ref.path)
+    elseif ref.path and noctalia.fileExists(ref.path) then
+      go(ref.path)
+    elseif ctx.fetchItem then
+      ctx.fetchItem(ref, function(path, err)
+        if path then
+          go(path)
+        else
+          self.lastError = err or "download failed"
+          self.publish()
+          done(false)
+        end
+      end)
+    else
+      done(false)
+    end
+  end
+
+  function self.prev(only)
+    local cursor, entry = rotation.historyStep(data.history, self.historyCursor, 1)
+    if entry == nil then
+      return false
+    end
+    self.historyCursor = cursor
+    local assignments = {}
+    for output, ref in pairs(entry.items) do
+      if (only == nil or only == output) and ref.path and noctalia.fileExists(ref.path) then
+        assignments[output] = ref
+        data.current[output] = ref
+      end
+    end
+    applyAssignments(assignments, function()
+      self.publish()
+    end, { noRecord = true })
+    data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
+    save()
+    self.publish()
+    return true
+  end
+
+  -- `next` after `prev` walks forward through history before picking something new.
+  function self.next(only)
+    if self.historyCursor > 1 then
+      local cursor, entry = rotation.historyStep(data.history, self.historyCursor, -1)
+      if entry ~= nil then
+        self.historyCursor = cursor
+        local assignments = {}
+        for output, ref in pairs(entry.items) do
+          if only == nil or only == output then
+            assignments[output] = ref
+            data.current[output] = ref
+          end
+        end
+        applyAssignments(assignments, function()
+          self.publish()
+        end, { noRecord = true })
+        save()
+        self.publish()
+        return
+      end
+    end
+    self.change("manual", only)
+  end
+
+  function self.setPaused(paused)
+    data.rotation.paused = paused == true
+    if not paused and rotation.isDue(data.rotation, now()) then
+      data.rotation.nextChangeMs = now() + 2000
+    end
+    save()
+    self.publish()
+  end
+
+  function self.setPreset(name)
+    if not util.contains(rotation.PRESETS, name) then
+      return
+    end
+    data.rotation.preset = name
+    rotation.applyPreset(data.rotation.sources, name)
+    self.queues = {}
+    save()
+    self.refill()
+    self.publish()
+  end
+
+  function self.cyclePreset()
+    self.setPreset(rotation.nextPreset(data.rotation.preset))
+  end
+
+  function self.updateSource(id, fields)
+    local src = sources.find(data.rotation.sources, id)
+    if src == nil then
+      return
+    end
+    if fields.enabled ~= nil then
+      src.enabled = fields.enabled == true
+    end
+    if fields.weight ~= nil then
+      src.weight = util.clamp(math.floor(tonumber(fields.weight) or 50), 1, 100)
+    end
+    if fields.recursive ~= nil then
+      src.recursive = fields.recursive == true
+    end
+    data.rotation.preset = rotation.detectPreset(data.rotation.sources)
+    self.queues = {}
+    save()
+    self.refill()
+    self.publish()
+  end
+
+  function self.addSource(src)
+    table.insert(data.rotation.sources, src)
+    data.rotation.preset = rotation.detectPreset(data.rotation.sources)
+    save()
+    self.refill()
+    self.publish()
+  end
+
+  function self.removeSource(id)
+    local src, i = sources.find(data.rotation.sources, id)
+    if src and src.kind ~= "folder" and src.kind ~= "picks" then
+      table.remove(data.rotation.sources, i)
+      data.rotation.preset = rotation.detectPreset(data.rotation.sources)
+      save()
+      self.publish()
+    end
+  end
+
+  function self.skipQueued(slot, id)
+    local q = self.queues[slot]
+    if q == nil then
+      return
+    end
+    for i, e in ipairs(q) do
+      if e.item.id == id then
+        table.remove(q, i)
+        memory.push(id)
+        break
+      end
+    end
+    self.refill()
+  end
+
+  local function remoteNext(slot)
+    local q = self.queues[slot] or {}
+    local first = q[1]
+    if first == nil then
+      return false
+    end
+    return first.item.kind ~= "local" and first.state ~= "ready"
+  end
+
+  -- Scheduler tick. Fullscreen is checked by query right before a change, since the
+  -- event-derived state can lag.
+  function self.tick()
+    if not cfg("rotation_enabled") then
+      self.waiting = nil
+      return
+    end
+    local rot = data.rotation
+    if not rotation.isDue(rot, now()) or self.changing then
+      return
+    end
+    if self.networkWaitUntil ~= nil then
+      local stillWaiting = false
+      for _, slot in ipairs(self.slots()) do
+        if remoteNext(slot) then
+          stillWaiting = true
+        end
+      end
+      if stillWaiting and now() < self.networkWaitUntil then
+        self.waiting = "network"
+        return
+      end
+      self.networkWaitUntil = nil
+    end
+    local reason = rotation.deferReason({
+      enabled = true,
+      paused = rot.paused,
+      pauseFullscreen = cfg("pause_fullscreen"),
+      fullscreen = ctx.compositor and ctx.compositor.isFullscreen(),
+    })
+    if reason ~= nil then
+      if self.waiting ~= reason then
+        self.waiting = reason
+        self.publish()
+      end
+      return
+    end
+    self.changing = true
+    local function proceed(fullscreen)
+      self.changing = false
+      if fullscreen and cfg("pause_fullscreen") then
+        self.waiting = "fullscreen"
+        self.publish()
+        return
+      end
+      self.waiting = nil
+      self.change("schedule")
+    end
+    if cfg("pause_fullscreen") and ctx.compositor and ctx.compositor.supported then
+      ctx.compositor.checkNow(proceed)
+    else
+      proceed(false)
+    end
+  end
+
+  function self.onSuspend()
+    self.suspendedAt = now()
+  end
+
+  function self.onResume()
+    self.suspendedAt = nil
+    local needsNet = false
+    for _, slot in ipairs(self.slots()) do
+      if remoteNext(slot) then
+        needsNet = true
+      end
+    end
+    local action = rotation.resumeAction(data.rotation, now(), needsNet)
+    if action == "wait-network" then
+      self.networkWaitUntil = now() + rotation.RESUME_NETWORK_WAIT_MS
+    end
+    return action
+  end
+
+  function self.start()
+    self.syncSources()
+    data.rotation.nextChangeMs = rotation.initialSchedule(data.rotation, now(), cfg("interval_minutes"), cfg("change_on_login"))
+    save()
+    self.refill()
+    self.publish()
+  end
+
+  function self.onConfigChanged(changed)
+    memory.resize(cfg("no_repeat_size"))
+    if changed.library_folders or changed.recursive then
+      self.syncSources()
+    end
+    if changed.scope or changed.include_gifs or changed.rotation_purity or changed.renderer then
+      self.queues = {}
+    end
+    if changed.interval_minutes then
+      data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
+    end
+    if changed.rotation_enabled and cfg("rotation_enabled") then
+      data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
+    end
+    save()
+    self.refill()
+    self.publish()
+  end
+
+  -- Noctalia's own rotation fights ours; tell the user at most once a day.
+  function self.checkConflict()
+    if not cfg("rotation_enabled") then
+      return false
+    end
+    if noctalia.getSetting("wallpaper.automation.enabled") ~= true then
+      return false
+    end
+    local last = data.rotation.conflictNotifiedMs or 0
+    if last > 0 and now() - last < M.CONFLICT_REPEAT_MS then
+      return true
+    end
+    data.rotation.conflictNotifiedMs = now()
+    save()
+    noctalia.notify(util.tr("notify.conflict_title"), util.tr("notify.conflict_body"), {
+      actions = {
+        { id = "howto", label = util.tr("action.how_to_fix") },
+        { id = "settings", label = util.tr("action.plugin_settings") },
+      },
+      onAction = "onConflictAction",
+    })
+    return true
+  end
+
+  function self.statusView()
+    local rot = data.rotation
+    return {
+      enabled = cfg("rotation_enabled") == true,
+      paused = rot.paused == true,
+      preset = rot.preset,
+      nextChangeMs = rot.nextChangeMs,
+      waiting = self.waiting,
+      scope = cfg("scope"),
+      dryRun = cfg("dry_run") == true,
+      error = self.lastError,
+      historyCursor = self.historyCursor,
+      conflict = cfg("rotation_enabled") and noctalia.getSetting("wallpaper.automation.enabled") == true,
+    }
+  end
+
+  function self.publish()
+    if ctx.onPublish then
+      ctx.onPublish()
+    end
+  end
+
+  function self.memory()
+    return memory
+  end
+
+  return self
+end
+
+return M
