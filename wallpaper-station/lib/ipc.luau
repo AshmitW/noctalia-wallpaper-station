@@ -201,7 +201,17 @@ M.verbs = {
   end,
   identify = noArgs,
   rescan = noArgs,
-  ["clear-cache"] = noArgs,
+  -- clear-cache [category]: one cache category (as in Status), or all of them.
+  ["clear-cache"] = function(tokens)
+    if #tokens == 0 then
+      return {}
+    end
+    local cats = { "thumbs", "wallhaven", "gif-scaled", "crops-tmp", "convert-tmp" }
+    if #tokens == 1 and util.contains(cats, tokens[1]) then
+      return { category = tokens[1] }
+    end
+    return nil, "usage: clear-cache [" .. table.concat(cats, "|") .. "]"
+  end,
   ["save-cached"] = noArgs,
   selftest = noArgs,
   restore = noArgs,
