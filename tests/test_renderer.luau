@@ -503,6 +503,23 @@ T.test("resume after the GIFs were replaced by stills still restarts the frozen 
   T.eq(r.paused, false)
 end)
 
+T.test("debug logging records the apply and each handover step", function()
+  fakeAwww()
+  util.configureLog(true, nil)
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  util.configureLog(false, nil)
+  local text = {}
+  for _, e in ipairs(stub.calls("log")) do
+    table.insert(text, tostring(e.a))
+  end
+  text = table.concat(text, "\n")
+  T.ok(string.find(text, "renderer: apply DP-6 -> /w/a.gif (renderer hybrid, awww)", 1, true) ~= nil)
+  T.ok(string.find(text, "starting awww-daemon", 1, true) ~= nil)
+  T.ok(string.find(text, "DP-6: awww confirmed /w/a.gif; hiding Noctalia", 1, true) ~= nil)
+end)
+
 T.test("dry run logs and changes nothing", function()
   fakeAwww()
   local r, pump = setup("hybrid", { dry = true })
