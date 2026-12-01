@@ -56,12 +56,17 @@ try:
     first = frame(client)
     assert len(first) == W * H * 4
 
-    # Move the box to the left edge; the right side must now be darkened.
+    # Zoom in (a smaller box), then move it to the left edge: each must redraw.
     time.sleep(0.05)
     with open(state_path, "w") as f:
-        json.dump({"fit": True, "cx": 0.0, "cy": 0.5, "monitorWidth": 2560, "monitorHeight": 1440}, f)
+        json.dump({"fit": True, "cx": 0.5, "cy": 0.5, "size": 0.5, "monitorWidth": 2560, "monitorHeight": 1440}, f)
     second = frame(client)
-    assert first != second, "frame did not change after the state update"
+    assert first != second, "frame did not change after zooming in"
+    time.sleep(0.05)
+    with open(state_path, "w") as f:
+        json.dump({"fit": True, "cx": 0.0, "cy": 0.5, "size": 0.5, "monitorWidth": 2560, "monitorHeight": 1440}, f)
+    third = frame(client)
+    assert second != third, "frame did not change after moving the box"
 
     with open(state_path, "w") as f:
         json.dump({"quit": True}, f)

@@ -197,8 +197,19 @@ end
 
 -- Crop rectangle in image pixels for a monitor-shaped box centred at (cx, cy) in 0..1.
 -- Mirrors crop_stream.py so the drawn box and the saved crop agree.
-function M.cropRect(imageW, imageH, monitorW, monitorH, cx, cy)
-  local scale = math.min(1, imageW / monitorW, imageH / monitorH)
+-- The crop box has the monitor's aspect ratio. size 1 is the largest such box that fits the
+-- image; smaller sizes zoom in, down to cropMinSize (the monitor's own pixel size, so a crop
+-- is never upscaled more than the whole image would be).
+function M.cropMinSize(imageW, imageH, monitorW, monitorH)
+  local fit = math.min(imageW / monitorW, imageH / monitorH)
+  return util.clamp(1 / fit, M.CROP_MIN_SIZE, 1)
+end
+
+M.CROP_MIN_SIZE = 0.2
+
+function M.cropRect(imageW, imageH, monitorW, monitorH, cx, cy, size)
+  size = util.clamp(tonumber(size) or 1, M.cropMinSize(imageW, imageH, monitorW, monitorH), 1)
+  local scale = math.min(imageW / monitorW, imageH / monitorH) * size
   local w = math.floor(monitorW * scale)
   local h = math.floor(monitorH * scale)
   w = math.max(1, math.min(w, imageW))

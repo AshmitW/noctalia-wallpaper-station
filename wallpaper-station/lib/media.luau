@@ -6,7 +6,10 @@ local store = require("./store.luau")
 
 local M = {}
 
-M.CROP_W, M.CROP_H = 960, 540
+-- Leaves room in the 680 px panel for the tab row, the dialog's header and the zoom row.
+M.CROP_W, M.CROP_H = 800, 450
+-- One wheel step changes the box size by this factor.
+M.CROP_ZOOM_STEP = 1.1
 M.WATCH_SEEN_MAX = 500
 
 function M.extend(core, h)
@@ -72,10 +75,15 @@ function M.extend(core, h)
     return cfg("optimize_gifs") == true and feature("converter")
   end
 
-  -- A copy at the size the GIF already has would only duplicate it on disk.
+  -- Whether a copy for this output would be pointless: it already has that size, or its size
+  -- is not known yet (before the first scan), when a copy could just duplicate it on disk.
+  -- The scan fills the size in, so a later apply scales it if needed.
   local function alreadyFits(file, o)
     local item = core.library and core.library.get(file)
-    return item ~= nil and item.width == o.width and item.height == o.height
+    if item == nil or tonumber(item.width) == nil or tonumber(item.height) == nil then
+      return true
+    end
+    return item.width == o.width and item.height == o.height
   end
 
   -- Renderer hook: returns the prepared copy when it exists, otherwise starts it and shows the
@@ -105,13 +113,19 @@ function M.extend(core, h)
     cb(file)
   end
 
-  -- Station hook for prefetch: prepares copies for every output before the change is due.
-  function core.prepareGifAll(file, cb)
+  -- Station hook for prefetch: prepares copies before the change is due, for one output in
+  -- per-monitor scope, otherwise for every output.
+  function core.prepareGifAll(file, cb, only)
     if not optimizing() then
       cb()
       return
     end
-    local list = core.outputsList()
+    local list = {}
+    for _, o in ipairs(core.outputsList()) do
+      if only == nil or o.name == only then
+        table.insert(list, o)
+      end
+    end
     local remaining = #list
     if remaining == 0 then
       cb()
@@ -325,7 +339,7 @@ function M.extend(core, h)
     if crop == nil then
       return
     end
-    local st = { fit = true, cx = crop.cx, cy = crop.cy, monitorWidth = crop.outW, monitorHeight = crop.outH }
+    local st = { fit = true, cx = crop.cx, cy = crop.cy, size = crop.size, monitorWidth = crop.outW, monitorHeight = crop.outH }
     for k, v in pairs(extra or {}) do
       st[k] = v
     end
@@ -340,6 +354,7 @@ function M.extend(core, h)
     noctalia.state.set("crop", {
       active = true, seq = crop.seq, socket = crop.socket, width = M.CROP_W, height = M.CROP_H,
       output = crop.output, name = util.basename(crop.path), cx = crop.cx, cy = crop.cy, outW = crop.outW, outH = crop.outH,
+      size = crop.size, minSize = crop.minSize,
     })
   end
 
@@ -362,7 +377,7 @@ function M.extend(core, h)
     noctalia.mkdirAll(dir)
     crop = {
       seq = core.cropSeq, path = path, imageW = imageW, imageH = imageH, output = output, outW = o.width, outH = o.height,
-      cx = 0.5, cy = 0.5,
+      cx = 0.5, cy = 0.5, size = 1, minSize = convert.cropMinSize(imageW, imageH, o.width, o.height),
       socket = util.joinPath(dir, "crop-" .. core.cropSeq .. ".sock"),
       state = util.joinPath(dir, "crop-" .. core.cropSeq .. ".json"),
     }
@@ -433,6 +448,24 @@ function M.extend(core, h)
     writeCropState()
   end
 
+  -- Wheel steps (dy, negative zooms in) or a size from the dialog's slider.
+  h["crop-zoom"] = function(args)
+    if crop == nil then
+      return
+    end
+    local size = tonumber(args.size)
+    local dy = tonumber(args.dy)
+    if size == nil and dy ~= nil then
+      size = crop.size * (M.CROP_ZOOM_STEP ^ util.clamp(dy, -10, 10))
+    end
+    if size == nil then
+      return
+    end
+    crop.size = util.clamp(size, crop.minSize, 1)
+    writeCropState()
+    publishCrop()
+  end
+
   h["crop-cancel"] = function()
     endCrop()
   end
@@ -442,7 +475,7 @@ function M.extend(core, h)
       return
     end
     local c = crop
-    local rect = convert.cropRect(c.imageW, c.imageH, c.outW, c.outH, c.cx, c.cy)
+    local rect = convert.cropRect(c.imageW, c.imageH, c.outW, c.outH, c.cx, c.cy, c.size)
     local tmp = util.joinPath(core.cache.dir("crops-tmp"), "crop-" .. c.seq .. ".png")
     util.run(convert.cropArgv(c.path, tmp, rect, c.outW, c.outH), function(res)
       if res == nil or res.exitCode ~= 0 then

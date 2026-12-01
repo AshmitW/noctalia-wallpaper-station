@@ -287,7 +287,10 @@ def make_frame(
     if monitor_width <= 0 or monitor_height <= 0:
         monitor_width, monitor_height = display_width, display_height
 
-    scale = min(1.0, image_width / monitor_width, image_height / monitor_height)
+    # Same box as convert.cropRect: the largest monitor-shaped box that fits, times size.
+    min_size = clamp(1.0 / min(image_width / monitor_width, image_height / monitor_height), 0.2, 1.0)
+    size = clamp(as_float(state.get("size"), 1.0), min_size, 1.0)
+    scale = min(image_width / monitor_width, image_height / monitor_height) * size
     display_scale = display_width / image_width
     box_width = monitor_width * scale * display_scale
     box_height = monitor_height * scale * display_scale

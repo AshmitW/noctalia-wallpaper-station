@@ -46,10 +46,21 @@ function M.defaults()
   }
 end
 
+-- The length the GIF will really have: the clip ends at its duration, so a 6 s default on a
+-- 3 s clip is 3 s (and 45 frames at 15 fps, not 90).
+function M.effectiveLength(c, duration)
+  local len = tonumber(c.length) or 6
+  if duration ~= nil and duration > 0 then
+    len = math.min(len, math.max(0.5, duration - (tonumber(c.start) or 0)))
+  end
+  return len
+end
+
 -- Pure estimate rows for the dialog: frames, GIF size and awww RAM per target, with warnings.
-function M.estimates(c, outputs)
+function M.estimates(c, outputs, duration)
   local targets = convert.targets(c.size, outputs, c.customWidth)
-  local frames = convert.frames(c.length, c.fps)
+  local length = M.effectiveLength(c, duration)
+  local frames = convert.frames(length, c.fps)
   local low, high = 0, 0
   for _, t in ipairs(targets) do
     local l, h = convert.estimateGifRange(t.width, t.height, frames)
@@ -73,7 +84,7 @@ function M.estimates(c, outputs)
   return {
     targets = targets, frames = frames, bytes = high, bytesLow = low, ramMb = ram, ramAllMb = ramAll,
     monitors = #all, ramWarn = ram > ramLimit, sizeWarn = high / math.max(1, #targets) > sizeLimit,
-    suggestion = convert.suggest(c.length, c.fps, one, ramLimit),
+    suggestion = convert.suggest(length, c.fps, one, ramLimit), length = length,
   }
 end
 
@@ -90,7 +101,7 @@ function M.converter(model, view, onClose)
   local probe = model.data.convert_probe
   local info = (type(probe) == "table" and probe.path == c.path) and probe.info or nil
   local duration = info and info.duration or 60
-  local est = M.estimates(c, model.outputs())
+  local est = M.estimates(c, model.outputs(), info and info.duration or nil)
   local rerender = view.rerender or function() end
 
   local infoText = tr("convert.no_info")
@@ -127,7 +138,7 @@ function M.converter(model, view, onClose)
         c.start = tonumber(v) or 0
         rerender()
       end })),
-    field(tr("convert.length", { s = string.format("%.1f", c.length) }), ui.slider({ key = "conv-len", min = 1, max = 30, step = 0.5, value = c.length, width = 360, controlSize = "sm",
+    field(tr("convert.length", { s = string.format("%.1f", est.length) }), ui.slider({ key = "conv-len", min = 1, max = 30, step = 0.5, value = est.length, width = 360, controlSize = "sm",
       onChange = function(v)
         c.length = tonumber(v) or c.length
         rerender()
@@ -179,13 +190,19 @@ function M.converter(model, view, onClose)
     ui.spacer({ flexGrow = 1 }),
     ui.button({ text = tr("action.close"), variant = "ghost", onClick = onClose }),
     ui.button({ text = tr("action.start"), glyph = "movie", variant = "primary", enabled = c.path ~= "" and model.feature("converter").ok, onClick = function()
-      model.send("convert-start", c)
+      local args = util.copy(c)
+      args.length = est.length
+      model.send("convert-start", args)
     end }),
   }))
   return ui.scroll({ flexGrow = 1, align = "center" }, { card(children) })
 end
 
--- Crop: the helper streams the image with a monitor-shaped box; dragging moves the box.
+-- Crop: the helper streams the image with a monitor-shaped box; dragging moves the box and
+-- the wheel or the zoom slider resizes it. Buttons sit in the header so the dialog fits the
+-- panel's height.
+local ZOOM_STEPS = 100
+
 function M.crop(model, view, onClose)
   local c = model.data.crop
   if type(c) ~= "table" or not c.active then
@@ -194,10 +211,26 @@ function M.crop(model, view, onClose)
   local function move(x, y)
     model.send("crop-move", { fx = tonumber(x), fy = tonumber(y) })
   end
-  return ui.column({ flexGrow = 1, align = "center", justify = "center", gap = 10 }, {
-    ui.label({ text = tr("crop.title", { name = c.name or "", output = c.output or "", w = c.outW or 0, h = c.outH or 0 }), fontSize = theme.font.title, fontWeight = "bold" }),
+  local minSize = tonumber(c.minSize) or 1
+  local size = tonumber(c.size) or 1
+  -- Slider: 0 is the whole image, ZOOM_STEPS the closest zoom.
+  local zoomValue = minSize < 1 and math.floor((1 - size) / (1 - minSize) * ZOOM_STEPS + 0.5) or 0
+  local width = c.width or 800
+  return ui.column({ flexGrow = 1, align = "center", gap = 8 }, {
+    ui.row({ width = width, gap = 8, align = "center" }, {
+      ui.label({ text = tr("crop.title", { name = c.name or "", output = c.output or "", w = c.outW or 0, h = c.outH or 0 }),
+        fontSize = theme.font.title, fontWeight = "bold", maxLines = 1, flexGrow = 1 }),
+      ui.button({ text = tr("action.cancel"), variant = "ghost", controlSize = "sm", onClick = function()
+        model.send("crop-cancel", {})
+        onClose()
+      end }),
+      ui.button({ text = tr("action.apply_crop"), glyph = "crop", variant = "primary", controlSize = "sm", onClick = function()
+        model.send("crop-apply", {})
+        onClose()
+      end }),
+    }),
     ui.pixelStream({
-      key = "crop-" .. tostring(c.seq), path = c.socket, width = c.width, height = c.height, radius = theme.radius(10), fit = "contain",
+      key = "crop-" .. tostring(c.seq), path = c.socket, width = width, height = c.height, radius = theme.radius(10), fit = "contain",
       onPointerDown = function(x, y)
         view.dragging = true
         move(x, y)
@@ -214,17 +247,22 @@ function M.crop(model, view, onClose)
       onPointerCancel = function()
         view.dragging = false
       end,
+      onScroll = function(_dx, dy)
+        model.send("crop-zoom", { dy = tonumber(dy) })
+      end,
     }),
-    ui.label({ text = tr("crop.hint"), fontSize = theme.font.small, color = theme.colors.muted }),
-    ui.row({ gap = 8 }, {
-      ui.button({ text = tr("action.cancel"), variant = "ghost", onClick = function()
-        model.send("crop-cancel", {})
-        onClose()
-      end }),
-      ui.button({ text = tr("action.apply_crop"), glyph = "crop", variant = "primary", onClick = function()
-        model.send("crop-apply", {})
-        onClose()
-      end }),
+    ui.row({ width = width, gap = 8, align = "center" }, {
+      ui.glyph({ name = "zoom-out", size = 14, color = theme.colors.muted }),
+      ui.slider({
+        key = "crop-zoom", min = 0, max = ZOOM_STEPS, step = 1, value = zoomValue, width = 200, controlSize = "sm",
+        enabled = minSize < 1,
+        onChange = function(v)
+          local n = tonumber(v) or 0
+          model.send("crop-zoom", { size = 1 - (n / ZOOM_STEPS) * (1 - minSize) })
+        end,
+      }),
+      ui.glyph({ name = "zoom-in", size = 14, color = theme.colors.muted }),
+      ui.label({ text = tr("crop.hint"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 1, flexGrow = 1 }),
     }),
   })
 end

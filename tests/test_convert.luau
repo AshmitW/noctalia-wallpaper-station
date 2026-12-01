@@ -67,9 +67,14 @@ T.test("crop rect matches the helper's box", function()
   T.eq(r.y, 657)
   local top = convert.cropRect(1080, 1920, 2560, 1440, 0.5, 0)
   T.eq(top.y, 0)
-  local big = convert.cropRect(5120, 2880, 2560, 1440, 1, 1)
-  T.eq({ big.w, big.h }, { 2560, 1440 }, "never upscales the box")
+  local whole = convert.cropRect(7680, 4320, 2560, 1440, 0.5, 0.5)
+  T.eq({ whole.w, whole.h, whole.x, whole.y }, { 7680, 4320, 0, 0 }, "starts as the largest box that fits")
+  T.near(convert.cropMinSize(7680, 4320, 2560, 1440), 1 / 3, 1e-9)
+  local big = convert.cropRect(5120, 2880, 2560, 1440, 1, 1, 0.1)
+  T.eq({ big.w, big.h }, { 2560, 1440 }, "zooming in stops at the monitor's pixel size")
   T.eq({ big.x, big.y }, { 2560, 1440 })
+  local small = convert.cropRect(1280, 720, 2560, 1440, 0.5, 0.5, 0.5)
+  T.eq({ small.w, small.h }, { 1280, 720 }, "a smaller image cannot zoom in")
 end)
 
 T.test("probe and progress parsing", function()
@@ -240,6 +245,26 @@ T.test("a gif that already matches the monitor is used as is, with no copy", fun
   end)
   T.ok(next(core.media.runner.jobs) ~= nil, "DP-5 (1920x1080) still gets a copy")
   T.eq(waited, false)
+end)
+
+T.test("a gif of unknown size gets no copy, and per-monitor prefetch scales for its own output only", function()
+  local env, core = boot({})
+  local item = core.library.get(LIB .. "/anim.gif")
+  item.width, item.height = nil, nil
+  local done = false
+  core.prepareGifAll(LIB .. "/anim.gif", function()
+    done = true
+  end)
+  T.eq(next(core.media.runner.jobs), nil, "no copy before the size is known")
+  T.ok(done)
+  item.width, item.height = 640, 360
+  core.prepareGifAll(LIB .. "/anim.gif", function() end, "DP-6")
+  local outs = {}
+  for _, j in pairs(core.media.runner.jobs) do
+    table.insert(outs, j.output)
+  end
+  T.eq(#outs, 1, "one copy, for the queued output")
+  T.ok(string.find(outs[1], "-2560x1440.gif", 1, true) ~= nil, outs[1])
 end)
 
 T.test("converter start writes into the output folder and notifies with actions", function()
