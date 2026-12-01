@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0
+
+- Wallhaven thumbnails always appear: downloads Noctalia refuses at its 8-request limit are retried, and a card shows its thumbnail as soon as the file exists.
+- Monitors have names: Left / Middle / Right (Top / Bottom when stacked, Monitor N otherwise) or your own from the new Monitor names setting, used everywhere instead of connector names; commands accept them too. Make, model and connector are in tooltips and Status.
+- Identify monitors (Status, the preview, the `identify` command) shows each monitor its name for two seconds.
+- The UI adapts to the number of monitors: one monitor drops the per-monitor buttons, menu entries, headings and scope wording; three or four wrap the "Apply to one monitor" buttons two per row, and fit lines sit below the actions. Up next is grouped by monitor in screen order.
+- Dialog and menu cards grow with their text, so buttons no longer hang below the welcome card or Save this search.
+- Forms and tables line up: the converter is a two-column form with full-width sliders, Status and preview rows use fixed columns, and rotation weight sliders line up.
+- The action menu opens over the dimmed grid; empty tabs drop the preview pane; Rotation and Status scroll without slivers under the header; the gallery grid reaches the preview.
+- The crop box always has an outline.
+- Status re-measures the cache when it opens; categories say what they hold; Clear is an outlined button.
+- Text sizes match Noctalia's caption, body and title.
+- Every button has a stable key, so clicks right after the panel opens are not lost.
+- The widget tooltip explains clicks in short rows; the paused tile reads "Paused"; the strip's side column fits, with the browse keys in the search placeholder.
+
 ## 0.9.0
 
 - The deck, gallery and strip open with an empty search field, so `.` and `,` browse right away, and they no longer overwrite the grid's search text.
