@@ -306,7 +306,7 @@
     },
     "monitor_names": {
       "label": "Monitor names",
-      "description": "Names shown instead of Left, Right or Monitor 2, one per line as CONNECTOR=Name (for example DP-6=Desk). Commands accept these names as well as connector names. Default: none."
+      "description": "Fixed names for monitors, one per line as CONNECTOR=Name (for example DP-6=Desk). Without them, names follow position (Left, Right, Monitor 2) and change when a monitor is added or moved. Commands accept these names as well as connector names. Default: none."
     }
   },
   "action": {
@@ -359,7 +359,9 @@
     "turn_off_noctalia_rotation": "Turn off Noctalia rotation",
     "retry": "Try again",
     "identify": "Identify monitors",
-    "identify_tip": "Show each monitor its name for two seconds"
+    "identify_tip": "Show each monitor its name for two seconds",
+    "rename_monitors": "Rename…",
+    "rename_monitors_tip": "Open the plugin settings: Monitor names sets a fixed name per connector"
   },
   "tab": {
     "local": "Local",
@@ -738,5 +740,8 @@
     "top": "Top",
     "bottom": "Bottom",
     "number": "Monitor {n}"
+  },
+  "identify": {
+    "hint": "Names follow position and can change when a monitor is added. Give fixed names under Monitor names in the plugin settings."
   }
 }

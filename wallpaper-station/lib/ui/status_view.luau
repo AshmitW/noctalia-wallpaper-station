@@ -58,6 +58,10 @@ function M.render(model, view)
       tooltip = tr("action.identify_tip"), onClick = function()
         model.send("identify", {})
       end }),
+    ui.button({ key = "rename-monitors", text = tr("action.rename_monitors"), glyph = "pencil", controlSize = "sm", variant = "outline",
+      tooltip = tr("action.rename_monitors_tip"), onClick = function()
+        noctalia.openSettings()
+      end }),
   }))
   local awww = st.awww or {}
   -- "down" is the normal state while no GIF is shown (Hybrid stops awww then).
