@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+- The grid no longer spreads its header down the panel or shows empty bands: every node now sets its flex growth, lists up to 240 items build every row, and the scroll position only ever comes from scrolling.
+- The gallery grid uses the full width beside the preview; the preview image fits inside its card.
+- The converter dialog no longer reopens on every panel open.
+- The search field is focused only after `/`, so the letter shortcuts work when the grid opens.
+- Deck, gallery and strip: type `.` or `>` (next) and `,` or `<` (previous) into the empty search field to browse.
+- Per-monitor rotation keeps portrait images off landscape monitors (and the reverse) while other images exist.
+- Favorites update right away when changed over IPC; an empty Favorites tab explains how to add one.
+- A blocked Find similar search explains itself and offers to open it on wallhaven.cc; no more raw error keys.
+- `open <layout> <tab>` switches tabs on an open grid instead of closing it.
+- The control center tile stays usable with rotation off.
+- The first pick turns the Picks source on; saved searches are labelled by their query and filters; the add folder field clears after adding.
+- The converter size warning defaults to 250 MB.
+
 ## 0.5.0
 
 - No more black flash when a monitor switches between a still and a GIF: awww draws the same still underneath while Noctalia fades in or out.
