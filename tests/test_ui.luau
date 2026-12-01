@@ -1673,3 +1673,38 @@ T.test("Q3: Clear filters empties the search field and the saved text", function
   stub.flush()
   T.eq(core.state.data.ui.query.texts["local"], "")
 end)
+
+T.test("Q4: shift+Return applies to the focused monitor although a panel has no focused output", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("local")
+  stub.flush()
+  local realFocused = noctalia.focusedOutputName
+  noctalia.focusedOutputName = function()
+    return nil
+  end
+  local got = "none"
+  local realApply = core.station.applyItem
+  core.station.applyItem = function(ref, output, done)
+    got = output
+  end
+  local focused
+  for _, o in ipairs(core.outputsList()) do
+    if o.focused then
+      focused = o.name
+    end
+  end
+  T.ok(focused ~= nil, "the stub has a focused monitor")
+  for _ = 1, 5 do
+    stub.flush()
+    stub.advance(100)
+    core.jobs.drain()
+    grid.update()
+  end
+  grid.onKey("shift+Return", true)
+  stub.flush()
+  noctalia.focusedOutputName = realFocused
+  core.station.applyItem = realApply
+  T.eq(got, focused)
+end)

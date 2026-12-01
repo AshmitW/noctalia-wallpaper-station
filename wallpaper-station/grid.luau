@@ -632,7 +632,9 @@ function onKey(chord, pressed)
   elseif chord == "Return" then
     applySelected(nil)
   elseif chord == "shift+Return" then
-    applySelected(noctalia.focusedOutputName())
+    -- Noctalia gives a panel no focused monitor (focusedOutputName() is nil there), so the
+    -- core resolves "focused" (outputs.resolve).
+    applySelected(noctalia.focusedOutputName() or "focused")
   elseif chord == "space" then
     ui_.peek = not ui_.peek
     render()
@@ -652,7 +654,7 @@ function onKey(chord, pressed)
       model.never(c)
     end
   elseif chord == "c" then
-    model.crop(c, noctalia.focusedOutputName())
+    model.crop(c, noctalia.focusedOutputName() or "focused")
   elseif chord == "slash" then
     ui_.searchFocusKey = ui_.searchFocusKey + 1
     ui_.focusSearch = true

@@ -169,6 +169,16 @@ function M.resolve(list, text)
       return o.name
     end
   end
+  -- "focused": the monitor with keyboard focus. A panel cannot tell (Noctalia gives it no
+  -- focused output), so the UI sends this word and the core resolves it.
+  if norm(text) == "focused" then
+    for _, o in ipairs(list) do
+      if o.focused then
+        return o.name
+      end
+    end
+    return noctalia.focusedOutputName()
+  end
   return nil
 end
 
