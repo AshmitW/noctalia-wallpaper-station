@@ -623,7 +623,7 @@
     "quality": "Dithering",
     "loop": "Smooth the loop",
     "frames": "{count} frames",
-    "size": "About {size}",
+    "size": "About {low} to {high}",
     "ram": "awww about {mb} MB",
     "suggest": "Large for awww. Try {s} s at {fps} fps.",
     "positions": {
@@ -637,7 +637,8 @@
       "sierra2_4a": "Sierra (smooth)",
       "bayer": "Bayer (pattern)",
       "none": "None (banding)"
-    }
+    },
+    "ram_all": "awww about {mb} MB per monitor, {all} MB on all"
   },
   "crop": {
     "title": "Crop {name} for {output} ({w}x{h})",

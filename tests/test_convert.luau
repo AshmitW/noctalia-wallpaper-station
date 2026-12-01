@@ -6,11 +6,26 @@ local stub = T.stub
 T.test("frames and estimates", function()
   T.eq(convert.frames(6, 15), 90)
   T.eq(convert.frames(0.5, 15), 8)
-  T.eq(math.floor(convert.estimateGifBytes(1280, 720, 60)), math.floor(1280 * 720 * 60 * 0.09))
-  -- Calibration point: 30 frames on 1440p + 1080p is about 320 MB.
-  local mb = convert.estimateAwwwMb(30, { { width = 2560, height = 1440 }, { width = 1920, height = 1080 } })
-  T.near(mb, 320, 10)
+  -- Real footage: 6 s at 15 fps, 2560x1440 came out at 158.6 MB.
+  local low, high = convert.estimateGifRange(2560, 1440, 90)
+  T.ok(low < 158.6e6 and high >= 158.6e6, "measured size inside the range")
+  T.eq(convert.estimateGifBytes(2560, 1440, 90), high)
+  -- Calibration points: 30 frames on 1440p + 1080p about 320 MB; 90 frames on 1080p 367 MB.
+  T.near(convert.estimateAwwwMb(30, { { width = 2560, height = 1440 }, { width = 1920, height = 1080 } }), 320, 15)
+  T.near(convert.estimateAwwwMb(90, { { width = 1920, height = 1080 } }), 367, 15)
   T.eq(convert.estimateAwwwMb(1, {}), 3)
+end)
+
+T.test("dialog estimates: awww per monitor at the monitor's size, size as a range", function()
+  local mediaView = T.plugin("lib/ui/media_view.luau")
+  local outs = { { name = "DP-6", width = 2560, height = 1440 }, { name = "DP-5", width = 1920, height = 1080 } }
+  local est = mediaView.estimates({ length = 6, fps = 15, size = "largest" }, outs)
+  T.eq(est.frames, 90)
+  T.near(est.ramMb, 3 + 90 * 2560 * 1440 * 1.9 / 1e6, 2)
+  T.near(est.ramAllMb, 3 + 90 * (2560 * 1440 + 1920 * 1080) * 1.9 / 1e6, 2)
+  T.eq(est.ramWarn, false, "a normal wallpaper does not trip the 1500 MB warning")
+  T.ok(est.bytesLow < 158.6e6 and est.bytes >= 158.6e6)
+  T.eq(est.monitors, 2)
 end)
 
 T.test("suggestions shrink length and fps until under the limit", function()

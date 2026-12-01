@@ -3,13 +3,15 @@ local util = require("./util.luau")
 
 local M = {}
 
--- Bytes per pixel per frame of a palettegen/paletteuse GIF, measured on ffmpeg testsrc2
--- clips (0.08-0.10). Real footage with grain or gradients usually runs higher.
-M.GIF_BYTES_PER_PIXEL_FRAME = 0.09
--- awww keeps decoded frames per output. Measured: 30 frames on 2560x1440 + 1920x1080 used
--- about 320 MB, i.e. 320e6 / (30 * (3686400 + 2073600)) = 1.85 bytes per pixel per frame,
--- plus about 3 MB for an idle daemon.
-M.AWWW_BYTES_PER_PIXEL_FRAME = 1.85
+-- Bytes per pixel per frame of a palettegen/paletteuse GIF. Flat content (ffmpeg testsrc2)
+-- measured 0.09; real anime footage at 2560x1440, 15 fps measured 0.48 (158.6 MB for 90
+-- frames). The dialog shows the range and warns on the high end.
+M.GIF_BYTES_PER_PIXEL_FRAME_LOW = 0.12
+M.GIF_BYTES_PER_PIXEL_FRAME = 0.5
+-- awww keeps decoded frames per output, at that output's size. Measured 1.85 (30 frames on
+-- 2560x1440 + 1920x1080, about 320 MB) and 1.95 (90 frames on 1920x1080, 367 MB peak) bytes
+-- per pixel per frame, plus about 3 MB for an idle daemon.
+M.AWWW_BYTES_PER_PIXEL_FRAME = 1.9
 M.AWWW_BASE_MB = 3
 M.VIDEO_EXTENSIONS = { "mp4", "mkv", "webm", "mov", "m4v", "avi" }
 M.DITHERS = { "sierra2_4a", "bayer", "none" }
@@ -20,8 +22,14 @@ function M.frames(length, fps)
   return math.max(1, math.ceil((tonumber(length) or 0) * (tonumber(fps) or 0) - 1e-9))
 end
 
+-- High end of the expected size, used for warnings.
 function M.estimateGifBytes(width, height, frames)
   return width * height * frames * M.GIF_BYTES_PER_PIXEL_FRAME
+end
+
+function M.estimateGifRange(width, height, frames)
+  local px = width * height * frames
+  return px * M.GIF_BYTES_PER_PIXEL_FRAME_LOW, px * M.GIF_BYTES_PER_PIXEL_FRAME
 end
 
 -- sizes: list of { width, height } that awww will hold this GIF at (one per output).

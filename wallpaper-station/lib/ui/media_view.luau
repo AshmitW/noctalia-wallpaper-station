@@ -50,27 +50,30 @@ end
 function M.estimates(c, outputs)
   local targets = convert.targets(c.size, outputs, c.customWidth)
   local frames = convert.frames(c.length, c.fps)
-  local bytes = 0
+  local low, high = 0, 0
   for _, t in ipairs(targets) do
-    bytes = bytes + convert.estimateGifBytes(t.width, t.height, frames)
+    local l, h = convert.estimateGifRange(t.width, t.height, frames)
+    low, high = low + l, high + h
   end
-  local sizes = {}
-  if c.size == "per_monitor" then
-    for _, o in ipairs(outputs) do
-      table.insert(sizes, { width = o.width, height = o.height })
-    end
-  else
-    for _ in ipairs(outputs) do
-      table.insert(sizes, targets[1])
+  -- awww holds frames at each monitor's own size, whatever the GIF's size. The warning uses
+  -- one monitor (the largest), the usual case; the total covers the GIF on every monitor.
+  local all, largest = {}, nil
+  for _, o in ipairs(outputs) do
+    local sz = { width = o.width, height = o.height }
+    table.insert(all, sz)
+    if largest == nil or sz.width * sz.height > largest.width * largest.height then
+      largest = sz
     end
   end
-  local ram = convert.estimateAwwwMb(frames, sizes)
+  local one = largest and { largest } or {}
+  local ram = convert.estimateAwwwMb(frames, one)
+  local ramAll = convert.estimateAwwwMb(frames, all)
   local ramLimit = tonumber(noctalia.getConfig("convert_warn_ram_mb")) or 1500
   local sizeLimit = (tonumber(noctalia.getConfig("convert_warn_size_mb")) or 50) * 1024 * 1024
   return {
-    targets = targets, frames = frames, bytes = bytes, ramMb = ram,
-    ramWarn = ram > ramLimit, sizeWarn = bytes / math.max(1, #targets) > sizeLimit,
-    suggestion = convert.suggest(c.length, c.fps, sizes, ramLimit),
+    targets = targets, frames = frames, bytes = high, bytesLow = low, ramMb = ram, ramAllMb = ramAll,
+    monitors = #all, ramWarn = ram > ramLimit, sizeWarn = high / math.max(1, #targets) > sizeLimit,
+    suggestion = convert.suggest(c.length, c.fps, one, ramLimit),
   }
 end
 
@@ -99,8 +102,9 @@ function M.converter(model, view, onClose)
 
   local estRow = {
     ui.label({ text = tr("convert.frames", { count = est.frames }), fontSize = theme.font.small }),
-    ui.label({ text = tr("convert.size", { size = util.humanBytes(est.bytes) }), fontSize = theme.font.small, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
-    ui.label({ text = tr("convert.ram", { mb = est.ramMb }), fontSize = theme.font.small, color = est.ramWarn and theme.colors.error or theme.colors.text }),
+    ui.label({ text = tr("convert.size", { low = util.humanBytes(est.bytesLow), high = util.humanBytes(est.bytes) }), fontSize = theme.font.small, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
+    ui.label({ text = est.monitors > 1 and tr("convert.ram_all", { mb = est.ramMb, all = est.ramAllMb }) or tr("convert.ram", { mb = est.ramMb }),
+      fontSize = theme.font.small, color = est.ramWarn and theme.colors.error or theme.colors.text }),
   }
   local children = {
     ui.label({ text = tr("convert.title"), fontSize = theme.font.title, fontWeight = "bold" }),
