@@ -546,3 +546,17 @@ T.test("Turn off Noctalia rotation runs Noctalia's config-set only when clicked"
   local n = stub.calls("notify")
   T.eq(n[#n].a, "notify.conflict_fixed_title")
 end)
+
+T.test("restore and the self-test never change Noctalia's own settings", function()
+  seedLibrary(2)
+  stub.commands.pgrep = true
+  local env = boot({ rotation_enabled = true })
+  settle(env, 100)
+  env.onIpc("selftest", "")
+  settle(env, 300)
+  env.onIpc("restore", "")
+  settle(env, 300)
+  for _, e in ipairs(stub.calls("run")) do
+    T.ok(not (type(e.a) == "table" and e.a[1] == "noctalia"), "no noctalia command run: " .. (type(e.a) == "table" and table.concat(e.a, " ") or ""))
+  end
+end)
