@@ -39,6 +39,47 @@ end
 
 -- API 56 has no pixelWidth/pixelHeight, so pixel size is the logical size times the
 -- integer wl_output scale.
+-- Pure: Hyprland's view of each monitor from `hyprctl -j monitors`: mode size in pixels and
+-- the transform (1, 3, 5 and 7 turn it a quarter).
+function M.parseHyprMonitors(text)
+  local ok, data = pcall(function()
+    return noctalia.json.decode(text or "")
+  end)
+  if not ok or type(data) ~= "table" then
+    return nil
+  end
+  local out = {}
+  for _, m in ipairs(data) do
+    if type(m) == "table" and type(m.name) == "string" then
+      out[m.name] = { width = tonumber(m.width) or 0, height = tonumber(m.height) or 0, transform = tonumber(m.transform) or 0 }
+    end
+  end
+  return out
+end
+
+-- Noctalia reports a rotated output's size from xdg-output, and on Hyprland that size can
+-- fall back to the unrotated mode after new surfaces are made on it (seen live with a
+-- transform-1 headless output: 1080x1920, then 1920x1080 after the first wallpaper). The
+-- compositor's transform decides: an output whose reported shape disagrees with its mode
+-- turned by the transform gets width and height swapped.
+function M.orient(list, hypr)
+  if type(hypr) ~= "table" then
+    return list
+  end
+  for _, o in ipairs(list) do
+    local h = hypr[o.name]
+    if h and h.width > 0 and h.height > 0 and h.width ~= h.height and o.width ~= o.height then
+      local turned = h.transform % 2 == 1
+      local wantTall = (turned and h.width > h.height) or (not turned and h.height > h.width)
+      if (o.height > o.width) ~= wantTall then
+        o.width, o.height = o.height, o.width
+        o.logicalWidth, o.logicalHeight = o.logicalHeight, o.logicalWidth
+      end
+    end
+  end
+  return list
+end
+
 function M.normalize(raw)
   local list = {}
   for _, o in ipairs(raw or {}) do

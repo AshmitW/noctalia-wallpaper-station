@@ -339,6 +339,10 @@ function M.new(ctx)
       end
     end
     if item ~= nil then
+      util.debug(string.format("station: pick for %s (%s, %s): %s from %s, %sx%s%s", tostring(slot), tostring(shape),
+        b and string.format("buckets %d/%d/%d", #b[shape or "landscape"], #b.unknown, #cands(src)) or "no buckets",
+        tostring(item.id or item.path), tostring(src.id), tostring(item.width), tostring(item.height),
+        ctx.library and ctx.library.sizing and ", sizes still being read" or ""))
       item = util.copy(sources.refFor(item))
       item.source = src.id
     end

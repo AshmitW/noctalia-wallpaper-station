@@ -614,6 +614,9 @@ function M.new(opts)
     local argv = { "python3", util.joinPath(noctalia.pluginDir() or ".", "scripts/sizes.py"), list }
     util.run(argv, function(res)
       local text = res ~= nil and res.exitCode == 0 and res.stdout or ""
+      if text == "" then
+        util.log("wallpaper-station: size reader failed: " .. tostring(res and util.trim(res.stderr or "") or "not started"))
+      end
       background("library-sizes", function()
         local n = 0
         for line in string.gmatch(text, "[^\n]+") do
@@ -632,7 +635,8 @@ function M.new(opts)
         for _, path in ipairs(batch) do
           self.sizeTried[path] = true
         end
-      end, function()
+      end, function(ok, err)
+        util.debug(string.format("library: size pass read %d files%s", #batch, ok and "" or (", failed: " .. tostring(err))))
         self.sizing = false
         self.dirtyIndex = true
         self.listVersion = self.listVersion + 1

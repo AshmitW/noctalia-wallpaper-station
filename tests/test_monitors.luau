@@ -482,3 +482,194 @@ T.test("R4: with no size known (3,422 items, 39 tall), the size pass gives a por
   end
   T.eq(measured, 3422, "every size known and kept")
 end)
+
+T.test("R4 live: rotation off (each next picks on the spot), 10 portrait picks", function()
+  stub.outputsList = {
+    { name = "DP-6", description = "MSI", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = true },
+    { name = "WSTEST", description = "", width = 1080, height = 1920, x = 2560, y = 0, scale = 1, focused = false },
+  }
+  -- The tester's library: no item measured, 39 of 3,422 portrait. Thumbnails would measure
+  -- everything as landscape, so only the header reader can find the tall ones.
+  local items, real = {}, {}
+  for i = 1, 3422 do
+    local tall = i % 87 == 0 and #items < 3422
+    local p = string.format("%s/%s-%04d.jpg", LIB, tall and "tall" or "wide", i)
+    table.insert(items, { path = p, mtime = i, size = 1000 })
+    real[p] = tall and "1080\t1920" or "2560\t1440"
+    stub.fs[p] = { content = "x" }
+  end
+  local sizeRuns = 0
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "python3" and string.find(argv[2], "sizes.py", 1, true) then
+      sizeRuns = sizeRuns + 1
+      local out = {}
+      for path in string.gmatch(stub.fs[argv[3]].content, "[^\n]+") do
+        table.insert(out, (real[path] or "-\t-") .. "\t" .. path)
+      end
+      return { exitCode = 0, stdout = table.concat(out, "\n") .. "\n", stderr = "" }
+    end
+    if type(argv) == "table" and argv[1] == "ffmpeg" then
+      local dest
+      for i, a in ipairs(argv) do
+        if a == "webp" and argv[i - 1] == "-f" then
+          dest = argv[i + 1]
+        end
+      end
+      if dest then
+        stub.fs[dest] = { content = "thumb" }
+        return { exitCode = 0, stdout = "", stderr = "Stream #0:0: Video: mjpeg, yuvj420p, 2560x1440, 1 fps\n" }
+      end
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true, python3 = true }
+  stub.config.rotation_enabled = false
+  stub.config.scope = "per-monitor"
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  local function settle(n)
+    for _ = 1, n do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+    end
+  end
+  for i = 1, 6 do
+    table.insert(core.state.data.picks, { id = "wallhaven:land" .. i, kind = "wallhaven", whId = "land" .. i, width = 2560, height = 1440,
+      url = "https://w.wallhaven.cc/full/la/wallhaven-land" .. i .. ".jpg", ext = "jpg" })
+  end
+  core.station.setPreset("mixed")
+  -- Right away, while sizes are still being read: the first change waits for them, and
+  -- says so, instead of showing a landscape picture.
+  local tall, wide = 0, {}
+  for i = 1, 10 do
+    coreEnv.onIpc("next", "WSTEST")
+    if i == 1 then
+      stub.flush()
+      coreEnv.update()
+      T.ok(core.library.sizing, "sizes are still being read")
+      local w = core.station.statusView().waiting
+      T.ok(w == "preparing" or w == "library", "the footer says it is waiting: " .. tostring(w))
+      settle(60)
+    end
+    settle(8)
+    local cur = core.state.data.current["WSTEST"]
+    if cur and string.find(cur.path or "", "/tall-", 1, true) then
+      tall = tall + 1
+    else
+      table.insert(wide, tostring(cur and (cur.path or cur.id)))
+    end
+  end
+  T.eq(wide, {}, "portrait picks: " .. tall)
+  T.ok(sizeRuns >= 9, "the whole library was read in batches of 400: " .. sizeRuns)
+  local measured = 0
+  for _, it in ipairs(core.library.items) do
+    if it.width then
+      measured = measured + 1
+    end
+  end
+  T.eq(measured, 3422, "every size known and kept")
+end)
+
+T.test("R4 live: a transform-1 output whose reported size flips to landscape still gets 10 portrait picks", function()
+  stub.outputsList = {
+    { name = "DP-6", description = "MSI", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = true },
+    { name = "WSTEST", description = "", width = 1080, height = 1920, x = 2560, y = 0, scale = 1, focused = false },
+  }
+  -- The tester's library: no item measured, 39 of 3,422 portrait. Thumbnails would measure
+  -- everything as landscape, so only the header reader can find the tall ones.
+  local items, real = {}, {}
+  for i = 1, 3422 do
+    local tall = i % 87 == 0 and #items < 3422
+    local p = string.format("%s/%s-%04d.jpg", LIB, tall and "tall" or "wide", i)
+    table.insert(items, { path = p, mtime = i, size = 1000 })
+    real[p] = tall and "1080\t1920" or "2560\t1440"
+    stub.fs[p] = { content = "x" }
+  end
+  local sizeRuns = 0
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "hyprctl" and argv[3] == "monitors" then
+      return { exitCode = 0, stdout = '[{"name":"DP-6","width":2560,"height":1440,"transform":0},{"name":"WSTEST","width":1920,"height":1080,"transform":1}]', stderr = "" }
+    end
+    if type(argv) == "table" and argv[1] == "python3" and string.find(argv[2], "sizes.py", 1, true) then
+      sizeRuns = sizeRuns + 1
+      local out = {}
+      for path in string.gmatch(stub.fs[argv[3]].content, "[^\n]+") do
+        table.insert(out, (real[path] or "-\t-") .. "\t" .. path)
+      end
+      return { exitCode = 0, stdout = table.concat(out, "\n") .. "\n", stderr = "" }
+    end
+    if type(argv) == "table" and argv[1] == "ffmpeg" then
+      local dest
+      for i, a in ipairs(argv) do
+        if a == "webp" and argv[i - 1] == "-f" then
+          dest = argv[i + 1]
+        end
+      end
+      if dest then
+        stub.fs[dest] = { content = "thumb" }
+        return { exitCode = 0, stdout = "", stderr = "Stream #0:0: Video: mjpeg, yuvj420p, 2560x1440, 1 fps\n" }
+      end
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true, python3 = true, hyprctl = true }
+  stub.config.rotation_enabled = false
+  stub.config.scope = "per-monitor"
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  local function settle(n)
+    for _ = 1, n do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+    end
+  end
+  for i = 1, 6 do
+    table.insert(core.state.data.picks, { id = "wallhaven:land" .. i, kind = "wallhaven", whId = "land" .. i, width = 2560, height = 1440,
+      url = "https://w.wallhaven.cc/full/la/wallhaven-land" .. i .. ".jpg", ext = "jpg" })
+  end
+  core.station.setPreset("mixed")
+  -- Right away, while sizes are still being read: the first change waits for them, and
+  -- says so, instead of showing a landscape picture.
+  local tall, wide = 0, {}
+  for i = 1, 10 do
+    coreEnv.onIpc("next", "WSTEST")
+    -- After the first wallpaper Noctalia reports the unrotated mode, as seen live.
+    if i == 2 then
+      stub.outputsList[2] = { name = "WSTEST", description = "", width = 1920, height = 1080, x = 2560, y = 0, scale = 1, focused = false }
+    end
+    if i == 1 then
+      stub.flush()
+      coreEnv.update()
+      T.ok(core.library.sizing, "sizes are still being read")
+      local w = core.station.statusView().waiting
+      T.ok(w == "preparing" or w == "library", "the footer says it is waiting: " .. tostring(w))
+      settle(60)
+    end
+    settle(8)
+    local cur = core.state.data.current["WSTEST"]
+    if cur and string.find(cur.path or "", "/tall-", 1, true) then
+      tall = tall + 1
+    else
+      table.insert(wide, tostring(cur and (cur.path or cur.id)))
+    end
+  end
+  T.eq(wide, {}, "portrait picks: " .. tall)
+  T.ok(sizeRuns >= 9, "the whole library was read in batches of 400: " .. sizeRuns)
+  local measured = 0
+  for _, it in ipairs(core.library.items) do
+    if it.width then
+      measured = measured + 1
+    end
+  end
+  T.eq(measured, 3422, "every size known and kept")
+end)

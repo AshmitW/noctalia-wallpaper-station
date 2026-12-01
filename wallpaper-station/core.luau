@@ -59,10 +59,30 @@ end
 -- then runs the same handling as onOutputsChanged.
 local outputsCache, outputsAt = nil, 0
 local outputsShape, outputsMoved = nil, false
+
+-- Hyprland's transforms per monitor (outputs.orient), refreshed at start, on output changes
+-- and every 30 s. Only on Hyprland with hyprctl present.
+local hyprMonitors, hyprAt, hyprBusy = nil, 0, false
+local function refreshHyprMonitors()
+  if hyprBusy or noctalia.compositor.name() ~= "hyprland" or not (core.found and core.found.hyprctl) then
+    return
+  end
+  hyprBusy = true
+  hyprAt = util.nowMs()
+  util.run({ "hyprctl", "-j", "monitors" }, function(res)
+    hyprBusy = false
+    local parsed = res ~= nil and res.exitCode == 0 and outputs.parseHyprMonitors(res.stdout) or nil
+    if parsed then
+      hyprMonitors = parsed
+      outputsAt = 0
+    end
+  end, 5000)
+end
+
 local function outputsList()
   local now = util.nowMs()
   if outputsCache == nil or now - outputsAt > 1000 then
-    outputsCache, outputsAt = outputs.current(), now
+    outputsCache, outputsAt = outputs.orient(outputs.current(), hyprMonitors), now
     local parts = {}
     for _, o in ipairs(outputsCache) do
       table.insert(parts, o.name .. ":" .. tostring(o.width) .. "x" .. tostring(o.height))
@@ -70,6 +90,7 @@ local function outputsList()
     local shape = table.concat(parts, ",")
     if outputsShape ~= nil and shape ~= outputsShape then
       outputsMoved = true
+      refreshHyprMonitors()
     end
     outputsShape = shape
   end
@@ -604,6 +625,9 @@ local lastMinute, lastPrune = 0, 0
 function update()
   -- Cached for a second; read here so a change is noticed while nothing else asks.
   outputsList()
+  if util.nowMs() - hyprAt > 30000 then
+    refreshHyprMonitors()
+  end
   if outputsMoved then
     outputsMoved = false
     util.debug("outputs changed without an event")
@@ -716,6 +740,7 @@ end
 function onOutputsChanged()
   outputsMoved = false
   dropOutputsCache()
+  refreshHyprMonitors()
   renderer.checkHealth(core.configuredWallpapers)
   station.queues = {}
   station.refill()

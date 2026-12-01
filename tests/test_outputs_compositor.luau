@@ -119,3 +119,22 @@ T.test("unsupported compositor reports no backend", function()
   end)
   T.eq(got, false)
 end)
+
+T.test("R4: Hyprland's transform keeps a rotated output portrait when its reported size flips", function()
+  local outputs = T.plugin("lib/outputs.luau")
+  local hypr = outputs.parseHyprMonitors('[{"name":"HEADLESS-5","width":1920,"height":1080,"transform":1},{"name":"DP-6","width":2560,"height":1440,"transform":0},{"name":"DP-7","width":1080,"height":1920,"transform":0}]')
+  local list = {
+    { name = "HEADLESS-5", width = 1920, height = 1080, logicalWidth = 1920, logicalHeight = 1080 },
+    { name = "DP-6", width = 2560, height = 1440, logicalWidth = 2560, logicalHeight = 1440 },
+    { name = "DP-7", width = 1080, height = 1920, logicalWidth = 1080, logicalHeight = 1920 },
+    { name = "DP-8", width = 1920, height = 1080 },
+  }
+  outputs.orient(list, hypr)
+  T.eq({ list[1].width, list[1].height, list[1].logicalWidth }, { 1080, 1920, 1080 }, "transform 1 turns it")
+  T.eq({ list[2].width, list[2].height }, { 2560, 1440 }, "unturned stays")
+  T.eq({ list[3].width, list[3].height }, { 1080, 1920 }, "a portrait mode stays portrait")
+  T.eq({ list[4].width, list[4].height }, { 1920, 1080 }, "unknown to Hyprland: as reported")
+  local already = { { name = "HEADLESS-5", width = 1080, height = 1920 } }
+  outputs.orient(already, hypr)
+  T.eq({ already[1].width, already[1].height }, { 1080, 1920 }, "already right: unchanged")
+end)
