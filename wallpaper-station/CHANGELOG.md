@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0
+
+- Large libraries work: scanning, the index, searches and rotation picks run in short background slices, so no single callback outgrows Noctalia's 25 ms CPU budget and the plugin no longer stalls at "Scanning library…". A failed scan can no longer leave it stuck.
+- The grid uses the panel's full width again, and the preview card keeps its width.
+- Return in the Wallhaven search runs the search (it used to apply the selected wallpaper); there is also a Search button.
+- Each tab keeps its own search text; Save this search saves what was typed.
+- Per-monitor rotation keeps portrait images off landscape monitors, also when their size becomes known only after the thumbnail is made.
+- The `convert <file>` command fills in the path again.
+- The action menu and the large preview say how to close them (Escape always closes the panel).
+- Up next no longer shows items from sources that are not in use.
+- On start, every monitor shows Noctalia's wallpaper until something is applied.
+- The strip keeps the selected card in view.
+- The grid opens attached to the bar by default, at 1000x680, with tabs and search in one header row. The README lists the Hyprland keybinds.
+
 ## 0.6.0
 
 - The grid no longer spreads its header down the panel or shows empty bands: every node now sets its flex growth, lists up to 240 items build every row, and the scroll position only ever comes from scrolling.
