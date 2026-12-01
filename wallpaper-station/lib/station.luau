@@ -161,7 +161,12 @@ function M.new(ctx)
         entry.state = "ready"
         entry.path = path
       end
+      local onReady = entry.onReady
+      entry.onReady = nil
       self.publishQueue()
+      if onReady and path ~= nil then
+        onReady()
+      end
     end
     local function afterLocal(path)
       if util.isGif(path) and needsAwww(path) and ctx.prepareGif then
@@ -290,10 +295,30 @@ function M.new(ctx)
   -- Takes ready queue entries (or picks a local item right away) and applies them.
   -- `only` limits the change to one output.
   function self.change(reason, only, done)
-    done = done or function() end
+    local callback = done or function() end
+    local called = false
+    done = function(ok)
+      if not called then
+        called = true
+        callback(ok)
+      end
+    end
+    util.debug(string.format("station: change (%s%s)", tostring(reason), only and (", only " .. only) or ""))
     local assignments = {}
     local list = ctx.outputsList()
     local slots = self.slots()
+    local waitingRemote = false
+    local function assign(slot, ref, into)
+      if slot == "*" then
+        for _, o in ipairs(list) do
+          if only == nil or only == o.name then
+            into[o.name] = ref
+          end
+        end
+      elseif only == nil or only == slot then
+        into[slot] = ref
+      end
+    end
     for _, slot in ipairs(slots) do
       local q = self.queues[slot] or {}
       self.queues[slot] = q
@@ -307,24 +332,44 @@ function M.new(ctx)
         if item ~= nil and item.kind == "local" then
           ref = item
         elseif item ~= nil then
+          -- Nothing was prepared yet (first change, or the queues were just rebuilt after a
+          -- scope change): apply the remote pick as soon as it is downloaded instead of
+          -- leaving this change to the next tick.
           rotation.queuePush(q, item)
-          self.prepare(slot, q[#q])
+          local entry = q[#q]
+          waitingRemote = true
+          entry.onReady = function()
+            for i, e in ipairs(q) do
+              if e == entry then
+                table.remove(q, i)
+                break
+              end
+            end
+            local later = {}
+            entry.item.path = entry.path or entry.item.path
+            assign(slot, entry.item, later)
+            util.debug("station: applying " .. tostring(entry.item.id) .. " once downloaded")
+            applyAssignments(later, function(ok)
+              self.publish()
+              done(ok)
+            end)
+            self.refill()
+            self.publish()
+          end
+          self.prepare(slot, entry)
         end
       end
       if ref ~= nil then
-        if slot == "*" then
-          for _, o in ipairs(list) do
-            if only == nil or only == o.name then
-              assignments[o.name] = ref
-            end
-          end
-        elseif only == nil or only == slot then
-          assignments[slot] = ref
-        end
+        assign(slot, ref, assignments)
       end
     end
     data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
     save()
+    if next(assignments) == nil and waitingRemote then
+      self.refill()
+      self.publish()
+      return
+    end
     if next(assignments) == nil then
       self.lastError = util.tr("status.nothing_available")
       self.refill()
@@ -461,6 +506,7 @@ function M.new(ctx)
   end
 
   function self.setPaused(paused)
+    util.debug("station: " .. (paused and "paused" or "resumed"))
     data.rotation.paused = paused == true
     if not paused and rotation.isDue(data.rotation, now()) then
       data.rotation.nextChangeMs = now() + 2000
@@ -580,6 +626,7 @@ function M.new(ctx)
     })
     if reason ~= nil then
       if self.waiting ~= reason then
+        util.debug("station: change due but deferred (" .. tostring(reason) .. ")")
         self.waiting = reason
         self.publish()
       end

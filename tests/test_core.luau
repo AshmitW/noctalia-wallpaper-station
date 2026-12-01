@@ -223,6 +223,32 @@ T.test("apply wallhaven:<id> fetches details, downloads, then applies", function
   T.eq(core.state.data.current["DP-6"].kind, "wallhaven")
 end)
 
+T.test("next with empty queues applies a remote pick once it is downloaded", function()
+  seedLibrary(2)
+  stub.onHttp = function(req)
+    if string.find(req.url, "/search", 1, true) then
+      return { ok = true, status = 200, body = T.fixture("wallhaven/search_toplist.json") }
+    end
+    return { ok = true, status = 200, body = T.fixture("wallhaven/wallpaper_detail.json") }
+  end
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+  settle(env, 200)
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "source-add", args = { kind = "search", query = "nature", wh = {} } })
+  env.onIpc("preset", "wallhaven")
+  env.onIpc("pause", "")
+  stub.advance(61000)
+  settle(env, 1500)
+  -- A scope change rebuilds the queues, so `next` right after it finds them empty.
+  core.station.queues = {}
+  local before = #stub.calls("setWallpaper")
+  env.onIpc("resume", "")
+  env.onIpc("next", "")
+  settle(env, 1500)
+  local sets = stub.calls("setWallpaper")
+  T.ok(#sets > before, "applied without waiting for the next tick")
+  T.ok(string.find(sets[#sets].b, "/wallhaven/full/", 1, true) ~= nil)
+end)
+
 T.test("invalid wallhaven ids never reach the network", function()
   seedLibrary(2)
   local env = boot({})
