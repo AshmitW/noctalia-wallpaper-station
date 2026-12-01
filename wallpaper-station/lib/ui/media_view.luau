@@ -159,7 +159,8 @@ function M.converter(model, view, onClose)
         c.fps = math.floor(tonumber(v) or c.fps)
         rerender()
       end })),
-    field(tr("convert.size_label"), select("conv-size", SIZES, "settings.convert_default_size.options.", c.size, function(v)
+    -- "Per monitor" only differs from "Largest" with more than one monitor.
+    field(tr("convert.size_label"), select("conv-size", model.multiMonitor() and SIZES or { "largest", "custom" }, "settings.convert_default_size.options.", c.size, function(v)
       c.size = v
       rerender()
     end)),
@@ -232,7 +233,7 @@ function M.crop(model, view, onClose)
   local width = c.width or 800
   return ui.column({ flexGrow = 1, align = "center", gap = 8 }, {
     ui.row({ width = width, gap = 8, align = "center" }, {
-      ui.label({ text = tr("crop.title", { name = c.name or "", output = c.output or "", w = c.outW or 0, h = c.outH or 0 }),
+      ui.label({ text = tr("crop.title", { name = c.name or "", output = model.outputLabel(c.output or ""), w = c.outW or 0, h = c.outH or 0 }),
         fontSize = theme.font.title, fontWeight = "bold", maxLines = 1, flexGrow = 1 }),
       ui.button({ text = tr("action.cancel"), variant = "ghost", controlSize = "sm", onClick = function()
         model.send("crop-cancel", {})

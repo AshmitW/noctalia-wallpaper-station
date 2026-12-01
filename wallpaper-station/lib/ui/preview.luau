@@ -95,8 +95,11 @@ function M.menuItems(model, c)
     end
     table.insert(items, { id = a.id, label = label, enabled = a.enabled ~= false })
     if a.id == "apply" then
-      for _, o in ipairs(model.outputs()) do
-        table.insert(items, { id = "apply@" .. o.name, label = tr("action.apply_to", { output = o.name }), enabled = a.enabled ~= false })
+      -- With one monitor, Apply already means that monitor.
+      if #model.outputs() > 1 then
+        for _, o in ipairs(model.outputs()) do
+          table.insert(items, { id = "apply@" .. o.name, label = tr("action.apply_to", { output = o.label or o.name }), enabled = a.enabled ~= false })
+        end
       end
     end
   end
@@ -118,6 +121,40 @@ function M.picture(c, width, height)
   return ui.column({ key = "pv-frame", width = width, height = height, radius = theme.radius(8), fill = c.color or theme.colors.raised, clip = true }, {
     ui.image({ key = "pv-img-" .. c.id, path = path, width = width, height = height, radius = theme.radius(8), fit = "cover" }),
   })
+end
+
+-- "Apply to" and one button per monitor, two per row so three or four monitors wrap
+-- instead of truncating; set apart from Apply so the buttons do not read as one block.
+function M.applyTo(model, c, a)
+  local rows = {}
+  local current = nil
+  for i, o in ipairs(model.outputs()) do
+    if (i - 1) % 2 == 0 then
+      current = {}
+      table.insert(rows, ui.row({ gap = 6 }, current))
+    end
+    local tip = (o.description and o.description ~= "") and (o.description .. " · " .. o.name) or o.name
+    table.insert(current, ui.button({
+      key = "pa-apply-" .. o.name, text = o.label or o.name, controlSize = "sm", variant = "outline", flexGrow = 1,
+      enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or tip,
+      onClick = function()
+        M.runAction(model, c, "apply", o.name)
+      end,
+    }))
+  end
+  local children = {
+    ui.row({ gap = 6, align = "center" }, {
+      ui.label({ text = tr("preview.apply_to"), fontSize = theme.font.small, color = theme.colors.muted, flexGrow = 1 }),
+      ui.button({ key = "pa-identify", glyph = "device-desktop", controlSize = "sm", variant = "ghost", tooltip = tr("action.identify_tip"),
+        onClick = function()
+          model.send("identify", {})
+        end }),
+    }),
+  }
+  for _, r in ipairs(rows) do
+    table.insert(children, r)
+  end
+  return ui.column({ key = "pa-apply-to", gap = 6, paddingV = 6 }, children)
 end
 
 function M.pane(model, c, opts)
@@ -157,9 +194,6 @@ function M.pane(model, c, opts)
       table.insert(children, row(tr("preview.uploader"), details.uploader))
     end
   end
-  for _, o in ipairs(model.outputs()) do
-    table.insert(children, row(o.name, M.fitLabel(c, o)))
-  end
   if c.gif then
     local gifs = model.feature("gifs")
     if not gifs.ok then
@@ -181,21 +215,21 @@ function M.pane(model, c, opts)
       end,
     }))
     if a.id == "apply" and #model.outputs() > 1 then
-      local per = {}
-      for _, o in ipairs(model.outputs()) do
-        table.insert(per, ui.button({
-          key = "pa-apply-" .. o.name, text = o.name, controlSize = "sm", variant = "outline", flexGrow = 1,
-          enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or nil,
-          onClick = function()
-            M.runAction(model, c, "apply", o.name)
-          end,
-        }))
-      end
-      table.insert(buttons, ui.row({ gap = 4 }, per))
+      table.insert(buttons, M.applyTo(model, c, a))
     end
   end
   table.insert(children, ui.separator({}))
   table.insert(children, ui.column({ gap = 2 }, buttons))
+  -- Per-monitor fit after the actions, so more monitors never push the actions down.
+  table.insert(children, ui.separator({}))
+  local outs = model.outputs()
+  if #outs == 1 then
+    table.insert(children, row(tr("preview.fit"), M.fitLabel(c, outs[1])))
+  else
+    for _, o in ipairs(outs) do
+      table.insert(children, row(o.label or o.name, M.fitLabel(c, o)))
+    end
+  end
   -- The fixed width goes on a column: a scroll's own width prop is ignored unless its
   -- parent stretches it, and the column does.
   return ui.column({ key = "preview-pane", width = width }, {

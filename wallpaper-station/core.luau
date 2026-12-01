@@ -52,8 +52,18 @@ local function cacheDir()
   return util.expand(cfg("cache_dir") or "~/.cache/wallpaper-station")
 end
 
+-- Read on nearly every tick; rebuilt when outputs or settings change, and at most a
+-- second old otherwise.
+local outputsCache, outputsAt = nil, 0
 local function outputsList()
-  return outputs.current()
+  local now = util.nowMs()
+  if outputsCache == nil or now - outputsAt > 1000 then
+    outputsCache, outputsAt = outputs.current(), now
+  end
+  return outputsCache
+end
+local function dropOutputsCache()
+  outputsCache = nil
 end
 
 local function rendererMode()
@@ -296,7 +306,8 @@ function core.publishStatus()
   st.outputs = {}
   for _, o in ipairs(outputsList()) do
     st.drawnBy[o.name] = renderer.drawnBy(o.name)
-    table.insert(st.outputs, { name = o.name, width = o.width, height = o.height, logicalWidth = o.logicalWidth, logicalHeight = o.logicalHeight, scale = o.scale })
+    table.insert(st.outputs, { name = o.name, label = o.label, description = o.description, width = o.width, height = o.height,
+      logicalWidth = o.logicalWidth, logicalHeight = o.logicalHeight, scale = o.scale, x = o.x, y = o.y })
   end
   st.colorSource = outputs.colorSource(outputsList(), cfg("color_source_output"))
   st.selftest = core.selftestReport
@@ -419,6 +430,16 @@ local handlers = handlersLib.build(core)
 core.handlers = handlers
 
 local function runParsed(parsed)
+  -- Commands may name a monitor by connector or by its shown name.
+  local args = parsed.args
+  if type(args) == "table" and type(args.output) == "string" then
+    local conn = outputs.resolve(outputsList(), args.output)
+    if conn == nil then
+      core.notifyError(util.tr("notify.ipc_error_title"), util.tr("notify.no_such_monitor", { name = args.output }))
+      return
+    end
+    args.output = conn
+  end
   if not ipc.dispatch(handlers, parsed) then
     util.log("wallpaper-station: unknown verb " .. tostring(parsed.verb))
   end
@@ -555,6 +576,7 @@ function update()
 end
 
 function onConfigChanged()
+  dropOutputsCache()
   local fresh = snapshot()
   local changed = {}
   for _, k in ipairs(SETTING_KEYS) do
@@ -613,6 +635,7 @@ function onConfigChanged()
 end
 
 function onOutputsChanged()
+  dropOutputsCache()
   renderer.checkHealth(core.configuredWallpapers)
   station.queues = {}
   station.refill()

@@ -45,13 +45,27 @@ function M.render(model, view)
     kv(tr("status.renderer_setting"), tr("settings.renderer.options." .. tostring(st.rendererSetting or "hybrid"))),
     kv(tr("status.renderer_used"), tr("settings.renderer.options." .. tostring(st.renderer or "noctalia"))),
   }
-  for name, by in pairs(st.drawnBy or {}) do
-    table.insert(rendRows, kv(name, by))
+  -- One row per monitor in screen order: its name, who draws it, and make, model and
+  -- connector for people who want them.
+  for _, o in ipairs(model.outputs()) do
+    local by = (st.drawnBy or {})[o.name] or "?"
+    local desc = (o.description and o.description ~= "") and (o.description .. " · ") or ""
+    table.insert(rendRows, kv(o.label or o.name, by .. "  ·  " .. desc .. o.name .. " · " .. o.width .. "x" .. o.height))
   end
+  table.insert(rendRows, ui.row({ gap = 6 }, {
+    ui.button({ key = "identify", text = tr("action.identify"), glyph = "device-desktop", controlSize = "sm", variant = "outline",
+      tooltip = tr("action.identify_tip"), onClick = function()
+        model.send("identify", {})
+      end }),
+  }))
   local awww = st.awww or {}
   -- "down" is the normal state while no GIF is shown (Hybrid stops awww then).
   local daemon = awww.daemon == "down" and tr("status.awww_idle") or tostring(awww.daemon or "unknown")
-  local frozen = (awww.frozen and #awww.frozen > 0) and ("  ·  " .. tr("status.gif_frozen", { outputs = table.concat(awww.frozen, ", ") })) or ""
+  local frozenNames = {}
+  for _, n in ipairs(awww.frozen or {}) do
+    table.insert(frozenNames, model.outputLabel(n))
+  end
+  local frozen = #frozenNames > 0 and ("  ·  " .. tr("status.gif_frozen", { outputs = table.concat(frozenNames, ", ") })) or ""
   table.insert(rendRows, kv(tr("status.awww_daemon"), "wallpaper-station · " .. daemon .. frozen))
   if st.gifRamMb then
     table.insert(rendRows, kv(tr("status.ram_estimate"), string.format("%d MB", st.gifRamMb), st.gifRamWarn and theme.colors.error or nil))

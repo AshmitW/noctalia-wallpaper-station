@@ -129,7 +129,7 @@
     },
     "scope": {
       "label": "Scope",
-      "description": "All monitors applies one wallpaper everywhere. Per monitor picks a separate wallpaper for each output, matched to its aspect ratio. Default: All monitors.",
+      "description": "All monitors shows one wallpaper everywhere; Per monitor picks one for each monitor that matches its aspect ratio. Only matters with more than one monitor. Default: All monitors.",
       "options": {
         "all": "All monitors",
         "per-monitor": "Per monitor"
@@ -137,7 +137,7 @@
     },
     "color_source_output": {
       "label": "Color source monitor",
-      "description": "Connector name (for example DP-6) whose wallpaper drives the theme colors. It is applied last. Empty picks the largest monitor. Default: empty."
+      "description": "Monitor whose wallpaper sets the shell colors: a connector name (for example DP-6) or a monitor name such as Left. Empty picks the largest monitor. Only matters with more than one monitor."
     },
     "change_on_login": {
       "label": "Change on login",
@@ -303,6 +303,10 @@
     "wallhaven_username": {
       "label": "Wallhaven username",
       "description": "Your Wallhaven username, needed to read your own collections as a rotation source. Default: empty."
+    },
+    "monitor_names": {
+      "label": "Monitor names",
+      "description": "Names shown instead of Left, Right or Monitor 2, one per line as CONNECTOR=Name (for example DP-6=Desk). Commands accept these names as well as connector names. Default: none."
     }
   },
   "action": {
@@ -353,7 +357,9 @@
     "unhide": "Show again",
     "dismiss": "Dismiss",
     "turn_off_noctalia_rotation": "Turn off Noctalia rotation",
-    "retry": "Try again"
+    "retry": "Try again",
+    "identify": "Identify monitors",
+    "identify_tip": "Show each monitor its name for two seconds"
   },
   "tab": {
     "local": "Local",
@@ -434,7 +440,9 @@
     "size": "Size",
     "source": "Source",
     "tags": "Tags",
-    "uploader": "Uploader"
+    "uploader": "Uploader",
+    "apply_to": "Apply to one monitor",
+    "fit": "Fit"
   },
   "queue": {
     "pending": "waiting",
@@ -504,7 +512,7 @@
     "schedule": "Schedule",
     "subfolders": "Subfolders",
     "items": "{count} items",
-    "all_outputs": "All",
+    "all_outputs": "All monitors",
     "queue_empty": "Nothing queued.",
     "disabled_hint": "Rotation is off. Turn it on in settings to change wallpapers on a schedule.",
     "folder_path": "Folder path, e.g. ~/Pictures/More",
@@ -517,7 +525,8 @@
     "folder_in_settings": "From the Library folders setting. Remove it there (opens settings).",
     "restore_custom": "Bring back the source switches and weights you set before choosing a preset",
     "skip_tip": "Drop it from Up next. It counts as recently shown, so it will not be picked again soon.",
-    "no_collections": "This account has no collections."
+    "no_collections": "This account has no collections.",
+    "summary_one": "Every {interval} min. Change it in settings."
   },
   "save_search": {
     "title": "Save this search",
@@ -639,7 +648,8 @@
     "restored_title": "Handed back to Noctalia",
     "restored_body": "Noctalia draws the wallpaper on every monitor again; awww is stopped.",
     "collection_added_title": "Collection added to rotation",
-    "collection_exists_title": "This collection is already in rotation"
+    "collection_exists_title": "This collection is already in rotation",
+    "no_such_monitor": "There is no monitor called {name}."
   },
   "widget": {
     "current": "Current",
@@ -713,5 +723,14 @@
   "hint": {
     "peek_close": "Space or click to close · Esc closes the panel",
     "menu_close": "Press . again to close · Esc closes the panel"
+  },
+  "monitor": {
+    "only": "Monitor",
+    "left": "Left",
+    "right": "Right",
+    "middle": "Middle",
+    "top": "Top",
+    "bottom": "Bottom",
+    "number": "Monitor {n}"
   }
 }

@@ -353,6 +353,21 @@ function M.new(sender, onChange, opts)
     return self.status().outputs or {}
   end
 
+  -- The name people see for a connector (Left, Right, Monitor 3 or the Monitor names
+  -- setting); the connector itself when unknown.
+  function self.outputLabel(name)
+    for _, o in ipairs(self.outputs()) do
+      if o.name == name then
+        return o.label or name
+      end
+    end
+    return name
+  end
+
+  function self.multiMonitor()
+    return #self.outputs() > 1
+  end
+
   return self
 end
 

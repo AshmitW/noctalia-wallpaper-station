@@ -332,6 +332,24 @@ function M.extend(core, h)
     end)
   end
   -- The footer's error stays until a later success clears it; this lets the user clear it.
+  -- Shows every monitor its name for a moment (the identify layer, one instance per output).
+  M.IDENTIFY_MS = 2500
+  h.identify = function()
+    local list = {}
+    for _, o in ipairs(core.outputsList()) do
+      local desc = (o.description ~= "" and (o.description .. " · ") or "") .. o.name .. " · " .. o.width .. "x" .. o.height
+      list[o.name] = { label = o.label or o.name, detail = desc }
+    end
+    core.identifySeq = (core.identifySeq or 0) + 1
+    local seq = core.identifySeq
+    noctalia.state.set("identify", { seq = seq, outputs = list })
+    noctalia.layer.show("identify")
+    core.timers.after(M.IDENTIFY_MS, function()
+      if core.identifySeq == seq then
+        noctalia.layer.hide("identify")
+      end
+    end, "identify")
+  end
   h["fix-conflict"] = function()
     core.fixConflict()
   end

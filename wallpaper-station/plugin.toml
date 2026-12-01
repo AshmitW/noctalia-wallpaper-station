@@ -247,6 +247,13 @@ description_key = "settings.color_source_output.description"
 default = ""
 
 [[setting]]
+key = "monitor_names"
+type = "string_list"
+label_key = "settings.monitor_names.label"
+description_key = "settings.monitor_names.description"
+default = []
+
+[[setting]]
 key = "change_on_login"
 type = "bool"
 label_key = "settings.change_on_login.label"
@@ -602,6 +609,17 @@ anchors = ["bottom", "left", "right"]
 height = 220
 keyboard = "on_demand"
 output = "focused"
+
+# Identify monitors: one instance per monitor shows its name for two seconds.
+[[layer]]
+id = "identify"
+entry = "identify.luau"
+layer = "overlay"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "none"
+click_through = true
+output = "all"
 
 [[widget]]
 id = "widget"

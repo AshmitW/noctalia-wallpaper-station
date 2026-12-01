@@ -1,0 +1,170 @@
+--!nonstrict
+-- Monitor counts and names (report 6, M1-M6): 1, 2, 3 and 4 outputs, a portrait one, a
+-- mixed-scale one and long connector names, rendered through the real core and grid.
+local stub = T.stub
+local outputs = T.plugin("lib/outputs.luau")
+local LIB = "/home/test/Pictures/Wallpapers"
+
+local LAYOUTS = {
+  [1] = {
+    { name = "DP-6", description = "MSI MAG 271QPX E2", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = true },
+  },
+  [3] = {
+    { name = "DP-5", description = "Acer VG240Y P", width = 1920, height = 1080, x = 0, y = 0, scale = 1, focused = false },
+    { name = "DP-6", description = "MSI MAG 271QPX E2", width = 2560, height = 1440, x = 1920, y = 0, scale = 1, focused = true },
+    { name = "HDMI-A-1", description = "Dell U2720Q", width = 1920, height = 1080, x = 4480, y = 0, scale = 2, focused = false },
+  },
+  [4] = {
+    { name = "DP-5", description = "Acer VG240Y P", width = 1920, height = 1080, x = 0, y = 0, scale = 1, focused = false },
+    { name = "DP-6", description = "MSI MAG 271QPX E2", width = 2560, height = 1440, x = 1920, y = 0, scale = 1, focused = true },
+    { name = "HDMI-A-1", description = "Dell U2720Q", width = 1280, height = 720, x = 4480, y = 0, scale = 1.5, focused = false },
+    { name = "HEADLESS-LONG-CONNECTOR-NAME-7", description = "", width = 1080, height = 1920, x = 6400, y = 0, scale = 1, focused = false },
+  },
+}
+
+local function seed(n)
+  local items = {}
+  for i = 1, n do
+    local p = string.format("%s/img%03d.jpg", LIB, i)
+    table.insert(items, { path = p, mtime = i, size = 1000, width = 2560, height = 1440, thumb = "/thumbs/" .. i .. ".webp" })
+    stub.fs[p] = { content = "x" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+end
+
+local function boot(count, config)
+  stub.outputsList = LAYOUTS[count]
+  seed(6)
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true }
+  for k, v in pairs(config or {}) do
+    stub.config[k] = v
+  end
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  core.jobs.drain()
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  grid.onOpen("local")
+  stub.flush()
+  return core, grid, coreEnv
+end
+
+local function buttonsUnder(tree, key)
+  local node = stub.byKey(tree, key)
+  if node == nil then
+    return nil
+  end
+  return stub.find(node, function(n)
+    return n.type == "button" and type(n.props.key) == "string" and string.match(n.props.key, "^pa%-apply%-") ~= nil
+  end)
+end
+
+local function texts(tree)
+  local out = {}
+  for _, n in ipairs(stub.find(tree, function(n) return n.props and type(n.props.text) == "string" end)) do
+    table.insert(out, n.props.text)
+  end
+  return table.concat(out, "\\n")
+end
+
+T.test("monitor names come from position, settings and stay unique", function()
+  local two = outputs.normalize({
+    { name = "DP-6", width = 2560, height = 1440, x = 1920, y = 0, scale = 1 },
+    { name = "DP-5", width = 1920, height = 1080, x = 0, y = 0, scale = 1 },
+  })
+  T.eq(outputs.label(two), { ["DP-5"] = "monitor.left", ["DP-6"] = "monitor.right" })
+  local stack = outputs.normalize({
+    { name = "A-1", width = 1920, height = 1080, x = 0, y = 1080, scale = 1 },
+    { name = "B-1", width = 1920, height = 1080, x = 0, y = 0, scale = 1 },
+  })
+  T.eq(outputs.label(stack), { ["A-1"] = "monitor.bottom", ["B-1"] = "monitor.top" })
+  local four = outputs.normalize(LAYOUTS[4])
+  local names = outputs.label(four)
+  T.eq(names["HEADLESS-LONG-CONNECTOR-NAME-7"], "monitor.number{n=4}", "four or more: Monitor N, left to right")
+  local renamed = outputs.normalize(LAYOUTS[3])
+  T.eq(outputs.label(renamed, outputs.parseNames({ "DP-6 = Desk", "HDMI-A-1=Desk" }))["HDMI-A-1"], "Desk (HDMI-A-1)", "duplicates stay unique")
+  T.eq(outputs.resolve(four, "monitor.number{n=4}"), "HEADLESS-LONG-CONNECTOR-NAME-7")
+  T.eq(outputs.resolve(four, "DP-5"), "DP-5")
+  T.eq(outputs.resolve(four, "nope"), nil)
+end)
+
+T.test("one monitor: no per-monitor buttons, menu entries, headings, scope wording or monitor prefixes", function()
+  local core, grid = boot(1, { rotation_enabled = true, scope = "per-monitor" })
+  T.eq(stub.byKey(stub.lastTree, "pa-apply-to"), nil, "a single Apply")
+  grid.onKey("period", true)
+  T.eq(#stub.find(stub.lastTree, function(n) return type(n.props.key) == "string" and string.find(n.props.key, "m-apply@", 1, true) == 1 end), 0)
+  grid.onKey("period", true)
+  T.ok(string.find(texts(stub.lastTree), "preview.fit", 1, true) ~= nil, "the fit line has no monitor name")
+  core.station.refill()
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local t = texts(stub.lastTree)
+  T.ok(string.find(t, "rotation.summary_one", 1, true) ~= nil, "no scope or color-source wording")
+  T.eq(stub.byKey(stub.lastTree, "qh-DP-6"), nil, "no monitor heading in Up next")
+  T.ok(string.find(t, "DP-6", 1, true) == nil, "no connector name anywhere on the Rotation screen")
+end)
+
+for _, count in ipairs({ 3, 4 }) do
+  T.test(count .. " monitors: per-monitor buttons wrap two to a row with friendly names, and Up next is grouped in screen order", function()
+    local core, grid, coreEnv = boot(count, { rotation_enabled = true, scope = "per-monitor" })
+    local tree = stub.lastTree
+    local group = stub.byKey(tree, "pa-apply-to")
+    T.ok(group ~= nil, "Apply to group")
+    local rows = stub.find(group, function(n) return n.type == "row" end)
+    local buttons = buttonsUnder(tree, "pa-apply-to")
+    T.eq(#buttons, count)
+    for _, r in ipairs(rows) do
+      local inRow = stub.find(r, function(n) return n.type == "button" and string.match(tostring(n.props.key), "^pa%-apply%-") ~= nil end)
+      T.ok(#inRow <= 2, "at most two monitor buttons per row")
+    end
+    for _, b in ipairs(buttons) do
+      T.ok(string.find(b.props.text, "monitor.", 1, true) == 1, "friendly name, not a connector: " .. tostring(b.props.text))
+      T.ok(#b.props.text <= 20, "short enough not to truncate: " .. b.props.text)
+    end
+    -- Actions come before the per-monitor fit lines, so more monitors never push them down.
+    local order = {}
+    for i, n in ipairs(stub.find(tree, function(n) return n.props and (n.props.key == "pa-apply" or n.props.key == "pa-favorite" or n.props.text == "preview.fit") end)) do
+      order[n.props.key or n.props.text] = i
+    end
+    T.ok(order["pa-favorite"] ~= nil, "Favorite is rendered")
+    core.station.refill()
+    for _ = 1, 40 do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+    end
+    core.publishStatus()
+    grid.onOpen("rotation")
+    stub.flush()
+    local headings = stub.find(stub.lastTree, function(n) return type(n.props.key) == "string" and string.sub(n.props.key, 1, 3) == "qh-" end)
+    T.eq(#headings, count, "one Up next heading per monitor")
+    local prevX = -1
+    for _, h in ipairs(headings) do
+      local conn = string.sub(h.props.key, 4)
+      local o = outputs.byName(outputs.normalize(LAYOUTS[count]), conn)
+      T.ok(o.x > prevX, "headings in left-to-right order")
+      prevX = o.x
+      T.ok(string.find(h.props.text, "monitor.", 1, true) == 1)
+    end
+    T.ok(string.find(texts(stub.lastTree), "HEADLESS-LONG", 1, true) == nil, "no long connector names on screen")
+  end)
+end
+
+T.test("commands accept a monitor name as well as a connector", function()
+  local core, _, coreEnv = boot(3, { monitor_names = { "DP-5=Side Screen" } })
+  coreEnv.onIpc("apply", LIB .. "/img002.jpg sidescreen")
+  local sets = stub.calls("setWallpaper")
+  T.eq(sets[#sets].a, "DP-5", "a renamed monitor, spaces and case ignored")
+  coreEnv.onIpc("apply", LIB .. "/img003.jpg HDMI-A-1")
+  sets = stub.calls("setWallpaper")
+  T.eq(sets[#sets].a, "HDMI-A-1", "connectors still work")
+  coreEnv.onIpc("next", "nowhere")
+  local e = stub.calls("notifyError")
+  T.ok(string.find(e[#e].b, "notify.no_such_monitor", 1, true) == 1)
+  T.ok(core ~= nil)
+end)

@@ -101,14 +101,31 @@ function M.sourceRow(model, src, counts)
   })
 end
 
+-- Up next, grouped under one heading per monitor in screen order (left to right). With one
+-- monitor, or one shared queue, there are no headings.
 function M.queueList(model)
   local queue = model.data.queue or {}
   local rows = {}
+  local slots = {}
+  for _, o in ipairs(model.outputs()) do
+    if queue[o.name] then
+      table.insert(slots, o.name)
+    end
+  end
   for _, slot in ipairs(util.keys(queue)) do
+    if not util.contains(slots, slot) then
+      table.insert(slots, slot)
+    end
+  end
+  local headings = #slots > 1 or (model.multiMonitor() and slots[1] ~= "*")
+  for _, slot in ipairs(slots) do
+    if headings and #queue[slot] > 0 then
+      table.insert(rows, ui.label({ key = "qh-" .. slot, text = slot == "*" and tr("rotation.all_outputs") or model.outputLabel(slot),
+        fontSize = theme.font.body, fontWeight = "bold", color = theme.colors.muted }))
+    end
     for i, e in ipairs(queue[slot]) do
       table.insert(rows, ui.row({ key = "q-" .. slot .. i, gap = 8, align = "center" }, {
-        ui.label({ text = slot == "*" and tr("rotation.all_outputs") or slot, width = 70, fontSize = theme.font.small, color = theme.colors.muted }),
-        ui.label({ text = util.basename(e.path or e.id or ""), flexGrow = 1, maxLines = 1, fontSize = theme.font.small }),
+        ui.label({ text = util.basename(e.path or e.id or ""), flexGrow = 1, maxLines = 1, fontSize = theme.font.body }),
         ui.label({ text = tr("queue." .. tostring(e.state)), fontSize = theme.font.small, color = e.state == "failed" and theme.colors.error or theme.colors.muted }),
         ui.button({ text = tr("action.skip"), controlSize = "sm", variant = "ghost", tooltip = tr("rotation.skip_tip"), onClick = function()
           model.send("skip-queued", { slot = slot, id = e.id })
@@ -248,12 +265,19 @@ function M.render(model, view)
     end
   end
 
-  local cfgRows = {
-    ui.label({ text = tr("rotation.summary", {
+  -- Scope and the color-source monitor only mean something with more than one monitor.
+  local summary
+  if model.multiMonitor() then
+    summary = tr("rotation.summary", {
       interval = tostring(noctalia.getConfig("interval_minutes")),
       scope = tr("settings.scope.options." .. tostring(noctalia.getConfig("scope"))),
-      monitor = tostring(st.colorSource or "-"),
-    }), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }),
+      monitor = model.outputLabel(st.colorSource or "-"),
+    })
+  else
+    summary = tr("rotation.summary_one", { interval = tostring(noctalia.getConfig("interval_minutes")) })
+  end
+  local cfgRows = {
+    ui.label({ text = summary, fontSize = theme.font.body, color = theme.colors.muted, maxLines = 3 }),
     ui.row({ gap = 6 }, {
       ui.button({ text = tr("action.open_settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
         noctalia.openSettings()

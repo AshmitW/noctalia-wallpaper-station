@@ -37,8 +37,111 @@ function M.normalize(raw)
   return list
 end
 
+-- Names people read instead of connectors ("DP-5" says nothing about which screen it is,
+-- and changes after a replug). From position: a row reads Left / Middle / Right, a column
+-- Top / Middle / Bottom; anything else, or four or more, is "Monitor N" left to right.
+-- `overrides` (connector -> name) come from the Monitor names setting. Always unique.
+local function overlaps(a1, a2, b1, b2)
+  return a1 < b2 and b1 < a2
+end
+
+function M.parseNames(entries)
+  local out = {}
+  for _, e in ipairs(entries or {}) do
+    local conn, name = string.match(tostring(e), "^%s*([%w_.:-]+)%s*=%s*(.-)%s*$")
+    if conn and name ~= "" then
+      out[conn] = name
+    end
+  end
+  return out
+end
+
+function M.label(list, overrides)
+  overrides = overrides or {}
+  local n = #list
+  local names = {}
+  local row, column = n >= 2, n >= 2
+  for i = 1, n do
+    for j = i + 1, n do
+      local a, b = list[i], list[j]
+      local aw, ah = a.logicalWidth or a.width, a.logicalHeight or a.height
+      local bw, bh = b.logicalWidth or b.width, b.logicalHeight or b.height
+      if overlaps(a.x, a.x + aw, b.x, b.x + bw) then
+        row = false
+      end
+      if overlaps(a.y, a.y + ah, b.y, b.y + bh) then
+        column = false
+      end
+    end
+  end
+  local order = {}
+  for _, o in ipairs(list) do
+    table.insert(order, o)
+  end
+  table.sort(order, function(a, b)
+    if column and not row then
+      return a.y < b.y
+    end
+    if a.x ~= b.x then
+      return a.x < b.x
+    end
+    return a.y < b.y
+  end)
+  local words = nil
+  if n == 1 then
+    words = { util.tr("monitor.only") }
+  elseif row and n <= 3 then
+    words = n == 2 and { util.tr("monitor.left"), util.tr("monitor.right") }
+      or { util.tr("monitor.left"), util.tr("monitor.middle"), util.tr("monitor.right") }
+  elseif column and n <= 3 then
+    words = n == 2 and { util.tr("monitor.top"), util.tr("monitor.bottom") }
+      or { util.tr("monitor.top"), util.tr("monitor.middle"), util.tr("monitor.bottom") }
+  end
+  local used = {}
+  for i, o in ipairs(order) do
+    local name = overrides[o.name] or (words and words[i]) or util.tr("monitor.number", { n = i })
+    if used[name] then
+      name = name .. " (" .. o.name .. ")"
+    end
+    used[name] = true
+    o.label = name
+    o.order = i
+    names[o.name] = name
+  end
+  return names
+end
+
 function M.current()
-  return M.normalize(noctalia.outputs())
+  local list = M.normalize(noctalia.outputs())
+  M.label(list, M.parseNames(noctalia.getConfig("monitor_names")))
+  return list
+end
+
+-- A connector from what a user typed: the connector itself, or a monitor name ("left",
+-- "Monitor 2", "monitor2"), case and spaces ignored. nil when nothing matches.
+function M.resolve(list, text)
+  if type(text) ~= "string" or text == "" then
+    return nil
+  end
+  local function norm(s)
+    return (string.gsub(string.lower(s or ""), "%s+", ""))
+  end
+  for _, o in ipairs(list) do
+    if o.name == text then
+      return o.name
+    end
+  end
+  for _, o in ipairs(list) do
+    if o.label and norm(o.label) == norm(text) then
+      return o.name
+    end
+  end
+  return nil
+end
+
+function M.labelOf(list, name)
+  local o = M.byName(list, name)
+  return (o and o.label) or name
 end
 
 function M.byName(list, name)
@@ -61,8 +164,9 @@ function M.largest(list)
 end
 
 function M.colorSource(list, setting)
-  if type(setting) == "string" and setting ~= "" and M.byName(list, setting) ~= nil then
-    return setting
+  local named = M.resolve(list, setting)
+  if named then
+    return named
   end
   local big = M.largest(list)
   return big and big.name or nil

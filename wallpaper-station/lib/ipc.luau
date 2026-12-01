@@ -52,7 +52,8 @@ local function optionalOutput(tokens, index)
   if out == nil then
     return true, nil
   end
-  if not util.isValidConnector(out) then
+  -- A connector or a monitor name ("left", "Monitor2"); the core resolves it.
+  if type(out) ~= "string" or #out > 64 or string.find(out, "[%c/]") then
     return false, "invalid output name"
   end
   return true, out
@@ -105,8 +106,9 @@ local function joinPath(tokens, keepOutput)
     return tokens
   end
   local last = #tokens
-  -- Connector names look like DP-6, HDMI-A-1 or eDP-1; "file.jpg" must stay in the path.
-  if keepOutput and string.match(tokens[last], "^%a[%w%-]*%-%d+$") then
+  -- Connector names look like DP-6, HDMI-A-1 or eDP-1, monitor names like "left"; a last
+  -- token with a dot or slash ("file.jpg") stays in the path.
+  if keepOutput and (string.match(tokens[last], "^%a[%w%-]*%-%d+$") or not string.find(tokens[last], "[./]")) then
     last = last - 1
   end
   if last < 2 then
@@ -190,6 +192,7 @@ M.verbs = {
     end
     return M.parseTarget(tokens[1])
   end,
+  identify = noArgs,
   rescan = noArgs,
   ["clear-cache"] = noArgs,
   ["save-cached"] = noArgs,
