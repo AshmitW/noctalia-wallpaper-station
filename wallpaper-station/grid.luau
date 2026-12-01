@@ -71,7 +71,10 @@ local function handleConvertRequest()
     return
   end
   handledConvertSeq = req.seq or 0
-  if req.at == nil or noctalia.nowMs() - req.at <= CONVERT_REQUEST_MAX_AGE_MS then
+  -- A request without a time comes from an older version and is always stale.
+  local fresh = type(req.at) == "number" and noctalia.nowMs() - req.at <= CONVERT_REQUEST_MAX_AGE_MS
+  model.send("convert-request-done", { seq = req.seq })
+  if fresh then
     ui_.dialog = "convert"
   end
 end

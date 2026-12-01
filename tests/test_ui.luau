@@ -215,6 +215,25 @@ T.test("the preview image has its own key and loads the full image, not the grid
   T.ok(stub.byKey(tree, "pv-frame").props.fill ~= nil, "placeholder fill behind it")
 end)
 
+T.test("an untimed convert request from an older version never opens the dialog, and handled ones are cleared", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  noctalia.state.set("convert_request", { path = "/home/test/Videos/old.mp4", seq = 1 })
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(#stub.find(stub.lastTree, function(n)
+    return n.type == "slider" and n.props.key == "conv-len"
+  end), 0, "no dialog")
+  T.eq(stub.state.convert_request, nil, "cleared once handled")
+  grid.onClose()
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(#stub.find(stub.lastTree, function(n)
+    return n.type == "slider" and n.props.key == "conv-len"
+  end), 0, "still no dialog on the next open")
+end)
+
 T.test("scrolling moves the window and keeps total height", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true

@@ -183,6 +183,14 @@ function M.extend(core, h)
     return path
   end
 
+  -- The grid acts on a request once; clearing it keeps it from reopening the dialog later.
+  h["convert-request-done"] = function(args)
+    local req = noctalia.state.get("convert_request")
+    if type(req) == "table" and (args.seq == nil or req.seq == args.seq) then
+      noctalia.state.set("convert_request", nil)
+    end
+  end
+
   function core.openConverter(path)
     core.convertSeq = (core.convertSeq or 0) + 1
     noctalia.state.set("convert_request", { path = path, seq = core.convertSeq, at = noctalia.nowMs() })
