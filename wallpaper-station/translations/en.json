@@ -657,5 +657,8 @@
   },
   "selftest": {
     "other_tools": "Also running: {tools}. It can cover or hide this plugin's wallpaper; stop it, then use restore."
+  },
+  "tile": {
+    "rotation_off": "Rotation off"
   }
 }

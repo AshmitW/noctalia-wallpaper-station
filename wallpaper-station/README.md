@@ -39,7 +39,7 @@ Click the bar widget (`ashmitw/wallpaper-station:widget`) or toggle the panel:
 noctalia msg panel-toggle ashmitw/wallpaper-station:grid
 ```
 
-The control center tile pauses rotation on click and cycles presets on right click. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to rotation, Ctrl+K keeps, `x` hides, `c` crops, `/` searches and `.` opens the actions.
+The control center tile pauses rotation on click and cycles presets on right click; with rotation off it reads "Rotation off" and a click opens the Rotation screen. Noctalia shows at most 6 control center shortcuts, so add the tile in place of a default one. Changing any plugin setting makes Noctalia close the open grid panel. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to rotation, Ctrl+K keeps, `x` hides, `c` crops, `/` searches and `.` opens the actions.
 
 ## Settings
 

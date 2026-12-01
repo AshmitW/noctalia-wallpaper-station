@@ -4,19 +4,28 @@ local ipc = require("./lib/ipc.luau")
 
 local send = ipc.newSender("tile")
 
+local enabled = false
+
+-- Always clickable: with rotation off, left click opens the Rotation screen (whose banner
+-- links to the setting) and right click still cycles the preset.
 local function render()
   local st = noctalia.state.get("status") or {}
-  local running = st.enabled == true and st.paused ~= true
-  shortcut.setLabel(util.tr("preset." .. tostring(st.preset or "local")))
+  enabled = st.enabled == true
+  local running = enabled and st.paused ~= true
+  shortcut.setLabel(enabled and util.tr("preset." .. tostring(st.preset or "local")) or util.tr("tile.rotation_off"))
   shortcut.setIcon("photo", "photo-off")
   shortcut.setActive(running)
-  shortcut.setEnabled(st.enabled == true)
+  shortcut.setEnabled(true)
 end
 
 noctalia.state.watch("status", render)
 
 function onClick()
-  send("toggle-pause", {})
+  if enabled then
+    send("toggle-pause", {})
+  else
+    send("open", { layout = "grid", tab = "rotation" })
+  end
 end
 
 function onRightClick()
