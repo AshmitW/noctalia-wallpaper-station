@@ -1729,3 +1729,23 @@ T.test("Q5: a query that fails answers with an error state and a Retry, not endl
   T.eq(#loading, 0, "not stuck on Loading")
   T.ok(#stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.text == "action.retry" end) > 0, "Retry offered")
 end)
+
+T.test("Q9: Save this search and the converter open over the dimmed screen they came from", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("local")
+  for _ = 1, 3 do
+    stub.flush()
+    core.jobs.drain()
+    grid.update()
+  end
+  local open = stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.key == "open-converter" end)[1]
+  T.ok(open ~= nil, "converter button")
+  open.props.onClick()
+  stub.flush()
+  local overlay = stub.find(stub.lastTree, function(n) return n.props and n.props.key == "overlay" end)[1]
+  T.ok(overlay ~= nil, "the dialog is on the scrim")
+  T.eq(overlay.props.fill, "scrim/0.55")
+  T.ok(#stub.find(stub.lastTree, function(n) return n.type == "image" end) > 0, "the grid stays visible behind it")
+end)

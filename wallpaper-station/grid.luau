@@ -484,15 +484,32 @@ end
 -- and hit-tests where it paints), and a click on the scrim runs onScrim.
 local BODY_H = PANEL_H - 38 - 24 - 20
 
-local function overlaid(node, onScrim)
-  local body = browseNode()
+-- backdrop: the screen under the overlay (browse by default). opts.fill: the node fills the
+-- overlay and centres itself (the dialogs), instead of being centred at its own size.
+local function overlaid(node, onScrim, backdrop, opts)
+  local body = backdrop or browseNode()
   body.props.height = BODY_H
   body.props.flexGrow = 0
+  local fill = opts and opts.fill
   return ui.column({ key = "overlay-wrap", height = BODY_H, clip = true }, {
     body,
-    ui.column({ key = "overlay", height = BODY_H, translateY = -BODY_H, fill = theme.colors.scrim .. "/0.55", align = "center", justify = "center",
-      radius = theme.radius(12), onClick = onScrim }, { node }),
+    -- The scrim takes every click, so nothing behind a dialog can be clicked through it.
+    ui.column({ key = "overlay", height = BODY_H, translateY = -BODY_H, fill = theme.colors.scrim .. "/0.55",
+      align = fill and "stretch" or "center", justify = "center", radius = theme.radius(12),
+      onClick = onScrim or function() end }, { node }),
   })
+end
+
+-- The screen a dialog was opened from, drawn dimmed behind it.
+local screenNode
+
+screenNode = function()
+  if ui_.screen == "rotation" then
+    return rotationView.render(model, ui_.view)
+  elseif ui_.screen == "status" then
+    return statusView.render(model, ui_.view)
+  end
+  return browseNode()
 end
 
 render = function()
@@ -501,25 +518,29 @@ render = function()
   end
   local st = model.status()
   local content
+  local dialog = nil
   if ui_.dialog == "save-search" then
-    content = dialogs.saveSearch(model, ui_.view.saveSearch or {}, function()
+    dialog = dialogs.saveSearch(model, ui_.view.saveSearch or {}, function()
       ui_.dialog = nil
       render()
     end)
   elseif ui_.dialog == "convert" then
-    content = mediaView.converter(model, ui_.view, function()
+    dialog = mediaView.converter(model, ui_.view, function()
       ui_.dialog = nil
       render()
     end)
   elseif ui_.dialog == "crop" then
-    content = mediaView.crop(model, ui_.view, function()
+    dialog = mediaView.crop(model, ui_.view, function()
       ui_.dialog = nil
       render()
     end)
-    if content == nil then
+    if dialog == nil then
       ui_.dialog = nil
-      content = browseNode()
     end
+  end
+  if dialog ~= nil then
+    -- Every dialog sits over the dimmed screen it came from, like the action menu.
+    content = overlaid(dialog, nil, screenNode(), { fill = true })
   elseif st.firstRunDone == false and not ui_.view.skipFirstRun then
     content = dialogs.firstRun(model)
   elseif ui_.peek then
