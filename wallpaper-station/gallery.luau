@@ -32,7 +32,7 @@ model = modelLib.new("gallery:" .. OUTPUT, function(key)
     st.selected, st.scrollOffset = 1, 0
   end
   render()
-end)
+end, { ownText = true })
 followOpen = common.openFollower(model, "gallery")
 
 -- Room kept free at the grid's right edge for the scroll bar and the host's insets.

@@ -28,7 +28,7 @@ model = modelLib.new("deck:" .. OUTPUT, function(key)
     st.selected, st.position = 1, 1
   end
   render()
-end)
+end, { ownText = true })
 followOpen = common.openFollower(model, "deck")
 
 local function geometry()

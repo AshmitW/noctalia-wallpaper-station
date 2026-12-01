@@ -31,7 +31,7 @@ model = modelLib.new("strip:" .. OUTPUT, function(key)
     st.selected, st.start = 1, 1
   end
   render()
-end)
+end, { ownText = true })
 followOpen = common.openFollower(model, "strip")
 
 -- Cards fill the row beside the side column exactly: as many as fit at 16:9, then widened

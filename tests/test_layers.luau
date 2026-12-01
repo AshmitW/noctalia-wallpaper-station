@@ -196,3 +196,29 @@ T.test("layer close button closes through core", function()
   stub.byKey(stub.lastTree, "close").props.onClick()
   T.eq(stub.calls("layer.hide")[1].a, "strip")
 end)
+
+T.test("a layer opens with an empty field even when the grid has search text, and keeps the grid's text", function()
+  seed(30)
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true }
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  core.state.data.ui.query = { tab = "local", text = "img01", texts = { wallhaven = "lake" }, wh = {} }
+  core.afterPublish()
+  core.jobs.drain()
+  core.publishStatus()
+  T.entry("deck.luau", stub.entryGlobals("layer"))
+  stub.flush()
+  T.eq(layerSearch(stub.lastTree).props.value, "", "the field starts empty")
+  T.eq(stub.state["result:deck:DP-6"] and stub.state["result:deck:DP-6"].total or stub.state["result:deck:DP-5"].total, 30, "unfiltered")
+  local before = stub.byKey(stub.lastTree, "scrubber").props.value
+  layerSearch(stub.lastTree).props.onChange(".")
+  T.eq(stub.byKey(stub.lastTree, "scrubber").props.value, before + 1, ". browses right away")
+  stub.byKey(stub.lastTree, "tab-favorites").props.onClick()
+  stub.flush()
+  T.eq(core.state.data.ui.query.tab, "favorites")
+  T.eq(core.state.data.ui.query.text, "", "Favorites has no text of its own")
+  T.eq(core.state.data.ui.query.texts["local"], "img01", "the grid's Local text is kept, not overwritten by the layer")
+  T.eq(core.state.data.ui.query.texts.wallhaven, "lake")
+end)

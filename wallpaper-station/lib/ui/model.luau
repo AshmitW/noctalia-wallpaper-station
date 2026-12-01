@@ -7,7 +7,9 @@ local M = {}
 M.KEYS = { "status", "current", "deps", "queue", "history", "cache_usage", "rotation_sources", "saved_searches",
   "convert_jobs", "collections", "ui", "open_request", "selftest", "convert_request", "convert_probe", "crop" }
 
-M.TABS = { "local", "wallhaven", "favorites", "picks", "history" }
+M.TABS = { "local", "wallhaven", "favorites", "picks", "history", "hidden" }
+-- Tab and Shift+Tab cycle through these; Hidden is reached from its chip or the Status screen.
+M.CYCLE_TABS = { "local", "wallhaven", "favorites", "picks", "history" }
 M.SORTS = { "name", "date", "random", "recent", "color" }
 M.WH_SORTS = { "toplist", "date_added", "relevance", "random", "views", "favorites" }
 
@@ -38,7 +40,10 @@ function M.switchTab(query, tab)
 end
 
 -- sender: unique per UI instance ("grid", "deck:DP-6"); onChange(key) runs after any update.
-function M.new(sender, onChange)
+-- opts.ownText: the layers. Their field starts empty (the browse keys only work in an empty
+-- field) and their text is never saved over the grid's.
+function M.new(sender, onChange, opts)
+  opts = opts or {}
   local self = {
     sender = sender,
     send = ipc.newSender(sender),
@@ -76,6 +81,11 @@ function M.new(sender, onChange)
         self.query.wh[k] = v
       end
     end
+  end
+
+  if opts.ownText then
+    self.query.text = ""
+    self.query.texts = {}
   end
 
   for _, k in ipairs(M.KEYS) do
@@ -132,7 +142,17 @@ function M.new(sender, onChange)
   end
 
   function self.persist()
-    self.send("ui-state", { query = self.query })
+    local q = self.query
+    if opts.ownText then
+      -- The grid's texts, moved to the layer's tab the same way a tab click would.
+      local saved = type(self.data.ui) == "table" and type(self.data.ui.query) == "table" and self.data.ui.query or {}
+      local base = { tab = saved.tab or "local", text = saved.text or "", texts = util.copy(saved.texts or {}) }
+      M.switchTab(base, self.query.tab)
+      q = util.copy(self.query)
+      q.text = base.text
+      q.texts = base.texts
+    end
+    self.send("ui-state", { query = q })
   end
 
   -- Any change to what is being browsed drops cached cards and starts at the top. A text
@@ -176,9 +196,9 @@ function M.new(sender, onChange)
   end
 
   function self.cycleTab(dir)
-    local i = util.indexOf(M.TABS, self.query.tab) or 1
-    local n = #M.TABS
-    self.setTab(M.TABS[((i - 1 + dir) % n) + 1])
+    local i = util.indexOf(M.CYCLE_TABS, self.query.tab) or 1
+    local n = #M.CYCLE_TABS
+    self.setTab(M.CYCLE_TABS[((i - 1 + dir) % n) + 1])
   end
 
   function self.setText(text)
@@ -272,6 +292,9 @@ function M.new(sender, onChange)
   end
   function self.never(card)
     act("never-item", card)
+  end
+  function self.unhide(card)
+    act("unhide-item", card)
   end
   function self.reveal(card)
     act("reveal-item", card)
