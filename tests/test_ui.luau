@@ -817,10 +817,15 @@ end)
 
 -- A menu entry by action id, whatever generation suffix its key carries.
 local function menuEntry(id)
-  return stub.find(stub.lastTree, function(n)
-    local k = n.type == "button" and n.props.key
+  local n = stub.find(stub.lastTree, function(x)
+    local k = x.type == "row" and x.props.key
     return type(k) == "string" and (k == "m-" .. id or string.sub(k, 1, #id + 3) == "m-" .. id .. "#")
   end)[1]
+  if n then
+    -- The highlighted entry is the filled one.
+    n.props.selected = n.props.fill ~= nil
+  end
+  return n
 end
 
 T.test("the in-panel action menu shows and follows the keyboard selection", function()
@@ -1373,11 +1378,12 @@ T.test("N2/P3: the menu backdrop uses the theme scrim; one highlight that follow
   T.eq(stub.byKey(stub.lastTree, "overlay").props.fill, "scrim/0.55")
   menuEntry("favorite").props.onHover("true", "m-favorite")
   local function highlighted()
-    return stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.selected == true and string.sub(tostring(n.props.key), 1, 2) == "m-" end)
+    return stub.find(stub.lastTree, function(n) return n.type == "row" and n.props.fill ~= nil and string.sub(tostring(n.props.key), 1, 2) == "m-" end)
   end
   T.eq(#highlighted(), 1, "exactly one highlighted entry")
   T.eq(menuEntry("favorite").props.selected, true)
-  T.eq(menuEntry("favorite").props.variant, "ghost", "one style: selected, not a second variant colour")
+  T.eq(#stub.find(stub.lastTree, function(n) return n.type == "button" and string.sub(tostring(n.props.key), 1, 2) == "m-" end), 0,
+    "entries are painted rows: no button, so no second (hover) colour from Noctalia")
   local keyBefore = menuEntry("favorite").props.key
   grid.onKey("j", true)
   T.eq(#highlighted(), 1)

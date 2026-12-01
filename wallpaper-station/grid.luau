@@ -435,26 +435,23 @@ local function menuNode()
     if item.kind == "header" then
       table.insert(buttons, ui.label({ text = item.label, fontWeight = "bold" }))
     else
-      -- The keyboard highlight (j/k or arrows, Return) is drawn as the filled button.
       local hot = actions[ui_.menuIndex] ~= nil and actions[ui_.menuIndex].id == item.id
-      -- One highlight: hovering an entry moves the keyboard highlight to it, so the hovered
-      -- and the highlighted entry are always the same.
       local actionIndex = nil
       for ai, a in ipairs(actions) do
         if a.id == item.id then
           actionIndex = ai
         end
       end
-      -- The active entry is `selected` (Noctalia draws it in primary, also while hovered),
-      -- the others plain ghost buttons. After a key press the entries get fresh keys: new
-      -- buttons are not hovered until the pointer moves, so no second hover colour stays on
-      -- the entry under a resting pointer.
+      local enabled = item.enabled ~= false
+      -- Entries are rows the plugin paints, not buttons: Noctalia paints its own hover colour
+      -- on a button under a resting pointer and a plugin cannot turn that off, which gave two
+      -- highlights. A row has no hover style, so the one filled row is the only highlight.
+      -- Hovering moves it; keys move it, and a hover report right after a key (the pointer
+      -- did not move) does not take it back.
       local key = "m-" .. item.id .. ((ui_.menuGen or 0) > 0 and ("#" .. ui_.menuGen) or "")
-      table.insert(buttons, ui.button({ key = key, text = item.label, enabled = item.enabled ~= false,
-        variant = "ghost", selected = hot, contentAlign = "start",
-        onHover = function(state)
-          -- New buttons can report the resting pointer as an enter; that must not pull the
-          -- highlight back from where the keys just moved it.
+      table.insert(buttons, ui.row({ key = key, height = 32, paddingH = 10, align = "center", radius = theme.radius(8),
+        fill = (hot and enabled) and theme.accent() or nil,
+        onHover = enabled and function(state)
           if noctalia.nowMs() - (ui_.menuKeyAt or 0) < MENU_HOVER_QUIET_MS then
             return
           end
@@ -462,11 +459,14 @@ local function menuNode()
             ui_.menuIndex = actionIndex
             render()
           end
-        end,
-        onClick = function()
+        end or nil,
+        onClick = enabled and function()
           ui_.menu = false
           onMenuAction(item.id)
-        end }))
+        end or nil }, {
+        ui.label({ text = item.label, flexGrow = 1, maxLines = 1,
+          color = not enabled and theme.colors.muted or ((hot and ("on_" .. theme.accent())) or theme.colors.text) }),
+      }))
     end
   end
   table.insert(buttons, ui.button({ key = "b-grid-1", text = tr("action.cancel"), variant = "outline", onClick = function()
