@@ -54,11 +54,24 @@ end
 
 -- Read on nearly every tick; rebuilt when outputs or settings change, and at most a
 -- second old otherwise.
+-- Noctalia does not report every change as an output event (a monitor disabled or turned
+-- with hyprctl may not be), so a changed set of names and sizes counts as one too: update()
+-- then runs the same handling as onOutputsChanged.
 local outputsCache, outputsAt = nil, 0
+local outputsShape, outputsMoved = nil, false
 local function outputsList()
   local now = util.nowMs()
   if outputsCache == nil or now - outputsAt > 1000 then
     outputsCache, outputsAt = outputs.current(), now
+    local parts = {}
+    for _, o in ipairs(outputsCache) do
+      table.insert(parts, o.name .. ":" .. tostring(o.width) .. "x" .. tostring(o.height))
+    end
+    local shape = table.concat(parts, ",")
+    if outputsShape ~= nil and shape ~= outputsShape then
+      outputsMoved = true
+    end
+    outputsShape = shape
   end
   return outputsCache
 end
@@ -586,6 +599,13 @@ end
 local lastMinute, lastPrune = 0, 0
 
 function update()
+  -- Cached for a second; read here so a change is noticed while nothing else asks.
+  outputsList()
+  if outputsMoved then
+    outputsMoved = false
+    util.debug("outputs changed without an event")
+    onOutputsChanged()
+  end
   timers.tick()
   station.tick()
   local now = util.nowMs()
@@ -690,6 +710,7 @@ function onConfigChanged()
 end
 
 function onOutputsChanged()
+  outputsMoved = false
   dropOutputsCache()
   renderer.checkHealth(core.configuredWallpapers)
   station.queues = {}

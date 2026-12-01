@@ -120,8 +120,11 @@ function M.queueList(model)
       table.insert(slots, o.name)
     end
   end
+  -- A queue for a monitor that is gone (unplugged or disabled) is not shown; "*" is the
+  -- shared queue, and with no monitor list yet everything is shown.
+  local known = #model.outputs() > 0
   for _, slot in ipairs(util.keys(queue)) do
-    if not util.contains(slots, slot) then
+    if not util.contains(slots, slot) and (slot == "*" or not known) then
       table.insert(slots, slot)
     end
   end

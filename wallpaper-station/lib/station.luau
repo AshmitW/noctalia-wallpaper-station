@@ -554,6 +554,19 @@ function M.new(ctx)
       end
     end
     local dropped = false
+    -- Queues of monitors that are gone are dropped; they are filled again if it comes back.
+    local present = {}
+    local list = ctx.outputsList()
+    for _, o in ipairs(list) do
+      present[o.name] = true
+    end
+    if #list > 0 then
+      for slot in pairs(self.queues) do
+        if slot ~= "*" and not present[slot] then
+          self.queues[slot] = nil
+        end
+      end
+    end
     for slot, q in pairs(self.queues) do
       -- Queued for a monitor whose shape has changed since (a transform, which Noctalia may
       -- not report as an output change), or picked before the shape buckets existed: a

@@ -349,3 +349,44 @@ T.test("P2 live: a monitor that turns portrait after its queue filled does not g
   end
   T.eq(wide, {}, "every change after the turn is portrait")
 end)
+
+T.test("Q8: a monitor that goes away (without an output event) leaves Up next and the schedule text", function()
+  stub.outputsList = {
+    { name = "DP-5", description = "", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = false },
+    { name = "DP-6", description = "", width = 2560, height = 1440, x = 2560, y = 0, scale = 1, focused = true },
+  }
+  local items = {}
+  for i = 1, 40 do
+    local p = string.format("%s/w-%03d.jpg", LIB, i)
+    table.insert(items, { path = p, mtime = i, size = 1000, width = 2560, height = 1440 })
+    stub.fs[p] = { content = "x" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true }
+  stub.config.rotation_enabled = true
+  stub.config.scope = "per-monitor"
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  core.state.data.ui.firstRunDone = true
+  local function settle(n)
+    for _ = 1, n do
+      stub.flush()
+      stub.advance(200)
+      coreEnv.update()
+      grid.update()
+    end
+  end
+  settle(20)
+  grid.onOpen("rotation")
+  settle(5)
+  T.ok(#stub.find(stub.lastTree, function(n) return n.props and n.props.key == "qh-DP-5" end) > 0, "both monitors listed first")
+  table.remove(stub.outputsList, 1)
+  settle(20)
+  T.eq(#stub.find(stub.lastTree, function(n) return n.props and n.props.key == "qh-DP-5" end), 0, "no Up next group for the gone monitor")
+  T.eq(#stub.find(stub.lastTree, function(n) return n.type == "label" and string.find(tostring(n.props.text), "rotation.summary", 1, true) == 1
+    and string.find(tostring(n.props.text), "rotation.summary_one", 1, true) == nil end), 0, "one-monitor schedule text")
+end)
