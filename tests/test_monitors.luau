@@ -131,6 +131,7 @@ for _, count in ipairs({ 3, 4 }) do
       for _, o in ipairs(sel.props.options) do
         T.ok(string.find(o, "monitor.", 1, true) == 1, "friendly name: " .. o)
       end
+      T.eq(stub.byKey(tree, "pa-apply-chosen").props.text, "preview.apply_here", "not a second Apply")
       sel.props.onChange("3")
       stub.byKey(tree, "pa-apply-chosen").props.onClick()
       local sets = stub.calls("setWallpaper")

@@ -445,7 +445,9 @@
     "tags": "Tags",
     "uploader": "Uploader",
     "apply_to": "Apply to one monitor",
-    "fit": "Fit"
+    "fit": "Fit",
+    "apply_here": "Apply here",
+    "apply_here_tip": "Apply to the monitor chosen on the left only"
   },
   "queue": {
     "pending": "waiting",

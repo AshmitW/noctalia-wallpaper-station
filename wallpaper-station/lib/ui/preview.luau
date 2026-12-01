@@ -167,8 +167,9 @@ function M.applyTo(model, c, a, innerWidth)
         onChange = function(i)
           M.applyTarget = names[(tonumber(i) or 0) + 1]
         end }),
-      ui.button({ key = "pa-apply-chosen", text = tr("action.apply"), glyph = "check", controlSize = "sm", variant = "outline",
-        enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or nil,
+      -- Not a second "Apply": the one above means every monitor.
+      ui.button({ key = "pa-apply-chosen", text = tr("preview.apply_here"), glyph = "check", controlSize = "sm", variant = "outline",
+        enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or tr("preview.apply_here_tip"),
         onClick = function()
           M.runAction(model, c, "apply", M.applyTarget or names[1])
         end }),
