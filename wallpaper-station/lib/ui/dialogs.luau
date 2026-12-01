@@ -123,6 +123,12 @@ function M.emptyFor(model, kind)
       model.send("open-url", { url = url })
     end, { actionLabel = tr("empty.action.open_similar") })
   end
+  -- Network trouble: try the same query again.
+  if kind == "offline" or kind == "network" or kind == "rate_limited" or string.match(tostring(kind), "^http_") then
+    return M.empty(kind, function()
+      model.refresh()
+    end, { actionLabel = tr("action.retry") })
+  end
   if kind == "no_results" and model.hasFilters and model.hasFilters() then
     return M.empty(kind, function()
       model.clearFilters()

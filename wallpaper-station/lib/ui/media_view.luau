@@ -168,6 +168,7 @@ function M.converter(model, view, onClose)
       onSubmit = function(t)
         c.customWidth = tonumber(t) or c.customWidth
         rerender()
+        rerender()
       end })))
   end
   table.insert(children, field(tr("convert.position"), select("conv-pos", POSITIONS, "convert.positions.", c.position, function(v)

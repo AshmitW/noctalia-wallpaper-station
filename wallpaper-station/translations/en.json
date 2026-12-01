@@ -20,7 +20,7 @@
     },
     "card_rounding": {
       "label": "Card rounding",
-      "description": "Card corner radius in pixels. -1 follows the shell corner radius. Default: -1."
+      "description": "Corner radius in pixels for cards, panels and dialogs. -1 follows the shell corner radius. Default: -1."
     },
     "accent_role": {
       "label": "Accent color",
@@ -352,7 +352,8 @@
     "search": "Search",
     "unhide": "Show again",
     "dismiss": "Dismiss",
-    "turn_off_noctalia_rotation": "Turn off Noctalia rotation"
+    "turn_off_noctalia_rotation": "Turn off Noctalia rotation",
+    "retry": "Try again"
   },
   "tab": {
     "local": "Local",
@@ -515,7 +516,8 @@
     "picks_locked": "Built in. Switch it off to stop using picks; remove single picks from the Picks tab.",
     "folder_in_settings": "From the Library folders setting. Remove it there (opens settings).",
     "restore_custom": "Bring back the source switches and weights you set before choosing a preset",
-    "skip_tip": "Drop it from Up next. It counts as recently shown, so it will not be picked again soon."
+    "skip_tip": "Drop it from Up next. It counts as recently shown, so it will not be picked again soon.",
+    "no_collections": "This account has no collections."
   },
   "save_search": {
     "title": "Save this search",
@@ -581,7 +583,8 @@
     "nothing_available": "No wallpaper available from the enabled sources.",
     "selftest_age": "last run {minutes} min ago",
     "awww_idle": "idle (no GIF shown)",
-    "gif_frozen": "frozen while fullscreen: {outputs}"
+    "gif_frozen": "frozen while fullscreen: {outputs}",
+    "hidden_count": "Hidden wallpapers: {count}"
   },
   "notify": {
     "changed_title": "Wallpaper changed",
@@ -627,13 +630,24 @@
     "need_save_folder": "Set a save folder in the plugin settings first.",
     "file_missing": "{name} no longer exists.",
     "conflict_fixed_title": "Noctalia rotation is off",
-    "conflict_fixed_body": "Wallpaper Station now rotates on its own. Turn it back on in Noctalia Settings → Wallpaper → Automation if you change your mind."
+    "conflict_fixed_body": "Wallpaper Station now rotates on its own. Turn it back on in Noctalia Settings → Wallpaper → Automation if you change your mind.",
+    "favorited_title": "Added to favorites",
+    "unfavorited_title": "Removed from favorites",
+    "unhidden_title": "Shown again",
+    "not_hidden": "{name} is not hidden.",
+    "unhidden_count": "{count} hidden wallpapers are back.",
+    "restored_title": "Handed back to Noctalia",
+    "restored_body": "Noctalia draws the wallpaper on every monitor again; awww is stopped.",
+    "collection_added_title": "Collection added to rotation",
+    "collection_exists_title": "This collection is already in rotation"
   },
   "widget": {
     "current": "Current",
     "resolution": "Resolution",
     "preset": "Preset",
-    "next": "Next change"
+    "next": "Next change",
+    "clicks": "Mouse",
+    "clicks_value": "Click opens · right-click next wallpaper · scroll next/previous"
   },
   "layer": {
     "keys_hint": "Type to search · Enter applies · in an empty field: . or > next, , or < previous · Tab to × and Enter closes",

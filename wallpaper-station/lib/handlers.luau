@@ -177,6 +177,8 @@ function M.build(core)
       end
       save()
       refreshViews()
+      -- Over IPC this is the only sign of which way the toggle went.
+      noctalia.notify(util.tr(data.favorites[ref.id] and "notify.favorited_title" or "notify.unfavorited_title"), util.basename(ref.path or ref.id))
     end
   end
   h.never = function(args)
@@ -196,12 +198,16 @@ function M.build(core)
   -- unhide <path|wallhaven:id|all>
   h.unhide = function(args)
     if args.all then
+      local n = util.count(data.never)
       core.unhideAll()
+      noctalia.notify(util.tr("notify.unhidden_title"), util.tr("notify.unhidden_count", { count = n }))
       return
     end
     local id = args.kind == "wallhaven" and ("wallhaven:" .. tostring(args.id)) or util.expand(tostring(args.path or ""))
-    if not core.setHidden({ id = id }, false) then
-      util.log("wallpaper-station: unhide: " .. id .. " is not hidden")
+    if core.setHidden({ id = id }, false) then
+      noctalia.notify(util.tr("notify.unhidden_title"), util.basename(id))
+    else
+      core.notifyError(util.tr("notify.unhidden_title"), util.tr("notify.not_hidden", { name = util.basename(id) }))
     end
   end
   h["open-source"] = function(args)
@@ -268,6 +274,8 @@ function M.build(core)
       core.renderer.restoreSurfaces()
       if #left > 0 then
         noctalia.notify(util.tr("notify.restore_cache_title"), util.tr("notify.restore_cache_body", { files = table.concat(left, ", ") }))
+      else
+        noctalia.notify(util.tr("notify.restored_title"), util.tr("notify.restored_body"))
       end
     end
     if remaining == 0 then

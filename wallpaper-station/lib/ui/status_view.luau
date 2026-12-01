@@ -112,6 +112,17 @@ function M.render(model, view)
     kv(tr("status.library"), tr("status.library_count", { count = st.libraryCount or 0 }) .. (st.scanning and ("  ·  " .. tr("status.scanning")) or "")),
     kv(tr("status.conflict"), st.conflict and tr("notify.conflict_howto") or tr("status.no_conflict"), st.conflict and theme.colors.error or nil),
   }
+  -- The way back to anything hidden with Never show.
+  if (st.hiddenCount or 0) > 0 then
+    table.insert(otherRows, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("status.hidden_count", { count = st.hiddenCount }), fontSize = theme.font.small, flexGrow = 1 }),
+      ui.button({ key = "show-hidden", text = tr("tab.hidden"), glyph = "eye-off", controlSize = "sm", variant = "outline", onClick = function()
+        if view.showHidden then
+          view.showHidden()
+        end
+      end }),
+    }))
+  end
   if st.error then
     table.insert(otherRows, kv(tr("status.last_error"), tostring(st.error), theme.colors.error))
   end

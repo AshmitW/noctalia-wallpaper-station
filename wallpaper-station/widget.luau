@@ -39,6 +39,7 @@ local function render()
   elseif st.paused then
     table.insert(rows, { tr("widget.next"), tr("status.paused") })
   end
+  table.insert(rows, { tr("widget.clicks"), tr("widget.clicks_value") })
   barWidget.setTooltip(rows)
 end
 

@@ -143,8 +143,8 @@ function M.render(model, view)
     end, { key = "preset-custom", tooltip = st.preset ~= "custom" and tr("rotation.restore_custom") or nil }))
   end
   table.insert(presets, ui.spacer({ flexGrow = 1 }))
-  table.insert(presets, ui.button({ text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
-    controlSize = "sm", variant = "outline", onClick = function()
+  table.insert(presets, ui.button({ key = "rot-pause", text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
+    controlSize = "sm", variant = "outline", enabled = st.enabled ~= false, tooltip = st.enabled == false and tr("rotation.disabled_hint") or nil, onClick = function()
       model.send("toggle-pause", {})
     end }))
   table.insert(presets, ui.button({ key = "rot-prev", text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline",
@@ -230,6 +230,9 @@ function M.render(model, view)
   if view.showCollections then
     local cols = model.data.collections
     if type(cols) == "table" and type(cols.list) == "table" then
+      if #cols.list == 0 and not cols.error then
+        table.insert(srcRows, ui.label({ text = tr("rotation.no_collections"), color = theme.colors.muted, fontSize = theme.font.small }))
+      end
       for _, c in ipairs(cols.list) do
         table.insert(srcRows, ui.row({ key = "col-" .. c.id, gap = 8, align = "center" }, {
           ui.label({ text = c.label .. "  (" .. tostring(c.count) .. ")", flexGrow = 1, fontSize = theme.font.small }),

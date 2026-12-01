@@ -262,8 +262,9 @@ function M.new(sender, onChange, opts)
     if card == nil or card.kind ~= "wallhaven" then
       return
     end
-    self.query.tab = "wallhaven"
+    M.switchTab(self.query, "wallhaven")
     self.query.text = ""
+    self.draftText = nil
     self.query.wh.like = card.whId
     self.reset()
   end

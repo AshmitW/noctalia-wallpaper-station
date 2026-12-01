@@ -197,9 +197,10 @@ local function select(i, viaKeyboard)
   render()
 end
 
+-- Apply honours the same rule as the Apply button (NSFW needs an API key).
 local function applySelected(output)
   local c = selectedCard()
-  if c then
+  if c and preview.actionList(model, c)[1].enabled ~= false then
     model.apply(c, output)
   end
 end
@@ -473,6 +474,11 @@ render = function()
   elseif ui_.screen == "status" then
     if ui_.lastScreen ~= "status" then
       model.send("selftest-refresh", {})
+    end
+    ui_.view.showHidden = function()
+      ui_.screen = "browse"
+      model.setTab("hidden")
+      render()
     end
     ui_.view.openConverter = function()
       ui_.dialog = "convert"

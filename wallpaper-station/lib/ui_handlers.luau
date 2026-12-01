@@ -292,7 +292,13 @@ function M.extend(core, h)
         return
       end
       if tonumber(args.id) then
-        station.addSource(sources.newCollection(user, tonumber(args.id), tostring(args.label or args.id)))
+        local src = sources.newCollection(user, tonumber(args.id), tostring(args.label or args.id))
+        if sources.find(data.rotation.sources, src.id) then
+          noctalia.notify(util.tr("notify.collection_exists_title"), src.name)
+        else
+          station.addSource(src)
+          noctalia.notify(util.tr("notify.collection_added_title"), src.name)
+        end
       end
     end
     save()
