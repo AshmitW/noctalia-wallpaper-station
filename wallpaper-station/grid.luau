@@ -494,6 +494,9 @@ function onKey(chord, pressed)
 end
 
 function update()
+  if ui_.open then
+    model.send("ui-alive", { layout = "grid" })
+  end
   render()
 end
 

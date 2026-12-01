@@ -194,7 +194,7 @@ function M.extend(core, h)
   function core.openConverter(path)
     core.convertSeq = (core.convertSeq or 0) + 1
     noctalia.state.set("convert_request", { path = path, seq = core.convertSeq, at = noctalia.nowMs() })
-    if not core.openState.grid then
+    if not core.gridIsOpen() then
       h.open({ layout = "grid" })
     end
   end
@@ -374,7 +374,7 @@ function M.extend(core, h)
       "--width", tostring(M.CROP_W), "--height", tostring(M.CROP_H),
     })
     publishCrop()
-    if not core.openState.grid then
+    if not core.gridIsOpen() then
       h.open({ layout = "grid" })
     end
   end

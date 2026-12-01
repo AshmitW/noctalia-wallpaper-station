@@ -269,9 +269,34 @@ function M.extend(core, h)
   h["open-cache"] = function()
     noctalia.openPath(core.cacheDir())
   end
+  -- The host closes plugin panels on any plugin settings change, possibly without onClose,
+  -- and togglePanel is the only panel call. The open grid reports in every second
+  -- (`ui-alive`), so a grid that stopped reporting counts as closed and `open` never
+  -- toggles an open panel shut by mistake.
+  core.uiAlive = {}
+  M.ALIVE_MS = 3500
+  local function gridIsOpen()
+    if not core.openState.grid then
+      return false
+    end
+    local seen = core.uiAlive.grid
+    if seen ~= nil and noctalia.nowMs() - seen > M.ALIVE_MS then
+      core.openState.grid = false
+      return false
+    end
+    return true
+  end
+  core.gridIsOpen = gridIsOpen
   h["ui-opened"] = function(args)
     if core.openState[args.layout] ~= nil then
       core.openState[args.layout] = true
+      core.uiAlive[args.layout] = noctalia.nowMs()
+    end
+  end
+  h["ui-alive"] = function(args)
+    if core.openState[args.layout] ~= nil then
+      core.openState[args.layout] = true
+      core.uiAlive[args.layout] = noctalia.nowMs()
     end
   end
   h["ui-closed"] = function(args)
@@ -282,7 +307,7 @@ function M.extend(core, h)
 
   local function closeLayout(layout)
     if layout == "grid" then
-      if core.openState.grid then
+      if gridIsOpen() then
         noctalia.togglePanel(M.PANEL_ID)
         core.openState.grid = false
       end
@@ -299,7 +324,8 @@ function M.extend(core, h)
     if not util.contains(ipc.LAYOUTS, layout) then
       layout = "grid"
     end
-    if core.openState[layout] and args.tab == nil then
+    local isOpen = layout == "grid" and gridIsOpen() or (layout ~= "grid" and core.openState[layout])
+    if isOpen and args.tab == nil then
       closeLayout(layout)
       return
     end
@@ -318,9 +344,10 @@ function M.extend(core, h)
     core.openSeq = (core.openSeq or 0) + 1
     noctalia.state.set("open_request", { layout = layout, tab = args.tab, seq = core.openSeq })
     if layout == "grid" then
-      if not core.openState.grid then
+      if not gridIsOpen() then
         noctalia.togglePanel(M.PANEL_ID)
         core.openState.grid = true
+        core.uiAlive.grid = nil
       end
     else
       if layout == "strip" then
