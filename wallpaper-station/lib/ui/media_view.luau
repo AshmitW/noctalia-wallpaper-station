@@ -57,13 +57,19 @@ function M.effectiveLength(c, duration)
 end
 
 -- Pure estimate rows for the dialog: frames, GIF size and awww RAM per target, with warnings.
-function M.estimates(c, outputs, duration)
+-- bpp: bytes per pixel per frame measured on a sample of this clip; without it only an
+-- upper bound is known.
+function M.estimates(c, outputs, duration, bpp)
   local targets = convert.targets(c.size, outputs, c.customWidth)
   local length = M.effectiveLength(c, duration)
   local frames = convert.frames(length, c.fps)
   local low, high = 0, 0
   for _, t in ipairs(targets) do
     local l, h = convert.estimateGifRange(t.width, t.height, frames)
+    if bpp then
+      l = t.width * t.height * frames * bpp
+      h = l * convert.SAMPLE_MARGIN
+    end
     low, high = low + l, high + h
   end
   -- awww holds frames at each monitor's own size, whatever the GIF's size. The warning uses
@@ -82,8 +88,8 @@ function M.estimates(c, outputs, duration)
   local ramLimit = tonumber(noctalia.getConfig("convert_warn_ram_mb")) or 1500
   local sizeLimit = (tonumber(noctalia.getConfig("convert_warn_size_mb")) or 250) * 1024 * 1024
   return {
-    targets = targets, frames = frames, bytes = high, bytesLow = low, ramMb = ram, ramAllMb = ramAll,
-    monitors = #all, ramWarn = ram > ramLimit, sizeWarn = high / math.max(1, #targets) > sizeLimit,
+    targets = targets, frames = frames, bytes = high, bytesLow = low, measured = bpp ~= nil, ramMb = ram, ramAllMb = ramAll,
+    monitors = #all, ramWarn = ram > ramLimit, sizeWarn = bpp ~= nil and high / math.max(1, #targets) > sizeLimit,
     suggestion = convert.suggest(length, c.fps, one, ramLimit), length = length,
   }
 end
@@ -101,7 +107,9 @@ function M.converter(model, view, onClose)
   local probe = model.data.convert_probe
   local info = (type(probe) == "table" and probe.path == c.path) and probe.info or nil
   local duration = info and info.duration or 60
-  local est = M.estimates(c, model.outputs(), info and info.duration or nil)
+  local bpp = (type(probe) == "table" and probe.path == c.path) and tonumber(probe.bpp) or nil
+  local sampling = type(probe) == "table" and probe.path == c.path and probe.sampling == true
+  local est = M.estimates(c, model.outputs(), info and info.duration or nil, bpp)
   local rerender = view.rerender or function() end
 
   local infoText = tr("convert.no_info")
@@ -113,7 +121,9 @@ function M.converter(model, view, onClose)
 
   local estRow = {
     ui.label({ text = tr("convert.frames", { count = est.frames }), fontSize = theme.font.small }),
-    ui.label({ text = tr("convert.size", { low = util.humanBytes(est.bytesLow), high = util.humanBytes(est.bytes) }), fontSize = theme.font.small, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
+    ui.label({ text = est.measured and tr("convert.size_measured", { size = util.humanBytes(est.bytesLow), high = util.humanBytes(est.bytes) })
+        or tr(sampling and "convert.size_sampling" or "convert.size_max", { high = util.humanBytes(est.bytes) }),
+      fontSize = theme.font.small, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
     ui.label({ text = est.monitors > 1 and tr("convert.ram_all", { mb = est.ramMb, all = est.ramAllMb }) or tr("convert.ram", { mb = est.ramMb }),
       fontSize = theme.font.small, color = est.ramWarn and theme.colors.error or theme.colors.text }),
   }

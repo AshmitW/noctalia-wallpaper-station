@@ -225,7 +225,34 @@ function M.extend(core, h)
     end
     util.run(convert.probeArgv(path), function(res)
       local info = res and res.exitCode == 0 and convert.parseProbe(res.stdout) or nil
-      noctalia.state.set("convert_probe", { path = args.path, info = info, error = info == nil and "probe" or nil })
+      local probe = { path = args.path, info = info, error = info == nil and "probe" or nil, sampling = info ~= nil }
+      noctalia.state.set("convert_probe", probe)
+      if info == nil then
+        return
+      end
+      -- A one-second sample tells how well this footage compresses; the dialog's size
+      -- estimate comes from it.
+      local dir = tmpDir("convert-tmp")
+      core.convertSampleSeq = (core.convertSampleSeq or 0) + 1
+      local sample = util.joinPath(dir, "sample-" .. core.convertSampleSeq .. ".gif")
+      local seconds = math.min(convert.SAMPLE_SECONDS, math.max(0.2, (info.duration or 1)))
+      util.run(convert.convertArgv({ input = path, output = sample, length = seconds, fps = convert.SAMPLE_FPS,
+        width = convert.SAMPLE_W, height = convert.SAMPLE_H }), function(sres)
+        local fi = noctalia.fileInfo(sample)
+        local done = util.copy(probe)
+        done.sampling = false
+        if sres and sres.exitCode == 0 and fi then
+          done.bpp = convert.sampleBpp(fi.size, convert.frames(seconds, convert.SAMPLE_FPS))
+        end
+        if noctalia.fileExists(sample) then
+          noctalia.removeFile(sample)
+        end
+        -- Only if the dialog still shows this file.
+        local cur = noctalia.state.get("convert_probe")
+        if type(cur) == "table" and cur.path == args.path then
+          noctalia.state.set("convert_probe", done)
+        end
+      end, 30000)
     end, 15000)
   end
 

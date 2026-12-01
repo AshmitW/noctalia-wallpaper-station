@@ -27,6 +27,22 @@ function M.estimateGifBytes(width, height, frames)
   return width * height * frames * M.GIF_BYTES_PER_PIXEL_FRAME
 end
 
+-- GIF size depends mostly on the footage (flat test patterns ~0.06 bytes per pixel per
+-- frame, busy footage ~0.5), so the converter measures it on a short sample at this size.
+M.SAMPLE_W, M.SAMPLE_H = 960, 540
+M.SAMPLE_SECONDS = 1
+M.SAMPLE_FPS = 15
+-- The sample is small and short; full-size output came out at or below this multiple of it.
+M.SAMPLE_MARGIN = 1.25
+
+-- bytes per pixel per frame from a sample GIF's size.
+function M.sampleBpp(bytes, frames)
+  if not bytes or bytes <= 0 or not frames or frames <= 0 then
+    return nil
+  end
+  return bytes / (M.SAMPLE_W * M.SAMPLE_H * frames)
+end
+
 function M.estimateGifRange(width, height, frames)
   local px = width * height * frames
   return px * M.GIF_BYTES_PER_PIXEL_FRAME_LOW, px * M.GIF_BYTES_PER_PIXEL_FRAME

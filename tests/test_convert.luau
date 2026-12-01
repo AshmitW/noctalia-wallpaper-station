@@ -336,3 +336,42 @@ T.test("frame-to-image mapping undoes the letterbox", function()
   local lx = media.frameToImage(0.2, 0.5, 1080, 1920)
   T.eq(lx, 0, "click in the left letterbox clamps to the image edge")
 end)
+
+T.test("the converter's size estimate comes from a measured sample once it exists", function()
+  local mediaView = T.plugin("lib/ui/media_view.luau")
+  local outs = { { name = "DP-6", width = 2560, height = 1440 } }
+  local c = { length = 3, fps = 15, size = "largest" }
+  local guess = mediaView.estimates(c, outs, 3.0)
+  T.eq(guess.measured, false)
+  T.eq(guess.sizeWarn, false, "no warning from the unmeasured upper bound")
+  T.near(convert.sampleBpp(960 * 540 * 15 * 0.06, 15), 0.06, 1e-9)
+  local est = mediaView.estimates(c, outs, 3.0, 0.06)
+  T.eq(est.measured, true)
+  T.near(est.bytesLow, 2560 * 1440 * 45 * 0.06, 1)
+  T.near(est.bytes, est.bytesLow * convert.SAMPLE_MARGIN, 1)
+  -- Report 5: this clip came out at 11 MB; the sample-based range now contains it.
+  T.ok(est.bytesLow <= 11e6 * 1.0 and est.bytes >= 9e6)
+end)
+
+T.test("probing a clip also measures a sample and publishes its bytes per pixel", function()
+  local env, core = boot({})
+  stub.fs[LIB .. "/clip.mp4"] = { content = "video" }
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "ffprobe" then
+      return { exitCode = 0, stdout = '{"streams":[{"width":1280,"height":720,"r_frame_rate":"30/1"}],"format":{"duration":"3.0"}}', stderr = "" }
+    elseif type(argv) == "table" and argv[1] == "ffmpeg" then
+      stub.fs[argv[#argv]] = { content = "g", size = 960 * 540 * 15 * 0.1 }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  noctalia.state.set("cmd", { id = "g:9", sender = "grid", verb = "convert-probe", args = { path = LIB .. "/clip.mp4" } })
+  stub.flush()
+  stub.flush()
+  local p = stub.state.convert_probe
+  T.eq(p.sampling, false)
+  T.near(p.bpp, 0.1, 1e-9)
+  T.eq(p.info.width, 1280)
+  for path in pairs(stub.fs) do
+    T.ok(string.find(path, "/sample-", 1, true) == nil, "sample removed")
+  end
+end)

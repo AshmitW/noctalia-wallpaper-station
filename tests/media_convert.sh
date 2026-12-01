@@ -2,23 +2,30 @@
 # Sourced by tests/media.sh: converter, per-monitor GIF scaling and crop pipelines.
 # shellcheck disable=SC2154
 
-estimate() { python3 -c "print(int($1 * $2 * $3 * 0.09))"; }
-within30() { python3 -c "import sys; a, e = $1, $2; sys.exit(0 if abs(a - e) <= 0.3 * e else 1)"; }
+# The converter estimates size from a 1 s sample at 960x540 (convert.SAMPLE_*), times the
+# output's pixels and frames; the high end adds convert.SAMPLE_MARGIN.
+sample_bpp() {
+  argv convert "$1" "$work/sample.gif" 0 1 15 960 540 "$work/sample.progress" sierra2_4a 0
+  "${ARGV[@]}" 2> /dev/null
+  python3 -c "print($(stat -c %s "$work/sample.gif") / (960 * 540 * $(frames "$work/sample.gif")))"
+}
+in_range() { python3 -c "import sys; a, e = $1, $2; sys.exit(0 if 0.5 * e <= a <= 1.25 * e else 1)"; }
 
-# Video -> GIF at two sizes, with and without loop smoothing.
-for spec in "1280:720:15:4:0" "640:360:10:3:1"; do
-  IFS=: read -r w h fps len smooth <<< "$spec"
-  out="$work/conv-${w}x${h}.gif"
-  argv convert "$work/clip.mp4" "$out" 1 "$len" "$fps" "$w" "$h" "$work/conv.progress" sierra2_4a "$smooth"
+# Video -> GIF at two sizes, with and without loop smoothing, on flat and busy footage.
+for spec in "clip:1280:720:15:4:0" "clip:640:360:10:3:1" "busy:1280:720:15:3:0"; do
+  IFS=: read -r src w h fps len smooth <<< "$spec"
+  out="$work/conv-$src-${w}x${h}.gif"
+  bpp="$(sample_bpp "$work/$src.mp4")"
+  argv convert "$work/$src.mp4" "$out" 1 "$len" "$fps" "$w" "$h" "$work/conv.progress" sierra2_4a "$smooth"
   if "${ARGV[@]}" 2> "$work/err.txt"; then
     d="$(dims "$out")"
     n="$(frames "$out")"
     size="$(stat -c %s "$out")"
     want_frames=$((fps * len))
-    [ "$d" = "$w,$h" ] && ok "convert $w x $h dims" || bad "convert dims $d"
+    [ "$d" = "$w,$h" ] && ok "convert $src $w x $h dims" || bad "convert dims $d"
     [ "$n" -ge $((want_frames - 1)) ] && [ "$n" -le $((want_frames + 1)) ] && ok "convert frames $n" || bad "convert frames $n want $want_frames"
-    est="$(estimate "$w" "$h" "$n")"
-    within30 "$size" "$est" && ok "size $size within 30% of estimate $est" || bad "size $size vs estimate $est"
+    est="$(python3 -c "print(int($w * $h * $n * $bpp))")"
+    in_range "$size" "$est" && ok "$src size $size within the sampled estimate $est" || bad "$src size $size vs sampled estimate $est"
     grep -q "progress=end" "$work/conv.progress" && ok "progress file ends" || bad "progress file"
   else
     bad "convert $spec: $(tail -3 "$work/err.txt")"

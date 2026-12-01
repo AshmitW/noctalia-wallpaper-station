@@ -19,6 +19,8 @@ ffmpeg -v error -f lavfi -i testsrc2=s=3840x2160 -frames:v 1 "$work/still.png"
 ffmpeg -v error -f lavfi -i testsrc2=s=1080x1920 -frames:v 1 "$work/portrait -name.jpg"
 ffmpeg -v error -f lavfi -i "testsrc2=s=640x360:r=10" -t 1 "$work/anim.gif"
 ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=30" -t 8 -pix_fmt yuv420p "$work/clip.mp4"
+# Busy footage (moving noise) compresses far worse than the test pattern.
+ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=30" -vf "noise=alls=30:allf=t" -t 4 -pix_fmt yuv420p "$work/busy.mp4"
 
 # Thumbnails, dimensions and dominant color in one pass.
 for src in "still.png" "portrait -name.jpg" "anim.gif"; do

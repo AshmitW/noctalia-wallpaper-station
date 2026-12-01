@@ -638,7 +638,6 @@
     "quality": "Dithering",
     "loop": "Smooth the loop",
     "frames": "{count} frames",
-    "size": "About {low} to {high}",
     "ram": "awww about {mb} MB",
     "suggest": "Large for awww. Try {s} s at {fps} fps.",
     "positions": {
@@ -653,7 +652,10 @@
       "bayer": "Bayer (pattern)",
       "none": "None (banding)"
     },
-    "ram_all": "awww about {mb} MB per monitor, {all} MB on all"
+    "ram_all": "awww about {mb} MB per monitor, {all} MB on all",
+    "size_measured": "About {size}, at most {high} (measured on a 1 s sample)",
+    "size_sampling": "May reach {high} (measuring a sample…)",
+    "size_max": "May reach {high} (busy footage; most clips are far smaller)"
   },
   "crop": {
     "title": "Crop {name} for {output} ({w}x{h})",
