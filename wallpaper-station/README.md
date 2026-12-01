@@ -7,7 +7,7 @@ One place for your wallpapers: browse your folders and Wallhaven, rotate through
 | Field | Value |
 | --- | --- |
 | ID | `ashmitw/wallpaper-station` |
-| Entries | Service: `core`; panel: `grid`; layers: `deck`, `gallery`, `strip`; bar widget: `widget`; shortcut: `tile` |
+| Entries | Service: `core`; panel: `grid`; layers: `deck`, `gallery`, `strip`, `identify`; bar widget: `widget`; shortcut: `tile` |
 
 ## Features
 
@@ -51,9 +51,9 @@ Each setting is described on the plugin's settings page. Rotation sources, weigh
 noctalia msg plugin ashmitw/wallpaper-station:core all <verb> [payload]
 ```
 
-Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never` (hides the current wallpaper; the notification offers Show again), `unhide <path|wallhaven:id|all>`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>` (quote paths with spaces; unquoted ones are joined back, but runs of spaces collapse), `rescan`, `clear-cache`, `save-cached`, `selftest`, `restore` (show Noctalia's wallpaper on every monitor and stop awww; a wallpaper still in the plugin's cache is first copied to the save folder, so Noctalia does not point at a file the cache may delete).
+Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never` (hides the current wallpaper; the notification offers Show again), `unhide <path|wallhaven:id|all>`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>` (quote paths with spaces; unquoted ones are joined back, but runs of spaces collapse), `rescan`, `clear-cache`, `save-cached`, `selftest`, `identify` (shows each monitor its name for two seconds), `restore` (show Noctalia's wallpaper on every monitor and stop awww; a wallpaper still in the plugin's cache is first copied to the save folder, so Noctalia does not point at a file the cache may delete).
 
-The deck, strip and gallery open with an empty search field and keep their own search text; in the empty field `.` or `>` and `,` or `<` browse. Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard. With a tab, `open` closes the layout only when that tab is already showing, and otherwise switches to it, so a key bound to `open grid wallhaven` opens and closes the Wallhaven tab like Noctalia's own Super+Shift+W.
+The deck, strip and gallery open with an empty search field and keep their own search text; in the empty field `.` or `>` and `,` or `<` browse. Commands that take an output accept a connector (`DP-6`) or a monitor name: Left, Right, Middle, Top, Bottom, Monitor 2, or a name from the Monitor names setting (case and spaces ignored, so `monitor2` works). Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard. With a tab, `open` closes the layout only when that tab is already showing, and otherwise switches to it, so a key bound to `open grid wallhaven` opens and closes the Wallhaven tab like Noctalia's own Super+Shift+W.
 
 ## Keybinds
 
