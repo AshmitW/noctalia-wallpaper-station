@@ -5,6 +5,11 @@ local theme = require("./lib/ui/theme.luau")
 local virtual = require("./lib/ui/virtual.luau")
 local cardUi = require("./lib/ui/card.luau")
 local common = require("./lib/ui/layer_common.luau")
+local uiTree = require("./lib/ui/tree.luau")
+
+local function show(tree)
+  layer.render(uiTree.normalize(tree))
+end
 
 local tr = util.tr
 local OUTPUT = common.outputName(layer)
@@ -184,7 +189,7 @@ render = guarded(function()
   local c = selectedCard()
   local backdropPath = c and (c.thumb or c.path)
   if st.peek and c then
-    layer.render(ui.column({ width = W, height = H, fill = "#000000", align = "center", justify = "center",
+    show(ui.column({ width = W, height = H, fill = "#000000", align = "center", justify = "center",
       onClick = function()
         st.peek = false
         render()
@@ -224,7 +229,7 @@ render = guarded(function()
   local backdrop = backdropPath and ui.image({ key = "backdrop", path = backdropPath, width = W, height = H, fit = "cover", opacity = 0.32, scale = 1.12 })
     or ui.box({ key = "backdrop", width = W, height = H, fill = "scrim" })
   -- Opaque base: the dimmed wallpaper on top is the only thing that shows through.
-  layer.render(ui.column({ width = W, height = H, fill = theme.colors.surface, clip = true }, {
+  show(ui.column({ width = W, height = H, fill = theme.colors.surface, clip = true }, {
     backdrop,
     ui.column({ key = "deck-content", width = W, height = H, translateY = -H, gap = 14 }, content),
   }))

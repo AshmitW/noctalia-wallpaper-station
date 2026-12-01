@@ -5,6 +5,11 @@ local theme = require("./lib/ui/theme.luau")
 local virtual = require("./lib/ui/virtual.luau")
 local cardUi = require("./lib/ui/card.luau")
 local common = require("./lib/ui/layer_common.luau")
+local uiTree = require("./lib/ui/tree.luau")
+
+local function show(tree)
+  layer.render(uiTree.normalize(tree))
+end
 
 local tr = util.tr
 local OUTPUT = common.outputName(layer)
@@ -123,7 +128,7 @@ render = guarded(function()
       end
     end, SIDE_W),
   })
-  layer.render(ui.row({ width = W, height = HEIGHT, padding = PAD, gap = PAD, align = "center", fill = theme.colors.surface .. "/0.94" }, {
+  show(ui.row({ width = W, height = HEIGHT, padding = PAD, gap = PAD, align = "center", fill = theme.colors.surface .. "/0.94" }, {
     side,
     ui.row({ gap = GAP, flexGrow = 1, align = "center", clip = true }, cells),
   }))

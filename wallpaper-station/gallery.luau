@@ -8,6 +8,11 @@ local toolbar = require("./lib/ui/toolbar.luau")
 local preview = require("./lib/ui/preview.luau")
 local dialogs = require("./lib/ui/dialogs.luau")
 local common = require("./lib/ui/layer_common.luau")
+local uiTree = require("./lib/ui/tree.luau")
+
+local function show(tree)
+  layer.render(uiTree.normalize(tree))
+end
 
 local tr = util.tr
 local OUTPUT = common.outputName(layer)
@@ -174,7 +179,7 @@ render = guarded(function()
     }),
   }))
   table.insert(header, toolbar.statusLine(model))
-  layer.render(ui.column({ width = W, height = H, padding = PAD, gap = 12, fill = theme.colors.surface }, header))
+  show(ui.column({ width = W, height = H, padding = PAD, gap = 12, fill = theme.colors.surface }, header))
 end)
 
 function onExit()

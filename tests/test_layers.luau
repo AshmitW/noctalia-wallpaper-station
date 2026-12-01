@@ -108,7 +108,7 @@ T.test("gallery columns fit beside the preview and both layers have opaque backd
     return n.type == "column" and n.props.clip == true and n.props.width ~= W
   end)[1]
   T.ok(scroll.props.width + previewCol.props.width + 24 * 3 <= W, "grid + preview + padding fit the screen")
-  T.eq(scroll.props.flexGrow, nil, "the grid does not grow under the preview")
+  T.eq(scroll.props.flexGrow, 0, "the grid does not grow under the preview")
   boot(5, "deck")
   T.eq(string.find(stub.lastTree.props.fill, "/", 1, true), nil, "deck base is opaque")
 end)

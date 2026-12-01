@@ -161,7 +161,7 @@ T.test("reopening or switching tabs starts the grid at the top again", function(
   local rowH = stub.byKey(stub.lastTree, "row-1").props.height
   scroll.props.onScroll(tostring(rowH * 60), tostring(rowH * 400))
   stub.flush()
-  T.ok(stub.byKey(stub.lastTree, "sp-above").props.height > 0)
+  T.ok(stub.byKey(stub.lastTree, "sp-gap-2").props.height > 0, "scrolled away from the selected first row")
   local firstKey = gridScroll(stub.lastTree).props.key
   grid.onClose()
   grid.onOpen(nil)
@@ -224,6 +224,8 @@ T.test("scrolling moves the window and keeps total height", function()
   local function total(tree)
     local a = stub.byKey(tree, "sp-above").props.height
     local b = stub.byKey(tree, "sp-below").props.height
+    local gap = stub.byKey(tree, "sp-gap-2")
+    b = b + (gap and gap.props.height or 0)
     local rowH = stub.find(tree, function(n)
       return n.props.key and string.match(n.props.key, "^row%-%d+$") ~= nil
     end)[1].props.height
@@ -234,8 +236,47 @@ T.test("scrolling moves the window and keeps total height", function()
   stub.flush()
   local tree = stub.lastTree
   T.ok(stub.byKey(tree, "row-41") ~= nil, "row 41 rendered after scroll")
-  T.eq(stub.byKey(tree, "row-1"), nil, "row 1 dropped")
+  T.ok(stub.byKey(tree, "row-1") ~= nil, "the selected row stays built")
+  T.eq(stub.byKey(tree, "row-20"), nil, "rows between the selection and the window are dropped")
   T.eq(total(tree), before)
+  T.eq(gridScroll(tree).props.key, gridScroll(stub.lastTree).props.key)
+end)
+
+T.test("scrolling never comes from keyboard moves, and a small list builds every row", function()
+  local core, grid = bootBoth(400, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  grid.onKey("End", true)
+  local tree = stub.lastTree
+  T.eq(stub.byKey(tree, "sp-above").props.height, 0, "no guessed offset: the window stays at the top")
+  T.ok(stub.byKey(tree, gridScroll(tree).props.revealKey) ~= nil, "the selected last row is built for reveal")
+  local core2, grid2 = bootBoth(48, {})
+  core2.state.data.ui.firstRunDone = true
+  core2.publishStatus()
+  grid2.onOpen(nil)
+  local rowH = stub.byKey(stub.lastTree, "row-1").props.height
+  gridScroll(stub.lastTree).props.onScroll(tostring(rowH * 8), tostring(rowH * 10))
+  stub.flush()
+  T.eq(countRows(stub.lastTree), 16, "48 items at 3 columns: all 16 rows")
+  T.eq(stub.byKey(stub.lastTree, "sp-above").props.height, 0)
+end)
+
+T.test("a reused header row never keeps a stale flexGrow", function()
+  local core, grid = bootBoth(9, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("favorites")
+  stub.flush()
+  grid.onKey("Tab", true)
+  stub.flush()
+  local function check(node)
+    T.ok(node.props.flexGrow ~= nil, "flexGrow set on " .. tostring(node.type) .. " " .. tostring(node.props.key))
+    for _, c in ipairs(node.children or {}) do
+      check(c)
+    end
+  end
+  check(stub.lastTree)
 end)
 
 T.test("keyboard navigation, apply and actions go through core", function()

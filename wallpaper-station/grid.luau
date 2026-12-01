@@ -10,6 +10,11 @@ local rotationView = require("./lib/ui/rotation_view.luau")
 local statusView = require("./lib/ui/status_view.luau")
 local dialogs = require("./lib/ui/dialogs.luau")
 local mediaView = require("./lib/ui/media_view.luau")
+local uiTree = require("./lib/ui/tree.luau")
+
+local function show(tree)
+  panel.render(uiTree.normalize(tree))
+end
 
 local tr = util.tr
 
@@ -22,6 +27,9 @@ local GAP = 10
 -- usual share of it.
 local VIEWPORT = PANEL_H
 local PAGE_VIEWPORT = PANEL_H - 200
+-- Up to this many items every row is built, so nothing depends on knowing the scroll offset
+-- (Wallhaven pages, favorites, history and most libraries). Larger lists are virtualized.
+local FULL_RENDER_MAX = 240
 local CONVERT_REQUEST_MAX_AGE_MS = 10000
 
 local ui_ = {
@@ -52,6 +60,7 @@ local handledConvertSeq = 0
 local function resetScroll()
   ui_.scrollOffset = 0
   ui_.scrollSeq = ui_.scrollSeq + 1
+  ui_.reveal = nil
 end
 
 -- A request can arrive before the grid exists (the `convert` verb opens it), so this also
@@ -144,17 +153,11 @@ local function reveal()
   ui_.reveal = "row-" .. tostring(math.floor((ui_.selected - 1) / cols) + 1)
 end
 
--- Keyboard moves can leave the rendered window; jump the window to the selection first so
--- the row exists, then revealKey scrolls the real view onto it.
+-- The selected row is always built (see gridNode), so revealKey can scroll the real view
+-- onto it; the scroll offset itself only ever comes from onScroll.
 local function select(i, viaKeyboard)
   ui_.selected = math.max(1, math.min(i, math.max(1, model.total)))
   if viaKeyboard then
-    local cols, _, rowH = layout()
-    local selRow = math.floor((ui_.selected - 1) / cols) + 1
-    local top = (selRow - 1) * rowH
-    if top < ui_.scrollOffset or top + rowH > ui_.scrollOffset + PAGE_VIEWPORT then
-      ui_.scrollOffset = math.max(0, top - math.floor(PAGE_VIEWPORT / 2))
-    end
     reveal()
   end
   local c = selectedCard()
@@ -230,19 +233,36 @@ local function gridNode()
   end
   local first, last, cols, rows = requestVisible()
   local _, cardW, rowH = layout()
-  local above, below = virtual.spacers(first, last, rows, rowH)
-  local children = { ui.spacer({ key = "sp-above", height = above }) }
-  for r = first, last do
-    local cells = {}
-    for col = 1, cols do
-      local index = (r - 1) * cols + col
-      if index <= model.total then
-        table.insert(cells, cardNode(index, cardW))
-      end
+  local ranges
+  if model.total <= FULL_RENDER_MAX then
+    ranges = { { 1, rows } }
+  else
+    local selRow = math.floor((ui_.selected - 1) / cols) + 1
+    ranges = virtual.ranges(first, last, selRow, rows, 1)
+    -- Data for the selected row too, when it lies outside the scroll window.
+    -- Only when missing: the model remembers one request window, so asking every render
+    -- would alternate with the scroll window forever.
+    if (selRow < first or selRow > last) and model.cardAt(ui_.selected) == nil then
+      model.request(math.max(0, (selRow - 2) * cols), cols * 3)
     end
-    table.insert(children, ui.row({ key = "row-" .. r, gap = GAP, height = rowH, align = "start" }, cells))
   end
-  table.insert(children, ui.spacer({ key = "sp-below", height = below }))
+  local children = { ui.spacer({ key = "sp-above", height = (ranges[1][1] - 1) * rowH }) }
+  for i, range in ipairs(ranges) do
+    if i > 1 then
+      table.insert(children, ui.spacer({ key = "sp-gap-" .. i, height = (range[1] - ranges[i - 1][2] - 1) * rowH }))
+    end
+    for r = range[1], range[2] do
+      local cells = {}
+      for col = 1, cols do
+        local index = (r - 1) * cols + col
+        if index <= model.total then
+          table.insert(cells, cardNode(index, cardW))
+        end
+      end
+      table.insert(children, ui.row({ key = "row-" .. r, gap = GAP, height = rowH, align = "start" }, cells))
+    end
+  end
+  table.insert(children, ui.spacer({ key = "sp-below", height = math.max(0, rows - ranges[#ranges][2]) * rowH }))
   if model.hasMore and model.query.tab == "wallhaven" then
     table.insert(children, ui.row({ key = "more", justify = "center", height = 40 }, {
       ui.label({ text = model.loading and tr("status.loading") or tr("status.scroll_more"), color = theme.colors.muted, fontSize = theme.font.small }),
@@ -262,8 +282,11 @@ local function gridNode()
       if model.query.tab == "wallhaven" and model.hasMore and max > 0 and off >= max - rowH then
         model.request(model.total, cols * 2, true)
       end
-      if newFirst ~= oldFirst or newLast ~= oldLast then
+      if model.total > FULL_RENDER_MAX and (newFirst ~= oldFirst or newLast ~= oldLast) then
         render()
+      elseif newFirst ~= oldFirst or newLast ~= oldLast then
+        -- Every row is built; only fetch the cards that came into view.
+        requestVisible()
       end
     end,
   }, children)
@@ -391,7 +414,7 @@ render = function()
     content = browseNode()
   end
   ui_.lastScreen = ui_.screen
-  panel.render(ui.column({ gap = 10, flexGrow = 1 }, {
+  show(ui.column({ gap = 10, flexGrow = 1 }, {
     toolbar.tabs(model, ui_.screen, function(screen)
       ui_.screen = screen
       render()

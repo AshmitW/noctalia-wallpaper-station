@@ -40,6 +40,33 @@ function M.window(offset, viewport, rowHeight, rows, buffer)
   return first, last
 end
 
+-- Row ranges to build: the scroll window, plus the selected row (with `buffer` rows around
+-- it) when it lies outside, so a keyboard move can reveal it without the plugin guessing
+-- the scroll offset. Ranges are sorted and merged when they touch.
+function M.ranges(first, last, selectedRow, rows, buffer)
+  if rows <= 0 then
+    return {}
+  end
+  buffer = buffer or 1
+  local list = { { first, last } }
+  if selectedRow ~= nil and selectedRow >= 1 and selectedRow <= rows then
+    table.insert(list, { math.max(1, selectedRow - buffer), math.min(rows, selectedRow + buffer) })
+  end
+  table.sort(list, function(a, b)
+    return a[1] < b[1]
+  end)
+  local out = {}
+  for _, r in ipairs(list) do
+    local prev = out[#out]
+    if prev ~= nil and r[1] <= prev[2] + 1 then
+      prev[2] = math.max(prev[2], r[2])
+    else
+      table.insert(out, { r[1], r[2] })
+    end
+  end
+  return out
+end
+
 -- Item index range (1-based, inclusive) covered by rows [first, last].
 function M.itemRange(first, last, columns, total)
   local a = (first - 1) * columns + 1
