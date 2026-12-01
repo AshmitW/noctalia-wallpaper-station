@@ -70,7 +70,7 @@ local function select(i)
 end
 
 local function gridNode()
-  local _, _, gridW, _, cols, cardW, rowH = geometry()
+  local _, _, _, _, cols, cardW, rowH = geometry()
   local message = common.status(model)
   if model.total == 0 then
     model.request(0, cols * 6)
