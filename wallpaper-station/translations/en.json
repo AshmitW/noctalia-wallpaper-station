@@ -657,8 +657,12 @@
     "resolution": "Resolution",
     "preset": "Preset",
     "next": "Next change",
-    "clicks": "Mouse",
-    "clicks_value": "Click opens · right-click next wallpaper · scroll next/previous"
+    "click": "Click",
+    "click_value": "Open",
+    "right_click": "Right-click",
+    "right_click_value": "Next wallpaper",
+    "scroll": "Scroll",
+    "scroll_value": "Next or previous"
   },
   "layer": {
     "keys_hint": "Type to search · Enter applies · in an empty field: . or > next, , or < previous · Tab to × and Enter closes",
@@ -718,8 +722,7 @@
     "other_tools": "Also running: {tools}. It can cover or hide this plugin's wallpaper; stop it, then use restore."
   },
   "tile": {
-    "rotation_off": "Rotation off",
-    "paused": "{preset} · paused"
+    "rotation_off": "Rotation off"
   },
   "hint": {
     "peek_close": "Space or click to close · Esc closes the panel",

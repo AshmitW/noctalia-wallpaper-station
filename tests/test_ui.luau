@@ -1218,3 +1218,16 @@ T.test("the Status screen re-measures the cache when it opens and while it shows
   T.ok(after > finds, "measured again while Status shows")
   T.ok(coreEnv ~= nil)
 end)
+
+T.test("widget tooltip rows and the tile label stay short enough not to truncate", function()
+  local core, _, coreEnv = bootBoth(3, { rotation_enabled = true })
+  T.entry("widget.luau", stub.entryGlobals("widget"))
+  for _, r in ipairs(stub.barTooltip) do
+    T.ok(#tostring(r[2]) <= 24, "tooltip value fits: " .. tostring(r[2]))
+  end
+  T.entry("tile.luau", stub.entryGlobals("shortcut"))
+  coreEnv.onIpc("pause", "")
+  coreEnv.update()
+  T.eq(stub.tileLabel, "status.paused")
+  T.ok(core ~= nil)
+end)

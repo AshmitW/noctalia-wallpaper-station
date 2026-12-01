@@ -39,7 +39,10 @@ local function render()
   elseif st.paused then
     table.insert(rows, { tr("widget.next"), tr("status.paused") })
   end
-  table.insert(rows, { tr("widget.clicks"), tr("widget.clicks_value") })
+  -- One short row per gesture: a single long row was cut off in the tooltip.
+  table.insert(rows, { tr("widget.click"), tr("widget.click_value") })
+  table.insert(rows, { tr("widget.right_click"), tr("widget.right_click_value") })
+  table.insert(rows, { tr("widget.scroll"), tr("widget.scroll_value") })
   barWidget.setTooltip(rows)
 end
 

@@ -16,7 +16,8 @@ local function render()
   if not enabled then
     label = util.tr("tile.rotation_off")
   elseif st.paused then
-    label = util.tr("tile.paused", { preset = util.tr("preset." .. tostring(st.preset or "local")) })
+    -- The tile fits about ten characters; the inactive state already shows it is paused.
+    label = util.tr("status.paused")
   else
     label = util.tr("preset." .. tostring(st.preset or "local"))
   end
