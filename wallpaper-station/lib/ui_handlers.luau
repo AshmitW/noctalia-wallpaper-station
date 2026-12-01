@@ -170,6 +170,12 @@ function M.extend(core, h)
       core.keep(ref)
     end
   end
+  h["open-url"] = function(args)
+    -- core.openUrl only opens wallhaven.cc addresses.
+    if type(args.url) == "string" then
+      core.openUrl(args.url)
+    end
+  end
   h["never-item"] = function(args)
     local ref = refFrom(args)
     if ref then

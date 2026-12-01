@@ -235,7 +235,7 @@ local function gridNode()
         ui.label({ text = tr("status.loading"), color = theme.colors.muted }),
       })
     end
-    return ui.column({ key = "grid-empty", width = gridWidth() }, { dialogs.empty(model.empty or "no_results") })
+    return ui.column({ key = "grid-empty", width = gridWidth() }, { dialogs.emptyFor(model, model.empty or "no_results") })
   end
   local first, last, cols, rows = requestVisible()
   local _, cardW, rowH = layout()

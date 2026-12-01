@@ -185,6 +185,15 @@ function M.new(sender, onChange)
     self.reset()
   end
 
+  -- Wallhaven's bot check answers `like:` searches with 403; the website still has them.
+  function self.similarUrl()
+    local id = self.query.tab == "wallhaven" and self.query.wh and self.query.wh.like
+    if util.isValidId(id) then
+      return "https://wallhaven.cc/search?q=like:" .. id
+    end
+    return nil
+  end
+
   function self.filterHue(hue)
     if self.query.tab == "wallhaven" then
       self.setWh("colors", hue)

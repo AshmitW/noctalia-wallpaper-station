@@ -70,7 +70,7 @@ local function gridNode()
     model.request(0, cols * 6)
   end
   if message then
-    return ui.column({ width = gridW, flexGrow = 1 }, { dialogs.empty(model.empty or (model.loading and "loading" or "no_results")) })
+    return ui.column({ width = gridW, flexGrow = 1 }, { dialogs.emptyFor(model, model.empty or (model.loading and "loading" or "no_results")) })
   end
   local rows = virtual.rowCount(model.total, cols)
   local first, last = virtual.window(st.scrollOffset, st.viewport, rowH, rows, 1)

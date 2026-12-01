@@ -456,10 +456,13 @@
     "auth": "Wallhaven rejected the API key. Check it in settings.",
     "rate_limited": "Wallhaven asked us to slow down. Trying again shortly.",
     "action": {
-      "no_results": "Clear filters"
+      "no_results": "Clear filters",
+      "open_similar": "Open on wallhaven.cc"
     },
     "loading": "Loading…",
-    "no_favorites": "No favorites yet. Use Favorite (or f) on any wallpaper."
+    "no_favorites": "No favorites yet. Use Favorite (or f) on any wallpaper.",
+    "http_403": "Wallhaven blocked this search (its bot check). Try again later or open it on wallhaven.cc.",
+    "error": "Wallhaven returned an error ({code}). Try again later."
   },
   "error": {
     "network": "Network error",
@@ -474,7 +477,8 @@
     "http_500": "Wallhaven server error",
     "invalid_collection": "Invalid collection",
     "untrusted_url": "Untrusted address",
-    "download_failed": "Download failed"
+    "download_failed": "Download failed",
+    "http_403": "Blocked by Wallhaven's bot check"
   },
   "reason": {
     "no_awww": "Install awww to play GIFs: sudo dnf install awww",

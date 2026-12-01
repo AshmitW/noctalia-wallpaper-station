@@ -282,6 +282,31 @@ T.test("favoriting over IPC updates an open Favorites tab, which explains how to
   T.eq(result.items[1].path, path)
 end)
 
+T.test("a blocked Find similar search reads as a sentence and offers the website", function()
+  bootBoth(3, {})
+  stub.commands["xdg-open"] = true
+  local dialogs = T.plugin("lib/ui/dialogs.luau")
+  local modelLib = T.plugin("lib/ui/model.luau")
+  local model = modelLib.new("test", function() end)
+  model.findSimilar({ id = "wallhaven:k8rw5d", kind = "wallhaven", whId = "k8rw5d" })
+  T.eq(model.similarUrl(), "https://wallhaven.cc/search?q=like:k8rw5d")
+  local button = stub.find(dialogs.emptyFor(model, "http_403"), function(n)
+    return n.type == "button"
+  end)[1]
+  T.eq(button.props.text, "empty.action.open_similar")
+  button.props.onClick()
+  local runs = stub.calls("run")
+  T.eq(runs[#runs].a, { "xdg-open", "https://wallhaven.cc/search?q=like:k8rw5d" })
+  noctalia.state.set("cmd", { id = "g:bad", sender = "grid", verb = "open-url", args = { url = "https://evil.example/x" } })
+  T.eq(#stub.calls("run"), #runs, "other hosts are never opened")
+  local label = stub.find(dialogs.empty("http_429"), function(n)
+    return n.type == "label"
+  end)[1]
+  T.eq(label.props.text, "empty.error{code=http_429}", "an unknown code falls back to a sentence")
+  model.setTab("local")
+  T.eq(model.similarUrl(), nil)
+end)
+
 T.test("scrolling moves the window and keeps total height", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true

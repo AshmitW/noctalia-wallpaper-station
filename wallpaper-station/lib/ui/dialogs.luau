@@ -91,10 +91,19 @@ function M.message(title, body, buttons)
   }, 460))
 end
 
-function M.empty(kind, onAction)
-  local text = tr("empty." .. tostring(kind))
+-- opts.actionLabel overrides the button text for onAction.
+function M.empty(kind, onAction, opts)
+  opts = opts or {}
+  local key = "empty." .. tostring(kind)
+  local text = tr(key)
+  -- Any error code without its own text (http_429, http_503, ...) still reads as a sentence.
+  if text == key then
+    text = tr("empty.error", { code = tostring(kind) })
+  end
   local button = nil
-  if kind == "no_folders" or kind == "no_key" or kind == "auth" then
+  if opts.actionLabel and onAction then
+    button = ui.button({ text = opts.actionLabel, variant = "outline", onClick = onAction })
+  elseif kind == "no_folders" or kind == "no_key" or kind == "auth" then
     button = ui.button({ text = tr("action.open_settings"), variant = "primary", onClick = function()
       noctalia.openSettings()
     end })
@@ -109,6 +118,17 @@ function M.empty(kind, onAction)
     table.insert(children, button)
   end
   return ui.column({ flexGrow = 1, gap = 10, align = "center", justify = "center" }, children)
+end
+
+-- Empty state for a results view: a failed Find similar offers the website instead.
+function M.emptyFor(model, kind)
+  local url = kind ~= "no_results" and kind ~= "loading" and model.similarUrl() or nil
+  if url then
+    return M.empty(kind, function()
+      model.send("open-url", { url = url })
+    end, { actionLabel = tr("empty.action.open_similar") })
+  end
+  return M.empty(kind)
 end
 
 return M
