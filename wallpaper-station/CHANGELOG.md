@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- Thumbnails can no longer be poisoned for a session: every image path is checked (present and not empty) when the view is built, a thumbnail deleted since it was shown falls back to the placeholder, views are refreshed after a cache Clear, and a closed panel or layer leaves no image paths for Noctalia to load again later.
+- Portrait (and square) monitors get pictures of their shape even in a library of thousands with few such pictures and most sizes not measured: rotation keeps shape buckets and prefers sources that have the monitor's shape.
+- The action menu has one highlight colour, and a key press is not overridden by a resting pointer.
+- With four or more monitors the per-monitor button reads "Apply here".
+
 ## 0.11.0
 
 - Thumbnails no longer stay blank. Noctalia remembers a failed image path for the life of the shell, and cached thumbnails reused the same names in every session, so a path once loaded while missing stayed blank on later runs. Cached file names now carry a per-cache token that changes with a new or cleared cache, and an empty file is never shown.
