@@ -112,6 +112,21 @@ function M.fitScore(item, output)
   return 1
 end
 
+-- fitScore, with -1 for the opposite orientation (portrait on a landscape output), so
+-- rotation can leave those for last.
+function M.orientedFit(item, output)
+  local score = M.fitScore(item, output)
+  if score > 0 or item == nil or output == nil or not item.width or not item.height or not output.width then
+    return score
+  end
+  local itemPortrait = item.height > item.width
+  local outPortrait = output.height > output.width
+  if itemPortrait ~= outPortrait and item.width ~= item.height then
+    return -1
+  end
+  return 0
+end
+
 M.STANDARD_RATIOS = { { 16, 9 }, { 16, 10 }, { 21, 9 }, { 32, 9 }, { 48, 9 }, { 4, 3 }, { 5, 4 }, { 3, 2 }, { 9, 16 }, { 10, 16 }, { 9, 18 } }
 
 -- Wallhaven only knows common ratios; 1366x768 or 3440x1440 map to the closest one.

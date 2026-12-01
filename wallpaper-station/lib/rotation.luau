@@ -106,20 +106,29 @@ function M.pickItem(candidates, opts)
     end
     return true
   end
-  for _, strict in ipairs({ true, false }) do
-    local best, bestScore = {}, -1
-    for _, it in ipairs(candidates) do
-      if eligible(it, strict) then
-        local score = opts.fit and opts.fit(it) or 0
-        if score > bestScore then
-          best, bestScore = { it }, score
-        elseif score == bestScore then
-          table.insert(best, it)
+  -- Orientation wins over recency: an image shown recently beats a fresh one of the wrong
+  -- orientation (fit -1), which is only used when nothing else is left. Within a tier the
+  -- best fit wins.
+  local scores = {}
+  for _, it in ipairs(candidates) do
+    scores[it] = opts.fit and opts.fit(it) or 0
+  end
+  for _, minScore in ipairs({ 0, -math.huge }) do
+    for _, strict in ipairs({ true, false }) do
+      local best, bestScore = {}, -math.huge
+      for _, it in ipairs(candidates) do
+        local score = scores[it]
+        if score >= minScore and eligible(it, strict) then
+          if score > bestScore then
+            best, bestScore = { it }, score
+          elseif score == bestScore then
+            table.insert(best, it)
+          end
         end
       end
-    end
-    if #best > 0 then
-      return best[rng(1, #best)]
+      if #best > 0 then
+        return best[rng(1, #best)]
+      end
     end
   end
   return nil

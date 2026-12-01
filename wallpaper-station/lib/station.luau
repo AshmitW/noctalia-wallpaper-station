@@ -136,7 +136,7 @@ function M.new(ctx)
       exclude = exclude,
       rng = ctx.rngInt,
       fit = function(it)
-        return outputs.fitScore(it, out)
+        return outputs.orientedFit(it, out)
       end,
     })
     if item ~= nil then

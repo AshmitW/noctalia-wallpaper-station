@@ -84,6 +84,26 @@ T.test("no-repeat memory excludes recent items while alternatives exist", functi
   T.eq(rotation.pickItem({ { id = "a" } }, { memory = all, rng = int }).id, "a", "falls back when everything is recent")
 end)
 
+T.test("a portrait image never lands on a landscape output while landscape ones exist", function()
+  local outputs = T.plugin("lib/outputs.luau")
+  local _, int = lcg(7)
+  local out = { width = 1920, height = 1080 }
+  local cands = { { id = "land", width = 1920, height = 1080 }, { id = "portrait", width = 1080, height = 1920 } }
+  local recent = rotation.newMemory({ "land" }, 10)
+  for _ = 1, 20 do
+    local it = rotation.pickItem(cands, { memory = recent, rng = int, fit = function(i)
+      return outputs.orientedFit(i, out)
+    end })
+    T.eq(it.id, "land", "the recently shown landscape image beats the fresh portrait one")
+  end
+  T.eq(outputs.orientedFit({ width = 1080, height = 1920 }, out), -1)
+  T.eq(outputs.orientedFit({ width = 1000, height = 1000 }, out), 0, "square is fine either way")
+  T.eq(outputs.orientedFit({}, out), 0, "unknown size is not penalized")
+  T.eq(rotation.pickItem({ cands[2] }, { memory = recent, rng = int, fit = function(i)
+    return outputs.orientedFit(i, out)
+  end }).id, "portrait", "used when nothing else is left")
+end)
+
 T.test("pickItem prefers better fit and honors exclude", function()
   local _, int = lcg(9)
   local cands = { { id = "p", fitv = 0 }, { id = "q", fitv = 2 }, { id = "r", fitv = 2 } }
