@@ -1125,3 +1125,37 @@ T.test("a Wallhaven card shows its thumbnail as soon as the file exists, even wi
   T.eq(node.type, "image")
   T.eq(node.props.path, "/c/wallhaven/thumbs/abc.jpg")
 end)
+
+-- Layout: a label in a dialog card without a wrap width measures as one line and the card
+-- ends up shorter than its content (report 6, L1).
+local function cardLabelsFit(tree, cardWidth)
+  local bad = {}
+  for _, cardNode in ipairs(stub.find(tree, function(n)
+    return n.type == "column" and n.props.width == cardWidth
+  end)) do
+    for _, l in ipairs(stub.find(cardNode, function(n)
+      return n.type == "label"
+    end)) do
+      if l.props.maxWidth == nil and l.props.width == nil and l.props.flexGrow ~= 1 then
+        table.insert(bad, tostring(l.props.text))
+      end
+    end
+  end
+  return bad
+end
+
+T.test("dialog cards size to their content: every label in them has a wrap width", function()
+  local core, grid = bootBoth(3, { library_folders = { "/home/test/Pictures/Wallpapers", "/home/test/a/very/long/folder/name/that/wraps", "/mnt/storage/wallpapers/collection" } })
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  T.ok(stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.text == "firstrun.done" end)[1] ~= nil, "welcome card shown")
+  T.eq(cardLabelsFit(stub.lastTree, 560), {}, "welcome card")
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("wallhaven")
+  stub.flush()
+  stub.byKey(stub.lastTree, "save-search").props.onClick()
+  T.eq(cardLabelsFit(stub.lastTree, 460), {}, "save this search")
+  grid.onKey("Escape", true)
+end)

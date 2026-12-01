@@ -24,4 +24,23 @@ function M.normalize(node)
   return node
 end
 
+-- A wrapping label inside a fixed-width card is measured before the card hands it a width,
+-- so it measures as one line and the card comes out shorter than its content (buttons hung
+-- below the welcome card). Giving every label in the card's column its inner width as
+-- maxWidth makes measure and paint wrap the same way. Columns are followed; rows are not
+-- (a label sharing a row has less than the full width).
+function M.fitText(children, innerWidth)
+  for _, child in ipairs(children or {}) do
+    if type(child) == "table" and type(child.props) == "table" then
+      if child.type == "label" and child.props.maxWidth == nil and child.props.width == nil then
+        child.props.maxWidth = innerWidth
+      elseif child.type == "column" and child.props.width == nil then
+        local pad = (child.props.padding or 0) * 2
+        M.fitText(child.children, innerWidth - pad)
+      end
+    end
+  end
+  return children
+end
+
 return M

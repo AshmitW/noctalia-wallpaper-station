@@ -434,7 +434,8 @@ local function menuNode()
   end }))
   table.insert(buttons, ui.label({ key = "menu-hint", text = tr("hint.menu_close"), fontSize = theme.font.small, color = theme.colors.muted }))
   return ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
-    ui.column({ width = 320, gap = 2, padding = 12, radius = theme.radius(12), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, buttons),
+    ui.column({ width = 320, gap = 2, padding = 12, radius = theme.radius(12), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 },
+      uiTree.fitText(buttons, 320 - 24)),
   })
 end
 

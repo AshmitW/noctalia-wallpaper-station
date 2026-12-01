@@ -2,13 +2,20 @@
 local theme = require("./theme.luau")
 local toolbar = require("./toolbar.luau")
 local util = require("../util.luau")
+local uiTree = require("./tree.luau")
 
 local M = {}
 local tr = util.tr
 
+M.CARD_PAD = 18
+
+-- Dialog card: fixed width, height from its content (see tree.fitText).
 local function card(children, width)
-  return ui.column({ width = width or 560, gap = 10, padding = 18, radius = theme.radius(14), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, children)
+  width = width or 560
+  return ui.column({ width = width, gap = 10, padding = M.CARD_PAD, radius = theme.radius(14), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 },
+    uiTree.fitText(children, width - M.CARD_PAD * 2))
 end
+M.card = card
 
 local function centered(node)
   return ui.column({ flexGrow = 1, align = "center", justify = "center" }, { node })

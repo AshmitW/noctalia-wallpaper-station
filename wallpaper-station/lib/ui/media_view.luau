@@ -2,6 +2,7 @@
 local theme = require("./theme.luau")
 local util = require("../util.luau")
 local convert = require("../convert.luau")
+local dialogs = require("./dialogs.luau")
 
 local M = {}
 local tr = util.tr
@@ -11,7 +12,7 @@ local DITHERS = { "sierra2_4a", "bayer", "none" }
 local POSITIONS = { "center", "top", "bottom", "left", "right" }
 
 local function card(children, width)
-  return ui.column({ width = width or 760, gap = 10, padding = 18, radius = theme.radius(14), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, children)
+  return dialogs.card(children, width or 760)
 end
 
 local function field(label, control)
