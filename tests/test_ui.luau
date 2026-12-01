@@ -1354,3 +1354,17 @@ T.test("N1: cache file names change after the cache is cleared or deleted, so No
   cacheLib.checkEpoch(core.cacheDir())
   T.ok(core.remote.thumbPath(ref) ~= mid)
 end)
+
+T.test("N2: the menu backdrop uses the theme scrim, and hovering an entry moves the one highlight", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  grid.onKey("period", true)
+  T.eq(stub.byKey(stub.lastTree, "overlay").props.fill, "scrim/0.55")
+  stub.byKey(stub.lastTree, "m-favorite").props.onHover("true", "m-favorite")
+  local hot = stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.variant == "secondary" end)
+  T.eq(#hot, 1, "exactly one highlighted entry")
+  T.eq(hot[1].props.key, "m-favorite")
+end)

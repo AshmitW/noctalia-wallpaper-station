@@ -427,8 +427,22 @@ local function menuNode()
     else
       -- The keyboard highlight (j/k or arrows, Return) is drawn as the filled button.
       local hot = actions[ui_.menuIndex] ~= nil and actions[ui_.menuIndex].id == item.id
+      -- One highlight: hovering an entry moves the keyboard highlight to it, so the hovered
+      -- and the highlighted entry are always the same.
+      local actionIndex = nil
+      for ai, a in ipairs(actions) do
+        if a.id == item.id then
+          actionIndex = ai
+        end
+      end
       table.insert(buttons, ui.button({ key = "m-" .. item.id, text = item.label, enabled = item.enabled ~= false,
         variant = hot and "secondary" or "ghost", contentAlign = "start",
+        onHover = function(state)
+          if state == "true" and actionIndex and ui_.menuIndex ~= actionIndex then
+            ui_.menuIndex = actionIndex
+            render()
+          end
+        end,
         onClick = function()
           ui_.menu = false
           onMenuAction(item.id)
@@ -456,7 +470,7 @@ local function overlaid(node, onScrim)
   body.props.flexGrow = 0
   return ui.column({ key = "overlay-wrap", height = BODY_H, clip = true }, {
     body,
-    ui.column({ key = "overlay", height = BODY_H, translateY = -BODY_H, fill = "#000000/0.45", align = "center", justify = "center",
+    ui.column({ key = "overlay", height = BODY_H, translateY = -BODY_H, fill = theme.colors.scrim .. "/0.55", align = "center", justify = "center",
       radius = theme.radius(12), onClick = onScrim }, { node }),
   })
 end
