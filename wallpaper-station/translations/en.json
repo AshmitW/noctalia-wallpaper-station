@@ -516,7 +516,9 @@
     "add_collection": "Add collection",
     "summary": "Every {interval} min · {scope} · colors from {monitor}. Change these in settings.",
     "picks_locked": "Built in. Switch it off to stop using picks; remove single picks from the Picks tab.",
-    "folder_in_settings": "From the Library folders setting. Remove it there (opens settings)."
+    "folder_in_settings": "From the Library folders setting. Remove it there (opens settings).",
+    "restore_custom": "Bring back the source switches and weights you set before choosing a preset",
+    "skip_tip": "Drop it from Up next. It counts as recently shown, so it will not be picked again soon."
   },
   "save_search": {
     "title": "Save this search",
@@ -615,7 +617,11 @@
     "gif_ram_body": "awww may use about {mb} MB for this GIF.",
     "restore_cache_title": "Wallpaper left in the plugin cache",
     "restore_cache_body": "Noctalia still points at {files} in the plugin cache. Set a save folder, or pick another wallpaper before clearing the cache.",
-    "hidden_title": "Hidden from rotation and browsing"
+    "hidden_title": "Hidden from rotation and browsing",
+    "no_prev_title": "No earlier wallpaper",
+    "no_prev_body": "Previous goes back through History, and this is the oldest entry.",
+    "no_custom_title": "No custom setup to restore",
+    "no_custom_body": "Custom brings back the source switches you set by hand before choosing a preset; none were saved."
   },
   "widget": {
     "current": "Current",

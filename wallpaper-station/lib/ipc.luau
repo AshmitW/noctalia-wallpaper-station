@@ -143,8 +143,8 @@ M.verbs = {
   resume = noArgs,
   ["toggle-pause"] = noArgs,
   preset = function(tokens)
-    if #tokens ~= 1 or not util.contains(M.PRESETS, tokens[1]) then
-      return nil, "usage: preset local|wallhaven|mixed"
+    if #tokens ~= 1 or not (util.contains(M.PRESETS, tokens[1]) or tokens[1] == "custom") then
+      return nil, "usage: preset local|wallhaven|mixed|custom"
     end
     return { preset = tokens[1] }
   end,

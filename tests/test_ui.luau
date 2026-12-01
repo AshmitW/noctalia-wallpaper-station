@@ -952,6 +952,10 @@ T.test("rotation folders: added ones can be removed, configured ones point to se
   T.eq(stub.byKey(stub.lastTree, "rm-" .. configured.id).props.glyph, "settings")
   T.eq(stub.byKey(stub.lastTree, "rm-picks").props.enabled, false)
   stub.byKey(stub.lastTree, "rm-" .. extra.id).props.onClick()
+  T.eq(#core.state.data.extraFolders, 1, "the first click only asks")
+  stub.byKey(stub.lastTree, "rm-no-" .. extra.id).props.onClick()
+  stub.byKey(stub.lastTree, "rm-" .. extra.id).props.onClick()
+  stub.byKey(stub.lastTree, "rm-yes-" .. extra.id).props.onClick()
   for _, src in ipairs(core.state.data.rotation.sources) do
     T.ok(src.path ~= "/home/test/More", "the added folder is gone")
   end
@@ -982,4 +986,31 @@ T.test("History cards for files outside the library get a size and a thumbnail",
     end
   end
   T.ok(thumbRun, "a thumbnail is made for it")
+end)
+
+T.test("a preset can be undone with Custom, and Previous says when there is nothing earlier", function()
+  local core, grid, coreEnv = bootBoth(3, { rotation_enabled = true })
+  core.state.data.ui.firstRunDone = true
+  local srcs = core.state.data.rotation.sources
+  for _, src in ipairs(srcs) do
+    core.run({ verb = "source-update", args = { id = src.id, weight = 17, enabled = true } })
+  end
+  core.publishStatus()
+  T.eq(core.state.data.rotation.preset, "custom")
+  coreEnv.onIpc("preset", "mixed")
+  T.eq(srcs[1].weight, 50, "Mixed resets weights")
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  stub.byKey(stub.lastTree, "preset-custom").props.onClick()
+  T.eq(srcs[1].weight, 17, "Custom brings the hand-set weight back")
+  T.eq(core.state.data.rotation.preset, "custom")
+  core.publishStatus()
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "rot-prev").props.enabled, false, "nothing earlier in History")
+  coreEnv.onIpc("prev", "")
+  local n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.no_prev_title")
+  coreEnv.onIpc("preset", "bogus")
+  T.ok(true)
 end)

@@ -49,10 +49,27 @@ function M.sourceRow(model, src, counts)
       tooltip = tr("rotation.folder_in_settings"), onClick = function()
         noctalia.openSettings()
       end }))
+  elseif M.confirmRemove == src.id then
+    -- Removing loses the source's settings, so it takes a second click.
+    table.insert(right, ui.button({ key = "rm-yes-" .. src.id, text = tr("action.remove"), glyph = "trash", variant = "destructive", controlSize = "sm",
+      onClick = function()
+        M.confirmRemove = nil
+        model.send("source-remove", { id = src.id })
+      end }))
+    table.insert(right, ui.button({ key = "rm-no-" .. src.id, text = tr("action.cancel"), variant = "ghost", controlSize = "sm",
+      onClick = function()
+        M.confirmRemove = nil
+        if M.rerender then
+          M.rerender()
+        end
+      end }))
   else
     table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "trash", variant = "ghost", controlSize = "sm", tooltip = tr("action.remove"),
       onClick = function()
-        model.send("source-remove", { id = src.id })
+        M.confirmRemove = src.id
+        if M.rerender then
+          M.rerender()
+        end
       end }))
   end
   return ui.row({ key = "src-" .. src.id, gap = 10, align = "center" }, {
@@ -94,7 +111,7 @@ function M.queueList(model)
         ui.label({ text = slot == "*" and tr("rotation.all_outputs") or slot, width = 70, fontSize = theme.font.small, color = theme.colors.muted }),
         ui.label({ text = util.basename(e.path or e.id or ""), flexGrow = 1, maxLines = 1, fontSize = theme.font.small }),
         ui.label({ text = tr("queue." .. tostring(e.state)), fontSize = theme.font.small, color = e.state == "failed" and theme.colors.error or theme.colors.muted }),
-        ui.button({ text = tr("action.skip"), controlSize = "sm", variant = "ghost", onClick = function()
+        ui.button({ text = tr("action.skip"), controlSize = "sm", variant = "ghost", tooltip = tr("rotation.skip_tip"), onClick = function()
           model.send("skip-queued", { slot = slot, id = e.id })
         end }),
       }))
@@ -108,6 +125,7 @@ end
 
 -- local UI state lives in `view` (owned by the layout): addFolderText, showCollections.
 function M.render(model, view)
+  M.rerender = view.rerender
   local st = model.status()
   local presets = {}
   for _, p in ipairs({ "local", "wallhaven", "mixed" }) do
@@ -115,15 +133,22 @@ function M.render(model, view)
       model.send("preset", { preset = p })
     end, { key = "preset-" .. p }))
   end
-  if st.preset == "custom" then
-    table.insert(presets, toolbar.chip(tr("preset.custom"), true, function() end, { key = "preset-custom" }))
+  -- Custom is the hand-set state: shown while active, or after a preset replaced it, when a
+  -- click brings the hand-set switches and weights back.
+  if st.preset == "custom" or st.hasCustom then
+    table.insert(presets, toolbar.chip(tr("preset.custom"), st.preset == "custom", function()
+      if st.preset ~= "custom" then
+        model.send("preset", { preset = "custom" })
+      end
+    end, { key = "preset-custom", tooltip = st.preset ~= "custom" and tr("rotation.restore_custom") or nil }))
   end
   table.insert(presets, ui.spacer({ flexGrow = 1 }))
   table.insert(presets, ui.button({ text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
     controlSize = "sm", variant = "outline", onClick = function()
       model.send("toggle-pause", {})
     end }))
-  table.insert(presets, ui.button({ text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline", onClick = function()
+  table.insert(presets, ui.button({ key = "rot-prev", text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline",
+    enabled = st.canPrev ~= false, tooltip = st.canPrev == false and tr("notify.no_prev_body") or nil, onClick = function()
     model.send("prev", {})
   end }))
   table.insert(presets, ui.button({ text = tr("action.next"), glyph = "player-skip-forward", controlSize = "sm", variant = "primary", onClick = function()
@@ -182,7 +207,9 @@ function M.render(model, view)
       addFolder(view.addFolderText or "")
     end }),
     ui.button({ text = tr("rotation.add_search"), glyph = "search", controlSize = "sm", tooltip = tr("rotation.add_search_tip"), onClick = function()
-      model.send("source-add", { kind = "search", query = model.query.text, wh = model.query.wh })
+      -- The Wallhaven tab's own text, whichever tab is showing now.
+    local text = model.query.tab == "wallhaven" and model.searchText() or ((model.query.texts or {}).wallhaven or "")
+    model.send("source-add", { kind = "search", query = text, wh = model.query.wh })
     end }),
     ui.button({ text = tr("rotation.add_collection"), glyph = "bookmarks", controlSize = "sm",
       enabled = model.feature("collections").ok, tooltip = (not model.feature("collections").ok) and tr(model.feature("collections").reason or "") or nil,

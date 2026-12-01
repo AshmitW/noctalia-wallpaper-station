@@ -714,9 +714,22 @@ function M.new(ctx)
     self.publish()
   end
 
+  -- A preset overwrites every source's switch (and, for Mixed, weight). Hand-set switches
+  -- are kept first, so the Custom chip or `preset custom` brings them back.
   function self.setPreset(name)
+    if name == "custom" then
+      self.restoreCustom()
+      return
+    end
     if not util.contains(rotation.PRESETS, name) then
       return
+    end
+    if rotation.detectPreset(data.rotation.sources) == "custom" then
+      local snap = {}
+      for _, src in ipairs(data.rotation.sources) do
+        snap[src.id] = { enabled = src.enabled == true, weight = src.weight }
+      end
+      data.rotation.customSnapshot = snap
     end
     data.rotation.preset = name
     rotation.applyPreset(data.rotation.sources, name)
@@ -724,6 +737,26 @@ function M.new(ctx)
     save()
     self.refill()
     self.publish()
+  end
+
+  function self.restoreCustom()
+    local snap = data.rotation.customSnapshot
+    if type(snap) ~= "table" then
+      return false
+    end
+    for _, src in ipairs(data.rotation.sources) do
+      local s = snap[src.id]
+      if s then
+        src.enabled = s.enabled
+        src.weight = s.weight or src.weight
+      end
+    end
+    data.rotation.preset = "custom"
+    self.queues = {}
+    save()
+    self.refill()
+    self.publish()
+    return true
   end
 
   function self.cyclePreset()
@@ -946,6 +979,8 @@ function M.new(ctx)
       dryRun = cfg("dry_run") == true,
       error = self.lastError,
       historyCursor = self.historyCursor,
+      canPrev = rotation.historyStep(data.history, self.historyCursor, 1) ~= nil,
+      hasCustom = type(rot.customSnapshot) == "table",
       conflict = cfg("rotation_enabled") and noctalia.getSetting("wallpaper.automation.enabled") == true,
     }
   end

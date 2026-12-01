@@ -116,7 +116,9 @@ function M.build(core)
     station.next(args.output)
   end
   h.prev = function(args)
-    station.prev(args.output)
+    if not station.prev(args.output) then
+      noctalia.notify(util.tr("notify.no_prev_title"), util.tr("notify.no_prev_body"))
+    end
   end
   h.pause = function()
     station.setPaused(true)
@@ -128,6 +130,12 @@ function M.build(core)
     station.setPaused(not data.rotation.paused)
   end
   h.preset = function(args)
+    if args.preset == "custom" then
+      if not station.restoreCustom() then
+        noctalia.notify(util.tr("notify.no_custom_title"), util.tr("notify.no_custom_body"))
+      end
+      return
+    end
     station.setPreset(args.preset)
   end
   h["cycle-preset"] = function()
