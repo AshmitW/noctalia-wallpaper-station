@@ -227,6 +227,8 @@ function M.extend(core, h)
     local ref = refFrom(args)
     if ref and ref.path and noctalia.fileExists(ref.path) then
       noctalia.revealPath(ref.path)
+    elseif ref then
+      core.notifyError(util.tr("action.reveal"), util.tr("notify.file_missing", { name = util.basename(ref.path or ref.id) }))
     end
   end
   h["open-source-item"] = function(args)
@@ -238,13 +240,33 @@ function M.extend(core, h)
       core.startCrop(ref, args.output)
     end
   end
+  -- A saved search is a rotation source: that is where it is used, shown and removed. The
+  -- same search twice is not added again.
+  local SEARCH_FIELDS = { "query", "categories", "sorting", "topRange", "atleast", "ratios", "colors" }
+  local function addSearch(search)
+    for _, src in ipairs(data.rotation.sources) do
+      if src.kind == "wallhaven_search" and type(src.search) == "table" then
+        local same = true
+        for _, f in ipairs(SEARCH_FIELDS) do
+          if (src.search[f] or "") ~= (search[f] or "") then
+            same = false
+          end
+        end
+        if same then
+          noctalia.notify(util.tr("notify.search_exists_title"), src.name or sources.describeSearch(search))
+          return false
+        end
+      end
+    end
+    local src = sources.newSearch(search)
+    station.addSource(src)
+    noctalia.notify(util.tr("notify.search_added_title"), src.name)
+    return true
+  end
   h["save-search"] = function(args)
     local search = M.searchFromState(args.name, args.query, args.wh)
     search.name = search.name or sources.describeSearch(search)
-    table.insert(data.savedSearches, search)
-    if args.addSource ~= false then
-      station.addSource(sources.newSearch(search))
-    end
+    addSearch(search)
     save()
   end
   h["source-add"] = function(args)
@@ -262,7 +284,7 @@ function M.extend(core, h)
       station.syncSources()
       core.rescan()
     elseif args.kind == "search" then
-      station.addSource(sources.newSearch(M.searchFromState(args.name, args.query, args.wh)))
+      addSearch(M.searchFromState(args.name, args.query, args.wh))
     elseif args.kind == "collection" then
       local user = cfg("wallhaven_username")
       if not util.isValidId(user) then
@@ -372,6 +394,10 @@ function M.extend(core, h)
   h.open = function(args)
     local layout = args.layout or cfg("default_layout") or "grid"
     if not util.contains(ipc.LAYOUTS, layout) then
+      layout = "grid"
+    end
+    -- The Rotation and Status screens only exist in the grid.
+    if args.tab == "rotation" or args.tab == "status" then
       layout = "grid"
     end
     local isOpen = layout == "grid" and gridIsOpen() or (layout ~= "grid" and core.openState[layout])

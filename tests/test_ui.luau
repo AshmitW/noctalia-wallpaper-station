@@ -336,11 +336,19 @@ T.test("each tab keeps its own search text, and Save this search uses the typed 
   field().props.onChange("mountain")
   stub.byKey(stub.lastTree, "save-search").props.onClick()
   local save = stub.find(stub.lastTree, function(n)
-    return n.type == "button" and n.props.text == "action.save"
+    return n.type == "button" and n.props.text == "save_search.add_to_rotation"
   end)[1]
   save.props.onClick()
-  local saved = core.state.data.savedSearches[#core.state.data.savedSearches]
-  T.eq(saved.query, "mountain", "the typed text is saved")
+  local srcs = core.state.data.rotation.sources
+  local saved = srcs[#srcs]
+  T.eq(saved.kind, "wallhaven_search")
+  T.eq(saved.search.query, "mountain", "the typed text is saved")
+  local n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.search_added_title")
+  core.run({ verb = "save-search", args = { query = "mountain", wh = core.state.data.ui.query.wh } })
+  T.eq(#core.state.data.rotation.sources, #srcs, "the same search is not added twice")
+  n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.search_exists_title")
   grid.onKey("Escape", true)
   grid.onKey("shift+ISO_Left_Tab", true)
   stub.flush()
@@ -1013,4 +1021,23 @@ T.test("a preset can be undone with Custom, and Previous says when there is noth
   T.eq(n[#n].a, "notify.no_prev_title")
   coreEnv.onIpc("preset", "bogus")
   T.ok(true)
+end)
+
+T.test("IPC mistakes and no-op actions say so", function()
+  local core, _, coreEnv = bootBoth(3, { default_layout = "deck", save_folder = "" })
+  coreEnv.onIpc("bogusverb", "")
+  local e = stub.calls("notifyError")
+  T.eq(e[#e].a, "notify.ipc_error_title")
+  coreEnv.onIpc("preset", "nope")
+  e = stub.calls("notifyError")
+  T.eq(e[#e].b, "preset: usage: preset local|wallhaven|mixed|custom", "a different error is not swallowed by the first")
+  coreEnv.onIpc("open", "rotation")
+  T.eq(#stub.calls("togglePanel"), 1, "open rotation opens the grid even with the deck as default")
+  T.eq(#stub.calls("layer.show"), 0)
+  core.keep({ id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", path = "/tmp/x.jpg" })
+  e = stub.calls("notifyError")
+  T.eq(e[#e].b, "notify.need_save_folder")
+  coreEnv.onIpc("save-cached", "")
+  e = stub.calls("notifyError")
+  T.eq(e[#e].a, "action.save_cached")
 end)

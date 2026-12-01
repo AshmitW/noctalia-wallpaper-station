@@ -63,17 +63,11 @@ function M.saveSearch(model, state, onClose)
         state.name = t
       end }),
     ui.row({ gap = 8 }, {
-      ui.toggle({ checked = state.addSource ~= false, onChange = function(v)
-        state.addSource = v == "true"
-      end }),
-      ui.label({ text = tr("save_search.add_to_rotation"), fontSize = theme.font.small }),
-    }),
-    ui.row({ gap = 8 }, {
       ui.spacer({ flexGrow = 1 }),
       ui.button({ text = tr("action.cancel"), variant = "ghost", onClick = onClose }),
-      ui.button({ text = tr("action.save"), variant = "primary", onClick = function()
+      ui.button({ text = tr("save_search.add_to_rotation"), variant = "primary", onClick = function()
         local text = model.searchText()
-        model.send("save-search", { name = state.name ~= "" and state.name or nil, query = text, wh = model.query.wh, addSource = state.addSource ~= false })
+        model.send("save-search", { name = state.name ~= "" and state.name or nil, query = text, wh = model.query.wh })
         onClose()
       end }),
     }),

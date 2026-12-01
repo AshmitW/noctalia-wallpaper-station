@@ -484,6 +484,7 @@ function M.extend(core, h)
       return
     end
     if ref.gif then
+      noctalia.notify(util.tr("action.crop"), util.tr("reason.crop_gif"))
       return
     end
     output = output or outputs.colorSource(core.outputsList(), cfg("color_source_output"))

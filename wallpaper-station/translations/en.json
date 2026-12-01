@@ -522,7 +522,7 @@
   },
   "save_search": {
     "title": "Save this search",
-    "body": "Saved searches can feed rotation. Purity in rotation follows the Rotation purity setting.",
+    "body": "The search becomes a rotation source: rotation picks from its results, and the Rotation screen lists it, where it can be switched off or removed. Purity in rotation follows the Rotation purity setting.",
     "name": "Name",
     "add_to_rotation": "Add to rotation"
   },
@@ -621,7 +621,14 @@
     "no_prev_title": "No earlier wallpaper",
     "no_prev_body": "Previous goes back through History, and this is the oldest entry.",
     "no_custom_title": "No custom setup to restore",
-    "no_custom_body": "Custom brings back the source switches you set by hand before choosing a preset; none were saved."
+    "no_custom_body": "Custom brings back the source switches you set by hand before choosing a preset; none were saved.",
+    "search_added_title": "Search added to rotation",
+    "search_exists_title": "This search is already in rotation",
+    "ipc_error_title": "Wallpaper Station did not understand the command",
+    "keep_local_title": "Already in your library",
+    "already_kept_title": "Already saved",
+    "need_save_folder": "Set a save folder in the plugin settings first.",
+    "file_missing": "{name} no longer exists."
   },
   "widget": {
     "current": "Current",

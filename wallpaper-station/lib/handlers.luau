@@ -33,18 +33,26 @@ function M.build(core)
   end
 
   -- Copies a ref into the save folder and registers the copy with the library.
-  function core.keep(ref, done)
+  -- opts.quiet: no "already saved" or "nothing to do" notes (restore and auto-save use it).
+  function core.keep(ref, done, opts)
+    opts = opts or {}
     done = done or function() end
     if ref == nil or ref.path == nil then
       done(false)
       return
     end
     if ref.kind == "local" then
+      if not opts.quiet then
+        noctalia.notify(util.tr("notify.keep_local_title"), util.basename(ref.path))
+      end
       done(true, ref.path)
       return
     end
     local folder = util.expand(cfg("save_folder") or "")
     if folder == "" then
+      if not opts.quiet then
+        core.notifyError(util.tr("notify.keep_failed"), util.tr("notify.need_save_folder"))
+      end
       done(false)
       return
     end
@@ -53,6 +61,9 @@ function M.build(core)
         core.notifyError(util.tr("notify.keep_failed"), util.basename(ref.path))
         done(false)
         return
+      end
+      if existed and not opts.quiet then
+        noctalia.notify(util.tr("notify.already_kept_title"), util.basename(dest))
       end
       if not existed then
         noctalia.notify(util.tr("notify.kept_title"), util.basename(dest))
@@ -71,7 +82,7 @@ function M.build(core)
     end
     local mode = cfg("auto_save")
     if mode == "all" or (mode == "wallhaven" and ref.kind == "wallhaven") then
-      core.keep(ref)
+      core.keep(ref, nil, { quiet = true })
     end
   end
 
@@ -211,6 +222,7 @@ function M.build(core)
   h["save-cached"] = function()
     local folder = util.expand(cfg("save_folder") or "")
     if folder == "" then
+      core.notifyError(util.tr("action.save_cached"), util.tr("notify.need_save_folder"))
       return
     end
     core.cache.refresh(function()
@@ -281,7 +293,7 @@ function M.build(core)
       elseif type(ref) == "table" and ref.kind == "wallhaven" and folder ~= "" then
         core.keep(ref, function(ok, dest)
           settle(t, ok and dest or nil)
-        end)
+        end, { quiet = true })
       elseif folder ~= "" then
         core.cache.copyTo(t.path, folder, util.basename(t.path), function(dest)
           settle(t, dest)

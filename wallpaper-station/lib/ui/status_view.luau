@@ -64,10 +64,18 @@ function M.render(model, view)
   local totals = usage.totals or {}
   local cacheRows = { kv(tr("status.cache_total"), util.humanBytes(usage.total or 0) .. " / " .. tostring(noctalia.getConfig("cache_max_mb")) .. " MB") }
   for _, cat in ipairs(CACHE_CATS) do
+    local cancel = view.confirmClear == cat and ui.button({ key = "clear-no-" .. cat, text = tr("action.cancel"), controlSize = "sm", variant = "ghost",
+      onClick = function()
+        view.confirmClear = nil
+        if view.rerender then
+          view.rerender()
+        end
+      end }) or ui.spacer({ width = 0 })
     table.insert(cacheRows, ui.row({ gap = 8, align = "center" }, {
       ui.label({ text = tr("cache." .. cat), width = 170, fontSize = theme.font.small, color = theme.colors.muted }),
       ui.label({ text = util.humanBytes(totals[cat] or 0), flexGrow = 1, fontSize = theme.font.small }),
-      ui.button({ text = view.confirmClear == cat and tr("action.confirm") or tr("action.clear"), controlSize = "sm",
+      cancel,
+      ui.button({ key = "clear-" .. cat, text = view.confirmClear == cat and tr("action.confirm") or tr("action.clear"), controlSize = "sm",
         variant = view.confirmClear == cat and "destructive" or "ghost",
         onClick = function()
           if view.confirmClear == cat then

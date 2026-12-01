@@ -489,6 +489,9 @@ render = function()
     toolbar.tabs(model, ui_.screen, function(screen)
       -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).
       closeDialog()
+      -- Pending confirmations (cache Clear, source Remove) do not survive leaving a screen.
+      ui_.view.confirmClear = nil
+      rotationView.confirmRemove = nil
       ui_.screen = screen
       render()
     end, middle),

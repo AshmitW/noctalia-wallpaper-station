@@ -426,7 +426,9 @@ core.run = runParsed
 function onIpc(event, payload)
   local parsed, err = ipc.parse(event, payload)
   if parsed == nil then
-    util.log("wallpaper-station: ignored IPC: " .. tostring(err))
+    -- `noctalia msg` shows nothing of what a plugin answers, so a rejected command is
+    -- reported where the user will see it.
+    core.notifyError(util.tr("notify.ipc_error_title"), tostring(err))
     return
   end
   runParsed(parsed)
