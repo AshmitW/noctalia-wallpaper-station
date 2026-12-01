@@ -212,8 +212,60 @@ function M.build(core)
       step()
     end)
   end
+  -- Hands the outputs back to Noctalia. A wallpaper Noctalia would keep pointing at inside
+  -- the plugin's cache (a Wallhaven download, a scaled GIF copy) breaks once the cache is
+  -- trimmed or cleared, so it is moved somewhere durable first: the original file for a
+  -- scaled copy, otherwise the save folder. Without a save folder it is left and reported.
   h.restore = function()
-    core.renderer.restoreSurfaces()
+    local root = core.cacheDir() .. "/"
+    local folder = util.expand(cfg("save_folder") or "")
+    local todo = {}
+    for _, o in ipairs(core.outputsList()) do
+      local p = noctalia.wallpaperPath(o.name)
+      if type(p) == "string" and util.startsWith(p, root) then
+        table.insert(todo, { output = o.name, path = p, ref = data.current[o.name] })
+      end
+    end
+    local left = {}
+    local remaining = #todo
+    local function finish()
+      core.renderer.restoreSurfaces()
+      if #left > 0 then
+        noctalia.notify(util.tr("notify.restore_cache_title"), util.tr("notify.restore_cache_body", { files = table.concat(left, ", ") }))
+      end
+    end
+    if remaining == 0 then
+      finish()
+      return
+    end
+    local function settle(t, dest)
+      if dest then
+        noctalia.setWallpaper(t.output, dest)
+      else
+        table.insert(left, util.basename(t.path))
+      end
+      remaining = remaining - 1
+      if remaining == 0 then
+        finish()
+      end
+    end
+    for _, t in ipairs(todo) do
+      local ref = t.ref
+      if type(ref) == "table" and ref.kind == "local" and ref.path and not util.startsWith(ref.path, root)
+        and noctalia.fileExists(ref.path) then
+        settle(t, ref.path)
+      elseif type(ref) == "table" and ref.kind == "wallhaven" and folder ~= "" then
+        core.keep(ref, function(ok, dest)
+          settle(t, ok and dest or nil)
+        end)
+      elseif folder ~= "" then
+        core.cache.copyTo(t.path, folder, util.basename(t.path), function(dest)
+          settle(t, dest)
+        end)
+      else
+        settle(t, nil)
+      end
+    end
   end
   h.selftest = function()
     require("./selftest.luau").run(core)

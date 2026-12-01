@@ -603,7 +603,9 @@
     "crop_failed": "Crop failed",
     "selftest_title": "Wallpaper Station self-test",
     "gif_ram_title": "Large GIF",
-    "gif_ram_body": "awww may use about {mb} MB for this GIF."
+    "gif_ram_body": "awww may use about {mb} MB for this GIF.",
+    "restore_cache_title": "Wallpaper left in the plugin cache",
+    "restore_cache_body": "Noctalia still points at {files} in the plugin cache. Set a save folder, or pick another wallpaper before clearing the cache."
   },
   "widget": {
     "current": "Current",
@@ -649,7 +651,7 @@
   },
   "crop": {
     "title": "Crop {name} for {output} ({w}x{h})",
-    "hint": "Drag the bright box to choose what stays. Apply saves a copy to the save folder and sets it."
+    "hint": "Drag the box to move it, scroll or use the slider to zoom. Apply saves a copy and sets it."
   },
   "job": {
     "running": "converting",
