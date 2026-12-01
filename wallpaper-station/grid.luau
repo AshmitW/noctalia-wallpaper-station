@@ -246,7 +246,8 @@ local function cardNode(index, cardW)
     width = cardW,
     selected = index == ui_.selected,
     showGif = noctalia.getConfig("show_gif_badges"),
-    tooltip = c and c.name or nil,
+    -- Pictures take no right-click (only buttons do), so the tooltip says where actions are.
+    tooltip = c and tr("card.tooltip", { name = c.name or "" }) or nil,
     onClick = function()
       ui_.searchActive = false
       if ui_.selected == index then
