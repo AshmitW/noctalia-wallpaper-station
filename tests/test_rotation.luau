@@ -98,7 +98,15 @@ T.test("a portrait image never lands on a landscape output while landscape ones 
   end
   T.eq(outputs.orientedFit({ width = 1080, height = 1920 }, out), -1)
   T.eq(outputs.orientedFit({ width = 1000, height = 1000 }, out), 0, "square is fine either way")
-  T.eq(outputs.orientedFit({}, out), 0, "unknown size is not penalized")
+  T.eq(outputs.orientedFit({}, out), outputs.UNKNOWN_FIT, "unknown size ranks between a fit and a wrong orientation")
+  local mixed = { { id = "new" }, { id = "wrong", width = 1080, height = 1920 }, { id = "ok", width = 2560, height = 1440 } }
+  local fit = function(i)
+    return outputs.orientedFit(i, out)
+  end
+  for _ = 1, 10 do
+    T.eq(rotation.pickItem(mixed, { rng = int, fit = fit }).id, "ok", "a measured fit beats an unmeasured image")
+    T.eq(rotation.pickItem({ mixed[1], mixed[2] }, { rng = int, fit = fit }).id, "new", "an unmeasured image beats a known wrong one")
+  end
   T.eq(rotation.pickItem({ cands[2] }, { memory = recent, rng = int, fit = function(i)
     return outputs.orientedFit(i, out)
   end }).id, "portrait", "used when nothing else is left")

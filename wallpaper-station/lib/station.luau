@@ -8,6 +8,8 @@ local renderer = require("./renderer.luau")
 local M = {}
 
 M.PICKS_PER_CALL = 1
+-- How many unmeasured picks one queue entry may try before it takes what it has.
+M.MEASURE_ATTEMPTS = 3
 
 M.CONFLICT_REPEAT_MS = 24 * 3600 * 1000
 
@@ -195,6 +197,11 @@ function M.new(ctx)
     return item
   end
 
+  local function unmeasured(item)
+    local lib = ctx.library and ctx.library.get and ctx.library.get(item.path)
+    return lib ~= nil and ctx.library.measure ~= nil and (tonumber(lib.width) == nil or tonumber(lib.height) == nil)
+  end
+
   local function needsAwww(path)
     return renderer.needsAwww(ctx.rendererMode(), path)
   end
@@ -219,20 +226,60 @@ function M.new(ctx)
     end
     local function afterLocal(path)
       if util.isGif(path) and needsAwww(path) and ctx.prepareGif then
+        -- Scaled GIF copies are large and slow to make: only the entry that is shown next
+        -- gets one now; the rest get theirs when they reach the head of the queue.
+        local q = self.queues[slot]
+        if q ~= nil and q[1] ~= entry then
+          entry.gifLater = true
+          finish(path)
+          return
+        end
         ctx.prepareGif(path, function()
           finish(path)
-        end)
+        end, slot ~= "*" and slot or nil)
       else
         finish(path)
       end
     end
+    -- A local pick nobody has measured yet (a folder just added) could be either
+    -- orientation: measure it first, and pick again when it turns out wrong for the output.
+    local attempts = 0
+    local function startLocal(it)
+      if not noctalia.fileExists(it.path) then
+        finish(nil, "missing file")
+        return
+      end
+      local lib = ctx.library and ctx.library.get and ctx.library.get(it.path)
+      local out = slotOutput(slot)
+      if lib == nil or out == nil or ctx.library.measure == nil or attempts >= M.MEASURE_ATTEMPTS
+        or (tonumber(lib.width) ~= nil and tonumber(lib.height) ~= nil) then
+        afterLocal(it.path)
+        return
+      end
+      attempts = attempts + 1
+      ctx.library.measure(lib, function()
+        if outputs.orientedFit(lib, out) == -1 then
+          local exclude = rotation.queueIds(self.queues[slot] or {})
+          exclude[it.id] = true
+          for _, ref in pairs(data.current) do
+            if type(ref) == "table" and ref.id then
+              exclude[ref.id] = true
+            end
+          end
+          local other = self.pickFor(slot, exclude)
+          if other ~= nil and other.kind == "local" then
+            util.debug("station: " .. tostring(it.id) .. " is the wrong orientation for " .. tostring(out.name) .. ", picking again")
+            entry.item = other
+            startLocal(other)
+            return
+          end
+        end
+        afterLocal(it.path)
+      end)
+    end
     local item = entry.item
     if item.kind == "local" then
-      if noctalia.fileExists(item.path) then
-        afterLocal(item.path)
-      else
-        finish(nil, "missing file")
-      end
+      startLocal(item)
     elseif ctx.fetchItem then
       ctx.fetchItem(item, function(path, err)
         if path then
@@ -244,6 +291,15 @@ function M.new(ctx)
       end)
     else
       finish(nil, "remote sources unavailable")
+    end
+  end
+
+  -- Starts the GIF copy for the entry that is now next in a slot's queue.
+  function self.prepareHead(slot)
+    local head = (self.queues[slot] or {})[1]
+    if head ~= nil and head.gifLater and head.path and ctx.prepareGif then
+      head.gifLater = nil
+      ctx.prepareGif(head.path, function() end, slot ~= "*" and slot or nil)
     end
   end
 
@@ -421,18 +477,19 @@ function M.new(ctx)
       local q = self.queues[slot] or {}
       self.queues[slot] = q
       local entry = rotation.queueTake(q)
+      self.prepareHead(slot)
       local ref = nil
       if entry ~= nil then
         ref = entry.item
         ref.path = entry.path or ref.path
       else
         local item = self.pickFor(slot, {})
-        if item ~= nil and item.kind == "local" then
+        if item ~= nil and item.kind == "local" and not unmeasured(item) then
           ref = item
         elseif item ~= nil then
           -- Nothing was prepared yet (first change, or the queues were just rebuilt after a
-          -- scope change): apply the remote pick as soon as it is downloaded instead of
-          -- leaving this change to the next tick.
+          -- scope change): apply a remote pick once it is downloaded, and an unmeasured
+          -- local one once its size is known, instead of leaving this change to the next tick.
           rotation.queuePush(q, item)
           local pending = q[#q]
           waitingRemote = true

@@ -113,14 +113,19 @@ function M.pickItem(candidates, opts)
     return true
   end
   -- Orientation wins over recency: an image shown recently beats a fresh one of the wrong
-  -- orientation (fit -1), which is only used when nothing else is left. Ranks, best first:
-  -- right orientation and not recent, right orientation, wrong orientation and not recent,
-  -- anything not excluded. Within the best rank the best fit wins. One pass over the list.
+  -- or an unknown orientation (fit below 0), which is only used when nothing else is left.
+  -- Ranks, best first: right orientation and not recent, right orientation, wrong or
+  -- unknown orientation and not recent, anything not excluded. Within the best rank the
+  -- best fit wins (unknown before wrong). One pass over the list.
   local function choose(list)
     local best, bestRank, bestScore = {}, 5, -math.huge
+    local unknown = 0
     for _, it in ipairs(list) do
       if eligible(it, false) then
         local score = opts.fit and opts.fit(it) or 0
+        if score < 0 and score > -1 then
+          unknown = unknown + 1
+        end
         local recent = not eligible(it, true)
         local rank = (score >= 0 and 1 or 3) + (recent and 1 or 0)
         if rank < bestRank or (rank == bestRank and score > bestScore) then
@@ -133,13 +138,16 @@ function M.pickItem(candidates, opts)
     if #best == 0 then
       return nil
     end
-    return best[rng(1, #best)], bestRank <= 2 and 0 or -math.huge
+    return best[rng(1, #best)], bestRank, bestScore, unknown
   end
   if #candidates <= M.PICK_SAMPLE then
     return (choose(candidates))
   end
-  -- A sample can miss every eligible item when most are excluded; a few more samples, then
-  -- the full list, which only happens in that rare case.
+  -- A sample can miss every good item when most are excluded or of the wrong orientation:
+  -- a few more samples keep the best seen, then the full list only when no sample had
+  -- anything eligible at all. A library nobody has measured yet (all sizes unknown) stays
+  -- on the cheap path.
+  local fallback, fbRank, fbScore = nil, 5, -math.huge
   for _ = 1, 4 do
     local sample, seen = {}, {}
     for _ = 1, M.PICK_SAMPLE do
@@ -149,10 +157,20 @@ function M.pickItem(candidates, opts)
         table.insert(sample, candidates[i])
       end
     end
-    local it, tier = choose(sample)
-    if it ~= nil and tier == 0 then
+    local it, rank, score, unknown = choose(sample)
+    if it ~= nil and rank <= 2 then
       return it
     end
+    -- Mostly unmeasured (a library just scanned): more samples would find the same.
+    if it ~= nil and score > -1 and unknown * 2 >= #sample then
+      return it
+    end
+    if it ~= nil and (rank < fbRank or (rank == fbRank and score > fbScore)) then
+      fallback, fbRank, fbScore = it, rank, score
+    end
+  end
+  if fallback ~= nil and fbScore > -1 then
+    return fallback
   end
   return (choose(candidates))
 end

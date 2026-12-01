@@ -112,9 +112,16 @@ function M.fitScore(item, output)
   return 1
 end
 
+-- Unknown size (a file the scan found but nothing has measured yet): could be either
+-- orientation, so it ranks after every known fit but before a known wrong orientation.
+M.UNKNOWN_FIT = -0.5
+
 -- fitScore, with -1 for the opposite orientation (portrait on a landscape output), so
 -- rotation can leave those for last.
 function M.orientedFit(item, output)
+  if item ~= nil and output ~= nil and output.width and (tonumber(item.width) == nil or tonumber(item.height) == nil) then
+    return M.UNKNOWN_FIT
+  end
   local score = M.fitScore(item, output)
   if score > 0 or item == nil or output == nil or not item.width or not item.height or not output.width then
     return score

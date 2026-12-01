@@ -110,6 +110,54 @@ T.test("per-monitor rotation never puts the portrait image on a landscape output
   end
 end)
 
+T.test("a folder nobody has measured yet: rotation measures a pick before showing it", function()
+  local items = {}
+  for i = 1, 8 do
+    for _, kind in ipairs({ "wide", "tall" }) do
+      local p = string.format("%s/%s%02d.jpg", LIB, kind, i)
+      table.insert(items, { path = p, mtime = i, size = 1000 })
+      stub.fs[p] = { content = "img" }
+    end
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  -- The thumbnail pass reports each image's size on stderr.
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "ffmpeg" then
+      local src, dest
+      for i, a in ipairs(argv) do
+        if a == "-i" then
+          src = argv[i + 1]
+        elseif a == "webp" and argv[i - 1] == "-f" then
+          dest = argv[i + 1]
+        end
+      end
+      if dest then
+        stub.fs[dest] = { content = "thumb" }
+        local size = string.find(src, "/tall", 1, true) and "1080x1920" or "2560x1440"
+        return { exitCode = 0, stdout = "", stderr = "Stream #0:0: Video: mjpeg, yuvj420p, " .. size .. ", 1 fps\n" }
+      end
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+  -- Only the picks themselves get measured, not the background thumbnail pass.
+  core.library.backfill = function()
+    return 0
+  end
+  settle(env, 200)
+  local before = #stub.calls("setWallpaper")
+  for _ = 1, 10 do
+    env.onIpc("next", "")
+    settle(env, 300)
+  end
+  local sets = stub.calls("setWallpaper")
+  T.ok(#sets - before >= 15, "changes happened: " .. (#sets - before))
+  for i = before + 1, #sets do
+    T.ok(string.find(sets[i].b, "/tall", 1, true) == nil, "portrait went to " .. tostring(sets[i].a))
+  end
+end)
+
 T.test("Up next drops picks from a source that is no longer in use, and a stale queue is replaced at start", function()
   seedLibrary(6)
   noctalia.state.set("queue", { ["DP-6"] = { { id = "wallhaven:21j38m", kind = "wallhaven", state = "ready" } } })
