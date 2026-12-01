@@ -1,6 +1,6 @@
 id = "ashmitw/wallpaper-station"
 name = "Wallpaper Station"
-version = "0.6.0"
+version = "0.7.0"
 plugin_api = 56
 author = "ashmitw"
 license = "MIT"
@@ -569,10 +569,12 @@ entry = "core.luau"
 [[panel]]
 id = "grid"
 entry = "grid.luau"
-width = 1100
-height = 760
-placement = "floating"
-position = "center"
+width = 1000
+height = 680
+# Attached slides down from the bar like Noctalia's own panels; Floating stays available
+# in the panel's host settings.
+placement = "attached"
+position = "auto"
 keyboard_focus = "exclusive"
 capture_keys = [
   "Left", "Right", "Up", "Down", "h", "j", "k", "l",

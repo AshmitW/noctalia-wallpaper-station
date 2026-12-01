@@ -53,7 +53,27 @@ noctalia msg plugin ashmitw/wallpaper-station:core all <verb> [payload]
 
 Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>` (quote paths with spaces; unquoted ones are joined back, but runs of spaces collapse), `rescan`, `clear-cache`, `save-cached`, `selftest`, `restore` (show Noctalia's wallpaper on every monitor and stop awww).
 
-Example keybinds: Super+W `open`, Super+Shift+W `open grid wallhaven`, Super+Alt+N `next`, Super+Alt+P `prev`, Super+Alt+K `keep`, Super+Alt+Space `toggle-pause`, Super+Alt+M `cycle-preset`. Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard.
+Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard.
+
+## Keybinds
+
+The grid panel opens attached to the bar, like Noctalia's own panels (switch to Floating under Settings → Plugins → Wallpaper Station → grid). For Hyprland, in `hyprland.lua`:
+
+```lua
+local mainMod = "SUPER"
+local ipc = "noctalia msg "
+local ws = ipc .. "plugin ashmitw/wallpaper-station:core all "
+
+hl.bind(mainMod .. "+W", hl.dsp.exec_cmd(ipc .. "panel-toggle ashmitw/wallpaper-station:grid"))
+hl.bind(mainMod .. "+SHIFT+W", hl.dsp.exec_cmd(ws .. "open grid wallhaven"))
+hl.bind(mainMod .. "+ALT+N", hl.dsp.exec_cmd(ws .. "next"))
+hl.bind(mainMod .. "+ALT+P", hl.dsp.exec_cmd(ws .. "prev"))
+hl.bind(mainMod .. "+ALT+K", hl.dsp.exec_cmd(ws .. "keep"))
+hl.bind(mainMod .. "+ALT+Space", hl.dsp.exec_cmd(ws .. "toggle-pause"))
+hl.bind(mainMod .. "+ALT+M", hl.dsp.exec_cmd(ws .. "cycle-preset"))
+```
+
+Escape always closes the whole panel (Noctalia keeps it); `.` closes the action menu and Space the large preview.
 
 When you disable the plugin, awww keeps drawing until Noctalia restarts. Run `restore` first for a clean hand-back.
 
