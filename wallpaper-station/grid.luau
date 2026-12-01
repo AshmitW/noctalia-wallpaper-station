@@ -412,6 +412,9 @@ local function menuActions(c)
   return out
 end
 
+-- After a key press in the menu, hover reports are ignored this long (see menuNode).
+local MENU_HOVER_QUIET_MS = 400
+
 local function menuNode()
   local c = selectedCard()
   if c == nil then
@@ -435,9 +438,19 @@ local function menuNode()
           actionIndex = ai
         end
       end
-      table.insert(buttons, ui.button({ key = "m-" .. item.id, text = item.label, enabled = item.enabled ~= false,
-        variant = hot and "secondary" or "ghost", contentAlign = "start",
+      -- The active entry is `selected` (Noctalia draws it in primary, also while hovered),
+      -- the others plain ghost buttons. After a key press the entries get fresh keys: new
+      -- buttons are not hovered until the pointer moves, so no second hover colour stays on
+      -- the entry under a resting pointer.
+      local key = "m-" .. item.id .. ((ui_.menuGen or 0) > 0 and ("#" .. ui_.menuGen) or "")
+      table.insert(buttons, ui.button({ key = key, text = item.label, enabled = item.enabled ~= false,
+        variant = "ghost", selected = hot, contentAlign = "start",
         onHover = function(state)
+          -- New buttons can report the resting pointer as an enter; that must not pull the
+          -- highlight back from where the keys just moved it.
+          if noctalia.nowMs() - (ui_.menuKeyAt or 0) < MENU_HOVER_QUIET_MS then
+            return
+          end
           if state == "true" and actionIndex and ui_.menuIndex ~= actionIndex then
             ui_.menuIndex = actionIndex
             render()
@@ -583,6 +596,8 @@ function onKey(chord, pressed)
     if dir == "up" or dir == "down" then
       local n = math.max(1, #actions)
       ui_.menuIndex = ((ui_.menuIndex or 1) - 1 + (dir == "down" and 1 or -1)) % n + 1
+      ui_.menuGen = (ui_.menuGen or 0) + 1
+      ui_.menuKeyAt = noctalia.nowMs()
       render()
     elseif chord == "Return" and actions[ui_.menuIndex or 1] then
       ui_.menu = false

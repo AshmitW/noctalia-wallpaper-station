@@ -815,18 +815,26 @@ T.test("open with a tab closes the layout when that tab is already showing", fun
   T.eq(#stub.calls("layer.hide"), 1, "an open deck on that tab closes")
 end)
 
+-- A menu entry by action id, whatever generation suffix its key carries.
+local function menuEntry(id)
+  return stub.find(stub.lastTree, function(n)
+    local k = n.type == "button" and n.props.key
+    return type(k) == "string" and (k == "m-" .. id or string.sub(k, 1, #id + 3) == "m-" .. id .. "#")
+  end)[1]
+end
+
 T.test("the in-panel action menu shows and follows the keyboard selection", function()
   local core, grid = bootBoth(3, {})
   core.state.data.ui.firstRunDone = true
   core.publishStatus()
   grid.onOpen(nil)
   grid.onKey("period", true)
-  T.eq(stub.byKey(stub.lastTree, "m-apply").props.variant, "secondary", "first entry highlighted")
+  T.eq(menuEntry("apply").props.selected, true, "first entry highlighted")
   grid.onKey("j", true)
-  T.eq(stub.byKey(stub.lastTree, "m-apply").props.variant, "ghost")
-  T.eq(stub.byKey(stub.lastTree, "m-apply@DP-6").props.variant, "secondary")
+  T.eq(menuEntry("apply").props.selected, false)
+  T.eq(menuEntry("apply@DP-6").props.selected, true)
   grid.onKey("Down", true)
-  T.eq(stub.byKey(stub.lastTree, "m-apply@DP-5").props.variant, "secondary")
+  T.eq(menuEntry("apply@DP-5").props.selected, true)
   local before = #stub.calls("setWallpaper")
   grid.onKey("Return", true)
   local sets = stub.calls("setWallpaper")
@@ -1355,7 +1363,7 @@ T.test("N1: cache file names change after the cache is cleared or deleted, so No
   T.ok(core.remote.thumbPath(ref) ~= mid)
 end)
 
-T.test("N2: the menu backdrop uses the theme scrim, and hovering an entry moves the one highlight", function()
+T.test("N2/P3: the menu backdrop uses the theme scrim; one highlight that follows hover, and keys win over a resting pointer", function()
   local core, grid = bootBoth(5, {})
   core.state.data.ui.firstRunDone = true
   core.publishStatus()
@@ -1363,10 +1371,24 @@ T.test("N2: the menu backdrop uses the theme scrim, and hovering an entry moves 
   stub.flush()
   grid.onKey("period", true)
   T.eq(stub.byKey(stub.lastTree, "overlay").props.fill, "scrim/0.55")
-  stub.byKey(stub.lastTree, "m-favorite").props.onHover("true", "m-favorite")
-  local hot = stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.variant == "secondary" end)
-  T.eq(#hot, 1, "exactly one highlighted entry")
-  T.eq(hot[1].props.key, "m-favorite")
+  menuEntry("favorite").props.onHover("true", "m-favorite")
+  local function highlighted()
+    return stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.selected == true and string.sub(tostring(n.props.key), 1, 2) == "m-" end)
+  end
+  T.eq(#highlighted(), 1, "exactly one highlighted entry")
+  T.eq(menuEntry("favorite").props.selected, true)
+  T.eq(menuEntry("favorite").props.variant, "ghost", "one style: selected, not a second variant colour")
+  local keyBefore = menuEntry("favorite").props.key
+  grid.onKey("j", true)
+  T.eq(#highlighted(), 1)
+  T.ok(menuEntry("favorite").props.key ~= keyBefore, "fresh buttons after a key, so the old hover is gone")
+  -- The rebuilt button under the resting pointer reports an enter: it must not take the
+  -- highlight back.
+  menuEntry("favorite").props.onHover("true", "")
+  T.eq(menuEntry("favorite").props.selected, false, "keys win over a resting pointer")
+  stub.advance(500)
+  menuEntry("favorite").props.onHover("true", "")
+  T.eq(menuEntry("favorite").props.selected, true, "a real pointer move takes it again")
 end)
 
 T.test("N7: rotation off is an info row, not an error", function()
