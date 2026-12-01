@@ -58,6 +58,14 @@ function M.firstRun(model)
 end
 
 -- state: { name } owned by the layout; onClose() hides the dialog.
+-- Return in the name field (a captured key in the panel, so the field never sees it) runs
+-- this through the grid's onKey.
+function M.saveSearchSubmit(model, state, onClose)
+  local text = model.searchText()
+  model.send("save-search", { name = (state.name or "") ~= "" and state.name or nil, query = text, wh = model.query.wh })
+  onClose()
+end
+
 function M.saveSearch(model, state, onClose)
   return centered(card({
     ui.label({ text = tr("save_search.title"), fontSize = theme.font.title, fontWeight = "bold" }),
@@ -73,9 +81,7 @@ function M.saveSearch(model, state, onClose)
       ui.spacer({ flexGrow = 1 }),
       ui.button({ key = "b-dialogs-3", text = tr("action.cancel"), variant = "ghost", onClick = onClose }),
       ui.button({ key = "b-dialogs-4", text = tr("save_search.add_to_rotation"), variant = "primary", onClick = function()
-        local text = model.searchText()
-        model.send("save-search", { name = state.name ~= "" and state.name or nil, query = text, wh = model.query.wh })
-        onClose()
+        M.saveSearchSubmit(model, state, onClose)
       end }),
     }),
   }, 460))

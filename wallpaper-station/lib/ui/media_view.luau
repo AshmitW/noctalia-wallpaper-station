@@ -107,6 +107,17 @@ function M.estimates(c, outputs, duration, bpp)
   }
 end
 
+-- Return in the path field: Noctalia hands the panel's captured Return to onKey, not to the
+-- field, so the grid calls this (report 10, R1). Reads the typed path like Read file.
+function M.submitPath(model, view)
+  local c = view.convert
+  if c and util.trim(c.path or "") ~= "" then
+    model.send("convert-probe", { path = c.path })
+    return true
+  end
+  return false
+end
+
 function M.converter(model, view, onClose)
   view.convert = view.convert or M.defaults()
   local c = view.convert

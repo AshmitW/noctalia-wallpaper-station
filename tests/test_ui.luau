@@ -1749,3 +1749,38 @@ T.test("Q9: Save this search and the converter open over the dimmed screen they 
   T.eq(overlay.props.fill, "scrim/0.55")
   T.ok(#stub.find(stub.lastTree, function(n) return n.type == "image" end) > 0, "the grid stays visible behind it")
 end)
+
+T.test("R1: Return in the converter's path field reads the file", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("local")
+  for _ = 1, 3 do
+    stub.flush()
+    core.jobs.drain()
+    grid.update()
+  end
+  local sent = {}
+  local realSet = noctalia.state.set
+  noctalia.state.set = function(k, v)
+    if k == "cmd" then
+      table.insert(sent, v)
+    end
+    return realSet(k, v)
+  end
+  stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.key == "open-converter" end)[1].props.onClick()
+  stub.flush()
+  local field = stub.find(stub.lastTree, function(n) return n.type == "input" and string.sub(tostring(n.props.key), 1, 10) == "conv-path-" end)[1]
+  T.ok(field ~= nil, "path field")
+  field.props.onChange("/home/test/Videos/clip.mp4")
+  grid.onKey("Return", true)
+  local probe
+  for _, c in ipairs(sent) do
+    if c.verb == "convert-probe" then
+      probe = c
+    end
+  end
+  T.ok(probe ~= nil, "Return read the file")
+  T.eq(probe.args.path, "/home/test/Videos/clip.mp4")
+  noctalia.state.set = realSet
+end)

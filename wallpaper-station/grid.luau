@@ -615,6 +615,18 @@ function onKey(chord, pressed)
     model.cycleTab(chord == "Tab" and 1 or -1)
     return
   end
+  -- Return in a dialog runs its main action, as if the field got Enter.
+  if chord == "Return" and ui_.dialog == "convert" then
+    mediaView.submitPath(model, ui_.view)
+    return
+  end
+  if chord == "Return" and ui_.dialog == "save-search" then
+    dialogs.saveSearchSubmit(model, ui_.view.saveSearch or {}, function()
+      ui_.dialog = nil
+      render()
+    end)
+    return
+  end
   if ui_.screen ~= "browse" or ui_.dialog or firstRunShowing() then
     return
   end
