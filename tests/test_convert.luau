@@ -24,6 +24,7 @@ T.test("dialog estimates: awww per monitor at the monitor's size, size as a rang
   T.near(est.ramMb, 3 + 90 * 2560 * 1440 * 1.9 / 1e6, 2)
   T.near(est.ramAllMb, 3 + 90 * (2560 * 1440 + 1920 * 1080) * 1.9 / 1e6, 2)
   T.eq(est.ramWarn, false, "a normal wallpaper does not trip the 1500 MB warning")
+  T.eq(est.sizeWarn, false, "nor does the default conversion trip the size warning")
   T.ok(est.bytesLow < 158.6e6 and est.bytes >= 158.6e6)
   T.eq(est.monitors, 2)
 end)

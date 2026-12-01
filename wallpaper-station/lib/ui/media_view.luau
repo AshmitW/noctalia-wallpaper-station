@@ -69,7 +69,7 @@ function M.estimates(c, outputs)
   local ram = convert.estimateAwwwMb(frames, one)
   local ramAll = convert.estimateAwwwMb(frames, all)
   local ramLimit = tonumber(noctalia.getConfig("convert_warn_ram_mb")) or 1500
-  local sizeLimit = (tonumber(noctalia.getConfig("convert_warn_size_mb")) or 50) * 1024 * 1024
+  local sizeLimit = (tonumber(noctalia.getConfig("convert_warn_size_mb")) or 250) * 1024 * 1024
   return {
     targets = targets, frames = frames, bytes = high, bytesLow = low, ramMb = ram, ramAllMb = ramAll,
     monitors = #all, ramWarn = ram > ramLimit, sizeWarn = high / math.max(1, #targets) > sizeLimit,

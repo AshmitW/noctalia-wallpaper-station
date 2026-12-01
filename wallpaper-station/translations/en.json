@@ -294,7 +294,7 @@
     },
     "convert_warn_size_mb": {
       "label": "Converter size warning (MB)",
-      "description": "Estimated GIF file size above which the converter warns. Default: 50."
+      "description": "Estimated GIF file size (high end of the range) above which the converter warns. Default: 250."
     },
     "debug_logging": {
       "label": "Debug logging",
