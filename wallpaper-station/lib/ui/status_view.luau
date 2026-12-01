@@ -19,8 +19,8 @@ end
 
 local function kv(k, v, color)
   return ui.row({ gap = 8 }, {
-    uiTree.cell(170, { text = k, fontSize = theme.font.small, color = theme.colors.muted }),
-    ui.label({ text = v, flexGrow = 1, fontSize = theme.font.small, color = color or theme.colors.text, maxLines = 3 }),
+    uiTree.cell(170, { text = k, fontSize = theme.font.body, color = theme.colors.muted }),
+    ui.label({ text = v, flexGrow = 1, fontSize = theme.font.body, color = color or theme.colors.text, maxLines = 3 }),
   })
 end
 

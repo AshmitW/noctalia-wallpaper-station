@@ -285,7 +285,7 @@ function M.crop(model, view, onClose)
         end,
       }),
       ui.glyph({ name = "zoom-in", size = 14, color = theme.colors.muted }),
-      ui.label({ text = minSize < 1 and tr("crop.hint") or tr("crop.no_zoom"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 1, flexGrow = 1 }),
+      ui.label({ text = minSize < 1 and tr("crop.hint") or tr("crop.no_zoom"), fontSize = theme.font.body, color = theme.colors.muted, maxLines = 2, flexGrow = 1 }),
     }),
   })
 end

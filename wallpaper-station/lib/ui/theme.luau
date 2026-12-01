@@ -57,6 +57,8 @@ function M.animationSpeed()
 end
 
 M.space = { xs = 4, sm = 8, md = 12, lg = 16, xl = 24 }
-M.font = { small = 11, body = 13, title = 15, big = 20 }
+-- Noctalia's own sizes (lib/ui/style.h): caption 13 for secondary text, body 14, title 16,
+-- header 20. Content uses body; small is for metadata only.
+M.font = { small = 13, body = 14, title = 16, big = 20 }
 
 return M
