@@ -219,6 +219,10 @@ end
 -- Unknown size (a file the scan found but nothing has measured yet): could be either
 -- orientation, so it ranks after every known fit but before a known wrong orientation.
 M.UNKNOWN_FIT = -0.5
+-- Square pictures on a clearly wide or tall screen: after every fit, before unknown sizes.
+M.SQUARE_FIT = -0.25
+-- Width/height ratios between 1/1.4 and 1.4 count as square (1:1 up to about 7:5).
+M.SQUARE_RATIO = 1.4
 
 -- fitScore, with -1 for the opposite orientation (portrait on a landscape output), so
 -- rotation can leave those for last.
@@ -230,9 +234,19 @@ function M.orientedFit(item, output)
   if score > 0 or item == nil or output == nil or not item.width or not item.height or not output.width then
     return score
   end
+  -- A square (or near-square) picture fills a 16:9 or 9:16 screen only by losing almost half
+  -- of it, so there it ranks after every real fit, though before unmeasured and wrong-way
+  -- pictures. On a near-square screen (4:3, 5:4) it is a fit like any other.
+  local itemRatio = item.width / item.height
+  local outRatio = output.width / output.height
+  local squareItem = itemRatio > 1 / M.SQUARE_RATIO and itemRatio < M.SQUARE_RATIO
+  local squareOutput = outRatio > 1 / M.SQUARE_RATIO and outRatio < M.SQUARE_RATIO
+  if squareItem then
+    return squareOutput and 0 or M.SQUARE_FIT
+  end
   local itemPortrait = item.height > item.width
   local outPortrait = output.height > output.width
-  if itemPortrait ~= outPortrait and item.width ~= item.height then
+  if itemPortrait ~= outPortrait and not squareOutput then
     return -1
   end
   return 0

@@ -123,7 +123,8 @@ function M.pickItem(candidates, opts)
     for _, it in ipairs(list) do
       if eligible(it, false) then
         local score = opts.fit and opts.fit(it) or 0
-        if score < 0 and score > -1 then
+        -- outputs.UNKNOWN_FIT (-0.5); squares (-0.25) are measured.
+        if score < -0.4 and score > -0.6 then
           unknown = unknown + 1
         end
         local recent = not eligible(it, true)

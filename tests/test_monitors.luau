@@ -168,3 +168,53 @@ T.test("commands accept a monitor name as well as a connector", function()
   T.ok(string.find(e[#e].b, "notify.no_such_monitor", 1, true) == 1)
   T.ok(core ~= nil)
 end)
+
+T.test("N3: a portrait monitor's queue gets portrait images, with GIFs in the library", function()
+  stub.outputsList = {
+    { name = "DP-6", description = "MSI", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = true },
+    { name = "HEADLESS-LONG-CONNECTOR-NAME-X", description = "", width = 1080, height = 1920, x = 2560, y = 0, scale = 1, focused = false },
+  }
+  local items = {}
+  local function add(name, w, h, gif)
+    local p = LIB .. "/" .. name
+    table.insert(items, { path = p, mtime = #items + 1, size = 1000, width = w, height = h, gif = gif or nil, thumb = "/thumbs/" .. name .. ".webp" })
+    stub.fs[p] = { content = "x" }
+  end
+  for i = 1, 6 do
+    add(string.format("tall-%02d.jpg", i), 1080, 1920)
+    add(string.format("wide-%02d.jpg", i), 2560, 1440)
+  end
+  add("square.gif", 1200, 1200, true)
+  add("landscape.gif", 960, 540, true)
+  add("wide.gif", 2560, 1440, true)
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true }
+  stub.config.rotation_enabled = true
+  stub.config.scope = "per-monitor"
+  stub.config.prefetch_count = 3
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  for _ = 1, 30 do
+    stub.flush()
+    stub.advance(100)
+    coreEnv.update()
+  end
+  local slot = "HEADLESS-LONG-CONNECTOR-NAME-X"
+  for round = 1, 8 do
+    coreEnv.onIpc("next", "")
+    for _ = 1, 10 do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+    end
+    for _, e in ipairs(core.station.queues[slot] or {}) do
+      local p = e.item.path or ""
+      T.ok(string.find(p, "/tall-", 1, true) ~= nil, "round " .. round .. ": portrait monitor queued " .. p)
+    end
+    local cur = core.state.data.current[slot]
+    T.ok(cur and string.find(cur.path or "", "/tall-", 1, true) ~= nil, "round " .. round .. ": portrait monitor shows " .. tostring(cur and cur.path))
+  end
+end)

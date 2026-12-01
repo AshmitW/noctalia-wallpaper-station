@@ -97,7 +97,9 @@ T.test("a portrait image never lands on a landscape output while landscape ones 
     T.eq(it.id, "land", "the recently shown landscape image beats the fresh portrait one")
   end
   T.eq(outputs.orientedFit({ width = 1080, height = 1920 }, out), -1)
-  T.eq(outputs.orientedFit({ width = 1000, height = 1000 }, out), 0, "square is fine either way")
+  T.eq(outputs.orientedFit({ width = 1000, height = 1000 }, out), outputs.SQUARE_FIT, "square on a 16:9 screen ranks after real fits")
+  T.eq(outputs.orientedFit({ width = 1000, height = 1000 }, { width = 1280, height = 1024 }), 0, "square on a 5:4 screen is a fit")
+  T.eq(outputs.orientedFit({ width = 1000, height = 1000 }, { width = 1080, height = 1920 }), outputs.SQUARE_FIT, "and on a portrait screen it is not")
   T.eq(outputs.orientedFit({}, out), outputs.UNKNOWN_FIT, "unknown size ranks between a fit and a wrong orientation")
   local mixed = { { id = "new" }, { id = "wrong", width = 1080, height = 1920 }, { id = "ok", width = 2560, height = 1440 } }
   local fit = function(i)
