@@ -46,6 +46,9 @@ local ui_ = {
   menu = false,
   dialog = nil,
   searchFocusKey = 0,
+  -- One-shot: only the render right after `/` creates a focused search field. Focus on
+  -- open would swallow the letter shortcuts (hjkl, f, p, x, c, space, .).
+  focusSearch = false,
   view = {},
   open = false,
 }
@@ -298,7 +301,7 @@ end
 local function browseNode()
   local header = {
     ui.row({ gap = 8, align = "center" }, {
-      toolbar.search(model, { focusKey = tostring(ui_.searchFocusKey), focus = ui_.searchFocusKey > 0 }),
+      toolbar.search(model, { focusKey = tostring(ui_.searchFocusKey), focus = ui_.focusSearch }),
       ui.button({ glyph = ui_.showPreview and "layout-sidebar-right-collapse" or "layout-sidebar-right-expand", variant = "ghost", controlSize = "sm",
         tooltip = tr("action.toggle_preview"), onClick = function()
           ui_.showPreview = not ui_.showPreview
@@ -417,6 +420,7 @@ render = function()
     content = browseNode()
   end
   ui_.lastScreen = ui_.screen
+  ui_.focusSearch = false
   show(ui.column({ gap = 10, flexGrow = 1 }, {
     toolbar.tabs(model, ui_.screen, function(screen)
       ui_.screen = screen
@@ -480,6 +484,7 @@ function onKey(chord, pressed)
     model.crop(c, noctalia.focusedOutputName())
   elseif chord == "slash" then
     ui_.searchFocusKey = ui_.searchFocusKey + 1
+    ui_.focusSearch = true
     render()
   elseif chord == "period" then
     ui_.menu = not ui_.menu

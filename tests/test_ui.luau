@@ -234,6 +234,26 @@ T.test("an untimed convert request from an older version never opens the dialog,
   end), 0, "still no dialog on the next open")
 end)
 
+T.test("search is not focused on open, only right after slash", function()
+  local core, grid = bootBoth(9, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  local function search()
+    return stub.find(stub.lastTree, function(n)
+      return n.type == "input" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 7) == "search-"
+    end)[1]
+  end
+  grid.onOpen(nil)
+  T.eq(search().props.focus, false)
+  grid.onKey("slash", true)
+  T.eq(search().props.focus, true)
+  grid.onKey("Right", true)
+  T.eq(search().props.focus, false, "a later render does not ask again")
+  grid.onClose()
+  grid.onOpen(nil)
+  T.eq(search().props.focus, false, "not focused on reopen")
+end)
+
 T.test("scrolling moves the window and keeps total height", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true
