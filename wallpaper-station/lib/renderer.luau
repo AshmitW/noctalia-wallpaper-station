@@ -127,6 +127,10 @@ function M.new(opts)
     return opts.config and opts.config() or {}
   end
 
+  local function dbg(fmt, ...)
+    util.debug("renderer: " .. string.format(fmt, ...))
+  end
+
   local function changed()
     if opts.onChange then
       opts.onChange()
@@ -219,6 +223,7 @@ function M.new(opts)
         finishDaemon(true)
         return
       end
+      dbg("starting awww-daemon")
       host.runAsync(M.daemonArgv())
       d.startedByUs = true
       pollDaemon(timers.clock() + M.DAEMON_WAIT_MS)
@@ -255,6 +260,7 @@ function M.new(opts)
       if stillUnused(name) then
         drawStill(name, host.wallpaperPath(name), "none", function()
           if stillUnused(name) then
+            dbg("%s: re-raising Noctalia above the new awww surface", name)
             host.setWallpaperEnabled(name, false)
             host.setWallpaperEnabled(name, true)
           end
@@ -275,6 +281,7 @@ function M.new(opts)
     timers.cancelTag("daemon-stop")
     timers.after(M.IDLE_STOP_MS, function()
       if next(self.owned) == nil and next(self.wanted) == nil and self.daemon.state == "ready" then
+        dbg("no output uses awww; stopping the daemon")
         host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
         self.daemon.state = "down"
         self.paused = false
@@ -304,6 +311,7 @@ function M.new(opts)
   -- Called when `awww img` fails: if the daemon died, hand every output back to Noctalia
   -- right away, then restart with backoff and redraw what awww was showing.
   local function onAwwwFailure(output)
+    dbg("%s: awww img failed (%s)", output, tostring(self.lastError))
     self.query(function(alive)
       if alive then
         releaseOutput(output)
@@ -389,6 +397,7 @@ function M.new(opts)
           c.transition = extra.transition
         end
         local function send()
+          dbg("%s: awww img %s (transition %s)", output, path, tostring(c.transition))
           M.run(host, M.imgArgv(output, path, c), function(res)
             if g ~= self.gen[output] then
               clearIfUnused(output)
@@ -409,6 +418,7 @@ function M.new(opts)
                 return
               end
               if not shown then
+                dbg("%s: awww did not confirm %s; Noctalia stays", output, path)
                 self.lastError = "awww did not confirm " .. output
                 self.wanted[output] = nil
                 releaseOutput(output)
@@ -416,6 +426,7 @@ function M.new(opts)
                 done(false, "timeout")
                 return
               end
+              dbg("%s: awww confirmed %s; hiding Noctalia", output, path)
               host.setWallpaperEnabled(output, false)
               self.owned[output] = path
               self.daemon.failures = 0
@@ -428,6 +439,7 @@ function M.new(opts)
           end, 60000)
         end
         if self.owned[output] == nil and extra.seed ~= nil then
+          dbg("%s: drawing the previous still %s on awww first", output, extra.seed)
           drawStill(output, extra.seed, "none", function()
             if g ~= self.gen[output] then
               done(false, "superseded")
@@ -455,6 +467,7 @@ function M.new(opts)
       return
     end
     local function showNoctalia(awwwShowsStill)
+      dbg("%s: showing Noctalia (awww %s underneath)", output, awwwShowsStill and "shows the same still" or "is cleared after the fade")
       host.setWallpaperEnabled(output, true)
       timers.after(noctaliaFadeMs(), function()
         if g ~= self.gen[output] then
@@ -498,6 +511,7 @@ function M.new(opts)
     applyOpts = applyOpts or {}
     done = done or function() end
     local mode = cfg().mode or "noctalia"
+    dbg("apply %s -> %s (renderer %s, %s)", output, file, mode, M.needsAwww(mode, file) and "awww" or "noctalia")
     if isDry() then
       util.log("[dry-run] setWallpaper(" .. output .. ", " .. file .. ")")
       if M.needsAwww(mode, file) then
@@ -597,6 +611,7 @@ function M.new(opts)
       local lost = false
       for output, path in pairs(util.copy(self.owned)) do
         if not alive or not M.sameImage(shown[output], path) then
+          dbg("%s: awww lost %s; handing back to Noctalia", output, path)
           host.setWallpaperEnabled(output, true)
           self.owned[output] = nil
           self.wanted[output] = nil
@@ -618,6 +633,7 @@ function M.new(opts)
   -- restarts the daemon and redraws every GIF output; Noctalia stays hidden on them meanwhile.
   function self.resumeByRedraw()
     local files = util.copy(self.wanted)
+    dbg("resuming GIFs: restarting awww and redrawing")
     M.run(host, { "awww", "kill", "-n", M.NAMESPACE }, function()
       self.daemon.state = "down"
       self.paused = false
@@ -650,6 +666,7 @@ function M.new(opts)
       return
     end
     local want = self.desiredPause
+    dbg("pausing GIFs")
     M.run(host, { "awww", "pause", "-n", M.NAMESPACE }, function(res)
       if res ~= nil and res.exitCode == 0 then
         self.paused = want
