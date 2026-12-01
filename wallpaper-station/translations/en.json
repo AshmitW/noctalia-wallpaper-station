@@ -117,7 +117,7 @@
     },
     "pause_gifs_fullscreen": {
       "label": "Pause GIFs while fullscreen",
-      "description": "Freeze GIF animation while a fullscreen window is active. Needs Hyprland. Default: on."
+      "description": "Freeze GIF animation while a fullscreen window is active. awww cannot resume a paused GIF, so leaving fullscreen restarts awww and redraws the GIFs, which can flash briefly. Needs Hyprland. Default: off."
     },
     "rotation_enabled": {
       "label": "Rotation",

@@ -116,7 +116,19 @@ T.test("noctalia renderer: still and gif only call setWallpaper", function()
   pump()
   T.eq(#stub.calls("setWallpaper"), 2)
   T.eq(#stub.calls("run"), 0)
-  T.eq(#stub.calls("setWallpaperEnabled"), 0)
+  for _, e in ipairs(stub.calls("setWallpaperEnabled")) do
+    T.eq(e.b, true, "only ever shows Noctalia")
+  end
+end)
+
+T.test("applying a still shows Noctalia even on an output another tool left hidden", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  stub.surfaces["DP-5"] = false
+  r.apply("DP-5", "/w/a.jpg")
+  pump()
+  T.eq(stub.surfaces["DP-5"], true)
+  T.eq(#stub.calls("run"), 0)
 end)
 
 T.test("hybrid still -> still never touches awww", function()
@@ -166,23 +178,82 @@ T.test("hybrid daemon start re-raises Noctalia on the other output only", functi
   T.eq(toggles, { "DP-5:false", "DP-5:true", "DP-6:false" })
 end)
 
-T.test("hybrid gif -> still: Noctalia shown before awww is cleared, daemon stops after grace", function()
+T.test("hybrid gif -> still: awww draws the still, then Noctalia fades in over it, never black", function()
   local fake = fakeAwww()
+  stub.fs["/w/still.jpg"] = { content = "x" }
   local r, pump = setup("hybrid")
   r.apply("DP-6", "/w/anim.gif")
   pump()
   local mark = #stub.log
   r.apply("DP-6", "/w/still.jpg")
-  pump(2000)
+  pump(1000)
+  local img = find("run", function(e)
+    return isRun("img")(e) and e.a[#e.a] == "/w/still.jpg"
+  end, mark + 1)
+  local show = find("setWallpaperEnabled", function(e)
+    return e.a == "DP-6" and e.b == true
+  end, mark + 1)
+  T.ok(img and show and img < show, "awww shows the still before Noctalia is re-created")
+  T.eq(stub.log[img].a[12], "fade", "the GIF -> still change uses the configured transition")
+  T.eq(r.drawnBy("DP-6"), "awww", "awww is kept until Noctalia's fade is over")
+  pump(3000)
+  T.eq(r.drawnBy("DP-6"), "noctalia")
+  T.eq(find("run", isRun("clear"), mark + 1), nil, "never cleared to black")
+  T.ok(fake.up, "daemon still up during grace period")
+  pump(70000)
+  T.ok(find("run", isRun("kill"), mark + 1) ~= nil, "daemon killed after idle grace")
+end)
+
+T.test("hybrid gif -> still falls back to a clear when the still cannot be drawn", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/anim.gif")
+  pump()
+  local mark = #stub.log
+  r.apply("DP-6", "/w/missing.jpg")
+  pump(4000)
   local show = find("setWallpaperEnabled", function(e)
     return e.a == "DP-6" and e.b == true
   end, mark + 1)
   local clear = find("run", isRun("clear"), mark + 1)
   T.ok(show and clear and show < clear, "show Noctalia, then clear awww")
   T.eq(r.drawnBy("DP-6"), "noctalia")
-  T.ok(fake.up, "daemon still up during grace period")
-  pump(70000)
-  T.ok(find("run", isRun("kill"), mark + 1) ~= nil, "daemon killed after idle grace")
+end)
+
+T.test("hybrid still -> gif: the previous still is drawn on awww first without a transition", function()
+  local fake = fakeAwww()
+  stub.fs["/w/before.jpg"] = { content = "x" }
+  stub.wallpapers["DP-6"] = "/w/before.jpg"
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/anim.gif")
+  pump()
+  local seed = find("run", function(e)
+    return isRun("img")(e) and e.a[#e.a] == "/w/before.jpg" and e.a[6] == "DP-6"
+  end)
+  local gif = find("run", function(e)
+    return isRun("img")(e) and e.a[#e.a] == "/w/anim.gif"
+  end)
+  T.ok(seed and gif and seed < gif, "seed, then the GIF")
+  T.eq(stub.log[seed].a[12], "none")
+  T.eq(stub.log[gif].a[12], "fade")
+  T.eq(fake.shown["DP-6"], "/w/anim.gif")
+end)
+
+T.test("daemon start draws the other output's still on awww before re-raising Noctalia there", function()
+  fakeAwww()
+  stub.fs["/w/other.jpg"] = { content = "x" }
+  stub.wallpapers["DP-5"] = "/w/other.jpg"
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/anim.gif")
+  pump()
+  local seed = find("run", function(e)
+    return isRun("img")(e) and e.a[6] == "DP-5" and e.a[#e.a] == "/w/other.jpg"
+  end)
+  local raise = find("setWallpaperEnabled", function(e)
+    return e.a == "DP-5" and e.b == false
+  end)
+  T.ok(seed and raise and seed < raise, "seed DP-5, then re-raise Noctalia there")
+  T.eq(stub.surfaces["DP-5"], true)
 end)
 
 T.test("hybrid gif -> gif keeps awww and does not re-show Noctalia", function()
@@ -331,7 +402,7 @@ T.test("switching the renderer to noctalia hands awww outputs back", function()
   stub.fs["/w/a.gif"] = { content = "x" }
   local r2, pump2 = r, pump
   r2.reconcile({ ["DP-6"] = "/w/a.jpg" })
-  pump2(2000)
+  pump2(4000)
   T.eq(stub.surfaces["DP-6"], true)
   T.ok(find("run", isRun("clear")) ~= nil, "awww cleared on that output")
 end)
@@ -389,6 +460,46 @@ T.test("gif pause toggles once per state change", function()
   T.eq(r.paused, true)
   r.setGifPaused(false)
   pump()
+  T.eq(r.paused, false)
+end)
+
+-- awww 0.12.1: a second `awww pause` does not resume, and the same path does not restart.
+T.test("fullscreen on -> off redraws the GIF instead of a second pause", function()
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  r.setGifPaused(true)
+  pump()
+  local mark = #stub.log
+  r.setGifPaused(false)
+  pump()
+  T.eq(find("run", isRun("pause"), mark + 1), nil, "no second pause")
+  local kill = find("run", isRun("kill"), mark + 1)
+  local redraw = find("run", function(e)
+    return isRun("img")(e) and e.a[#e.a] == "/w/a.gif"
+  end, mark + 1)
+  T.ok(kill and redraw and kill < redraw, "daemon restarted, then the GIF drawn again")
+  T.eq(stub.log[redraw].a[12], "none")
+  T.eq(fake.shown["DP-6"], "/w/a.gif")
+  T.eq(r.drawnBy("DP-6"), "awww")
+  T.eq(r.paused, false)
+  T.eq(stub.surfaces["DP-6"], false)
+end)
+
+T.test("resume after the GIFs were replaced by stills still restarts the frozen daemon", function()
+  fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  pump()
+  r.setGifPaused(true)
+  pump()
+  r.apply("DP-6", "/w/b.jpg")
+  pump(5000)
+  local mark = #stub.log
+  r.setGifPaused(false)
+  pump(500)
+  T.ok(find("run", isRun("kill"), mark + 1) ~= nil)
   T.eq(r.paused, false)
 end)
 

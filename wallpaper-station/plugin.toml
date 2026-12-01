@@ -208,7 +208,7 @@ key = "pause_gifs_fullscreen"
 type = "bool"
 label_key = "settings.pause_gifs_fullscreen.label"
 description_key = "settings.pause_gifs_fullscreen.description"
-default = true
+default = false
 
 # Rotation
 

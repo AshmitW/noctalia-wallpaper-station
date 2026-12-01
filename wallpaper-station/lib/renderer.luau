@@ -9,6 +9,9 @@ M.DAEMON_WAIT_MS = 5000
 M.SHOW_WAIT_MS = 5000
 M.SHOW_WAIT_SLOW_MS = 30000
 M.HANDBACK_DELAY_MS = 300
+M.NOCTALIA_FADE_MS = 1500
+M.FADE_MARGIN_MS = 1000
+M.FADE_MAX_MS = 6000
 M.IDLE_STOP_MS = 60000
 M.RESTART_BACKOFF_MS = { 1000, 5000, 30000 }
 M.NOTIFY_AFTER_FAILURES = 3
@@ -134,6 +137,13 @@ function M.new(opts)
     return opts.dryRun ~= nil and opts.dryRun() == true
   end
 
+  -- How long a re-created Noctalia surface takes to fade in: it starts transparent and runs
+  -- its wallpaper transition (when transition_on_startup is on), plus time to decode.
+  local function noctaliaFadeMs()
+    local d = host.getSetting and tonumber(host.getSetting("wallpaper.transition_duration")) or nil
+    return math.min((d or M.NOCTALIA_FADE_MS) + M.FADE_MARGIN_MS, M.FADE_MAX_MS)
+  end
+
   local function prepare(output, file, cb)
     if opts.prepare then
       opts.prepare(output, file, cb)
@@ -215,17 +225,40 @@ function M.new(opts)
     end)
   end
 
-  -- A fresh awww-daemon maps a surface on every output, and a newer surface on the same
-  -- layer can stack above Noctalia's. Re-creating Noctalia's surface on the outputs awww
-  -- is not meant to draw puts it back on top.
+  -- Draws a still on awww's surface for `output`. A re-created Noctalia surface stacks above
+  -- awww and fades in from transparent, so whatever awww shows underneath is visible during
+  -- that fade; drawing the same still there first makes every swap invisible.
+  local function drawStill(output, path, transition, cb)
+    if self.daemon.state ~= "ready" or type(path) ~= "string" or path == "" or util.isGif(path) or not host.fileExists(path) then
+      cb(false)
+      return
+    end
+    local c = util.copy(cfg())
+    c.transition = transition or "none"
+    M.run(host, M.imgArgv(output, path, c), function(res)
+      cb(res ~= nil and (res.exitCode == 0 or res.timedOut == true))
+    end, 30000)
+  end
+
+  local function stillUnused(name)
+    return self.wanted[name] == nil and self.owned[name] == nil
+  end
+
+  -- A fresh awww-daemon can map a surface on every output, above Noctalia's. Re-creating
+  -- Noctalia's surface on the outputs awww is not meant to draw puts it back on top, after
+  -- awww shows the same still there.
   function self.raiseNoctalia()
     if opts.outputs == nil then
       return
     end
     for _, name in ipairs(opts.outputs()) do
-      if self.wanted[name] == nil and self.owned[name] == nil then
-        host.setWallpaperEnabled(name, false)
-        host.setWallpaperEnabled(name, true)
+      if stillUnused(name) then
+        drawStill(name, host.wallpaperPath(name), "none", function()
+          if stillUnused(name) then
+            host.setWallpaperEnabled(name, false)
+            host.setWallpaperEnabled(name, true)
+          end
+        end)
       end
     end
   end
@@ -291,13 +324,20 @@ function M.new(opts)
   local applyAwww
 
   -- A superseded GIF may already be on awww's surface for an output that now belongs to
-  -- Noctalia; blank it so it cannot sit above Noctalia's surface.
+  -- Noctalia; replace it with Noctalia's still and put Noctalia back on top.
   local function clearIfUnused(output)
-    if self.owned[output] == nil and self.wanted[output] == nil and self.daemon.state == "ready" then
-      host.runAsync({ "awww", "clear", "-n", M.NAMESPACE, "-o", output, "000000" })
-      host.setWallpaperEnabled(output, false)
-      host.setWallpaperEnabled(output, true)
+    if not stillUnused(output) or self.daemon.state ~= "ready" then
+      return
     end
+    drawStill(output, host.wallpaperPath(output), "none", function(ok)
+      if not ok then
+        host.runAsync({ "awww", "clear", "-n", M.NAMESPACE, "-o", output, "000000" })
+      end
+      if stillUnused(output) then
+        host.setWallpaperEnabled(output, false)
+        host.setWallpaperEnabled(output, true)
+      end
+    end)
   end
 
   restartDaemon = function()
@@ -321,7 +361,10 @@ function M.new(opts)
     end, "daemon-restart")
   end
 
-  applyAwww = function(output, file, g, done)
+  -- extra.seed: the still Noctalia showed before, drawn on awww first so awww's transition
+  -- starts from it. extra.transition overrides the configured transition.
+  applyAwww = function(output, file, g, done, extra)
+    extra = extra or {}
     timers.cancelTag("daemon-stop")
     self.wanted[output] = file
     self.ensureDaemon(function(ok)
@@ -341,68 +384,112 @@ function M.new(opts)
           done(false, "superseded")
           return
         end
-        local c = cfg()
-        M.run(host, M.imgArgv(output, path, c), function(res)
-          if g ~= self.gen[output] then
-            clearIfUnused(output)
-            done(false, "superseded")
-            return
-          end
-          if res == nil or (res.exitCode ~= 0 and not res.timedOut) then
-            self.lastError = res and util.trim(res.stderr or "") or "awww img failed"
-            onAwwwFailure(output)
-            done(false, "img")
-            return
-          end
-          local waitMs = (res.timedOut and M.SHOW_WAIT_SLOW_MS) or M.SHOW_WAIT_MS
-          waitShown(output, path, waitMs, function(shown)
+        local c = util.copy(cfg())
+        if extra.transition then
+          c.transition = extra.transition
+        end
+        local function send()
+          M.run(host, M.imgArgv(output, path, c), function(res)
             if g ~= self.gen[output] then
               clearIfUnused(output)
               done(false, "superseded")
               return
             end
-            if not shown then
-              self.lastError = "awww did not confirm " .. output
-              self.wanted[output] = nil
-              releaseOutput(output)
-              changed()
-              done(false, "timeout")
+            if res == nil or (res.exitCode ~= 0 and not res.timedOut) then
+              self.lastError = res and util.trim(res.stderr or "") or "awww img failed"
+              onAwwwFailure(output)
+              done(false, "img")
               return
             end
-            host.setWallpaperEnabled(output, false)
-            self.owned[output] = path
-            self.daemon.failures = 0
-            self.daemon.restartIndex = 0
-            self.lastError = nil
-            self.syncPause()
-            changed()
-            done(true)
+            local waitMs = (res.timedOut and M.SHOW_WAIT_SLOW_MS) or M.SHOW_WAIT_MS
+            waitShown(output, path, waitMs, function(shown)
+              if g ~= self.gen[output] then
+                clearIfUnused(output)
+                done(false, "superseded")
+                return
+              end
+              if not shown then
+                self.lastError = "awww did not confirm " .. output
+                self.wanted[output] = nil
+                releaseOutput(output)
+                changed()
+                done(false, "timeout")
+                return
+              end
+              host.setWallpaperEnabled(output, false)
+              self.owned[output] = path
+              self.daemon.failures = 0
+              self.daemon.restartIndex = 0
+              self.lastError = nil
+              self.syncPause()
+              changed()
+              done(true)
+            end)
+          end, 60000)
+        end
+        if self.owned[output] == nil and extra.seed ~= nil then
+          drawStill(output, extra.seed, "none", function()
+            if g ~= self.gen[output] then
+              done(false, "superseded")
+              return
+            end
+            send()
           end)
-        end, 60000)
+        else
+          send()
+        end
       end)
     end)
   end
 
-  local function applyNoctalia(output, g, done)
+  -- Noctalia already holds the new still from setWallpaper. awww draws that still first (its
+  -- transition shows the change), then Noctalia's surface is re-created on top and fades in
+  -- over the same picture; awww is only released once that fade is over.
+  local function applyNoctalia(output, file, g, done)
     self.wanted[output] = nil
     if self.owned[output] == nil then
+      -- Idempotent; also recovers a surface another tool left hidden.
+      host.setWallpaperEnabled(output, true)
       done(true)
       self.scheduleStopIfIdle()
       return
     end
-    -- Noctalia already holds the new still from setWallpaper; show it before awww lets go.
-    host.setWallpaperEnabled(output, true)
-    timers.after(M.HANDBACK_DELAY_MS, function()
+    local function showNoctalia(awwwShowsStill)
+      host.setWallpaperEnabled(output, true)
+      timers.after(noctaliaFadeMs(), function()
+        if g ~= self.gen[output] then
+          done(false, "superseded")
+          return
+        end
+        self.owned[output] = nil
+        if not awwwShowsStill then
+          host.runAsync({ "awww", "clear", "-n", M.NAMESPACE, "-o", output, "000000" })
+        end
+        self.scheduleStopIfIdle()
+        changed()
+        done(true)
+      end, "handback")
+    end
+    drawStill(output, file, cfg().transition, function(ok)
       if g ~= self.gen[output] then
         done(false, "superseded")
         return
       end
-      self.owned[output] = nil
-      host.runAsync({ "awww", "clear", "-n", M.NAMESPACE, "-o", output, "000000" })
-      self.scheduleStopIfIdle()
-      changed()
-      done(true)
-    end, "handback")
+      if not ok then
+        showNoctalia(false)
+        return
+      end
+      waitShown(output, file, M.SHOW_WAIT_MS, function(shown)
+        if g ~= self.gen[output] then
+          done(false, "superseded")
+          return
+        end
+        if shown then
+          self.owned[output] = file
+        end
+        showNoctalia(shown)
+      end)
+    end)
   end
 
   -- Applies `file` to one output. opts.skipSet keeps Noctalia's configured path untouched
@@ -424,13 +511,14 @@ function M.new(opts)
     end
     self.gen[output] = (self.gen[output] or 0) + 1
     local g = self.gen[output]
+    local before = host.wallpaperPath(output)
     if not applyOpts.skipSet then
       host.setWallpaper(output, file)
     end
     if M.needsAwww(mode, file) then
-      applyAwww(output, file, g, done)
+      applyAwww(output, file, g, done, { seed = before ~= file and before or nil, transition = applyOpts.transition })
     else
-      applyNoctalia(output, g, done)
+      applyNoctalia(output, file, g, done)
     end
   end
 
@@ -469,7 +557,7 @@ function M.new(opts)
         self.apply(output, file, { skipSet = true })
       elseif self.owned[output] ~= nil or self.wanted[output] ~= nil then
         self.gen[output] = (self.gen[output] or 0) + 1
-        applyNoctalia(output, self.gen[output], function() end)
+        applyNoctalia(output, file, self.gen[output], function() end)
       else
         host.setWallpaperEnabled(output, true)
       end
@@ -525,10 +613,31 @@ function M.new(opts)
     end)
   end
 
-  -- `awww pause` toggles, so the current state is tracked here.
+  -- awww 0.12.1 never resumes after a second `awww pause`, and re-sending the same path does
+  -- not restart the animation either (only a different file does). Resuming therefore
+  -- restarts the daemon and redraws every GIF output; Noctalia stays hidden on them meanwhile.
+  function self.resumeByRedraw()
+    local files = util.copy(self.wanted)
+    M.run(host, { "awww", "kill", "-n", M.NAMESPACE }, function()
+      self.daemon.state = "down"
+      self.paused = false
+      self.owned = {}
+      for output, file in pairs(files) do
+        self.gen[output] = (self.gen[output] or 0) + 1
+        applyAwww(output, file, self.gen[output], function() end, { transition = "none" })
+      end
+      changed()
+    end, 5000)
+  end
+
+  -- `awww pause` toggles, so the current state is tracked here. Only pausing uses it.
   function self.syncPause()
     if self.daemon.state ~= "ready" then
       self.paused = false
+      return
+    end
+    if self.paused and not self.desiredPause then
+      self.resumeByRedraw()
       return
     end
     local animating = false

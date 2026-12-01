@@ -16,7 +16,7 @@ One place for your wallpapers: browse your folders and Wallhaven, rotate through
 - Wallhaven search with purity, category, toplist, ratio and color filters, saved searches and collections.
 - Weighted rotation over folders, saved searches, collections and hand-picked wallpapers, with Local, Wallhaven and Mixed presets.
 - Per-monitor wallpapers matched to each monitor's shape, with the theme colors taken from the monitor you choose.
-- GIFs play through awww and are pre-scaled per monitor; rotation and GIFs pause while a window is fullscreen.
+- GIFs play through awww and are pre-scaled per monitor; rotation pauses while a window is fullscreen (GIFs can pause too, off by default).
 - Video to GIF converter with size and memory estimates, and crop to monitor.
 - Status screen with a self-test.
 
