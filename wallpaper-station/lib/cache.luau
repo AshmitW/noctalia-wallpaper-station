@@ -301,7 +301,7 @@ function M.new(opts)
     return retired
   end
   local function saveRetired()
-    noctalia.writeFile(retiredPath(), noctalia.json.encode(retired))
+    noctalia.writeFile(retiredPath(), noctalia.json.encode(retired) or "{}")
   end
   function self.retiredSet()
     local set = {}
