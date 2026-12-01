@@ -1368,3 +1368,14 @@ T.test("N2: the menu backdrop uses the theme scrim, and hovering an entry moves 
   T.eq(#hot, 1, "exactly one highlighted entry")
   T.eq(hot[1].props.key, "m-favorite")
 end)
+
+T.test("N7: rotation off is an info row, not an error", function()
+  local core, grid = bootBoth(3, { rotation_enabled = false })
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local row = stub.byKey(stub.lastTree, "rotation-off")
+  T.ok(row ~= nil)
+  T.ok(row.props.fill ~= "errorBox" and string.find(tostring(row.props.fill), "error", 1, true) == nil, "no error colour: " .. tostring(row.props.fill))
+end)

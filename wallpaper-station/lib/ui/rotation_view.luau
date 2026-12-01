@@ -181,9 +181,11 @@ function M.render(model, view)
   -- The panel footer already shows the status line.
   local top = { ui.row({ gap = 6, align = "center" }, presets) }
   if not st.enabled then
-    table.insert(top, ui.row({ gap = 8, align = "center", padding = 8, radius = theme.radius(8), fill = theme.colors.errorBox }, {
-      ui.label({ text = tr("rotation.disabled_hint"), color = theme.colors.onErrorBox, flexGrow = 1, fontSize = theme.font.small }),
-      ui.button({ key = "b-rotation_view-3", text = tr("action.open_settings"), controlSize = "sm", onClick = function()
+    -- Off is the default, not a failure: an info row in the neutral container style.
+    table.insert(top, ui.row({ key = "rotation-off", gap = 10, align = "center", padding = 10, radius = theme.radius(8), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, {
+      ui.glyph({ name = "info-circle", size = 16, color = theme.colors.muted }),
+      ui.label({ text = tr("rotation.disabled_hint"), color = theme.colors.text, flexGrow = 1, fontSize = theme.font.body, maxLines = 2 }),
+      ui.button({ key = "rotation-off-settings", text = tr("action.open_settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
         noctalia.openSettings()
       end }),
     }))
