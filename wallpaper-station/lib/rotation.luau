@@ -94,44 +94,67 @@ end
 -- Picks one candidate. Prefers items not in the no-repeat memory, not excluded (already
 -- chosen for another output this round), and with the best fit score for the output.
 -- `fit(item)` returns 0..2; nil fit treats everything equally.
+-- Large lists are sampled: scoring every candidate of a big library in one callback
+-- would blow the host's CPU budget, and a sample this size picks just as well.
+M.PICK_SAMPLE = 24
+
 function M.pickItem(candidates, opts)
   opts = opts or {}
   local rng = opts.rng or math.random
+  -- Library items (folder candidates) have no id; their path is the id.
   local function eligible(it, strict)
-    if opts.exclude and opts.exclude[it.id] then
+    local id = it.id or it.path
+    if opts.exclude and opts.exclude[id] then
       return false
     end
-    if strict and opts.memory and opts.memory.has(it.id) then
+    if strict and opts.memory and opts.memory.has(id) then
       return false
     end
     return true
   end
   -- Orientation wins over recency: an image shown recently beats a fresh one of the wrong
-  -- orientation (fit -1), which is only used when nothing else is left. Within a tier the
-  -- best fit wins.
-  local scores = {}
-  for _, it in ipairs(candidates) do
-    scores[it] = opts.fit and opts.fit(it) or 0
-  end
-  for _, minScore in ipairs({ 0, -math.huge }) do
-    for _, strict in ipairs({ true, false }) do
-      local best, bestScore = {}, -math.huge
-      for _, it in ipairs(candidates) do
-        local score = scores[it]
-        if score >= minScore and eligible(it, strict) then
-          if score > bestScore then
-            best, bestScore = { it }, score
-          elseif score == bestScore then
-            table.insert(best, it)
-          end
+  -- orientation (fit -1), which is only used when nothing else is left. Ranks, best first:
+  -- right orientation and not recent, right orientation, wrong orientation and not recent,
+  -- anything not excluded. Within the best rank the best fit wins. One pass over the list.
+  local function choose(list)
+    local best, bestRank, bestScore = {}, 5, -math.huge
+    for _, it in ipairs(list) do
+      if eligible(it, false) then
+        local score = opts.fit and opts.fit(it) or 0
+        local recent = not eligible(it, true)
+        local rank = (score >= 0 and 1 or 3) + (recent and 1 or 0)
+        if rank < bestRank or (rank == bestRank and score > bestScore) then
+          best, bestRank, bestScore = { it }, rank, score
+        elseif rank == bestRank and score == bestScore then
+          table.insert(best, it)
         end
       end
-      if #best > 0 then
-        return best[rng(1, #best)]
+    end
+    if #best == 0 then
+      return nil
+    end
+    return best[rng(1, #best)], bestRank <= 2 and 0 or -math.huge
+  end
+  if #candidates <= M.PICK_SAMPLE then
+    return (choose(candidates))
+  end
+  -- A sample can miss every eligible item when most are excluded; a few more samples, then
+  -- the full list, which only happens in that rare case.
+  for _ = 1, 4 do
+    local sample, seen = {}, {}
+    for _ = 1, M.PICK_SAMPLE do
+      local i = rng(1, #candidates)
+      if not seen[i] then
+        seen[i] = true
+        table.insert(sample, candidates[i])
       end
     end
+    local it, tier = choose(sample)
+    if it ~= nil and tier == 0 then
+      return it
+    end
   end
-  return nil
+  return (choose(candidates))
 end
 
 -- Bounded recency memory of ids. `list` is persisted (oldest first).

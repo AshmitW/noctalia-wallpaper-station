@@ -100,3 +100,67 @@ T.test("timers run in due order and support cancel", function()
   T.eq(seen, { "a", "b" })
   T.eq(timers.pending(), 0)
 end)
+
+T.test("jobs run in slices, one per tick, and report failures", function()
+  local stub = T.stub
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local jobs = util.newJobs(timers, { sliceSteps = 100 })
+  local done, seen = nil, 0
+  jobs.start("count", function()
+    for _ = 1, 1000 do
+      seen = seen + 1
+      jobs.step(1)
+    end
+  end, function(ok)
+    done = ok
+  end)
+  T.eq(seen, 100, "the first slice runs right away and stops at the step allowance")
+  local ticks = 0
+  while done == nil and ticks < 50 do
+    stub.advance(50)
+    timers.tick()
+    ticks = ticks + 1
+  end
+  stub.advance(50)
+  T.eq(done, true)
+  T.eq(seen, 1000)
+  T.eq(ticks, 10, "one slice per tick")
+  local failed
+  jobs.start("broken", function()
+    error("boom")
+  end, function(ok, err)
+    failed = { ok, err }
+  end)
+  T.eq(failed[1], false, "runs right away when no slice ran this tick")
+  T.ok(string.find(tostring(failed[2]), "boom", 1, true) ~= nil)
+  stub.advance(50)
+  local first, second = 0, 0
+  jobs.start("q", function()
+    for _ = 1, 1000 do
+      first = first + 1
+      jobs.step(1)
+    end
+  end)
+  jobs.start("q", function()
+    second = 1
+  end)
+  jobs.drain()
+  T.eq(first, 100, "a job with the same key replaces the running one")
+  T.eq(second, 1)
+  jobs.step(1)
+  stub.advance(50)
+  local order = {}
+  jobs.start("a", function()
+    table.insert(order, "a")
+  end, function()
+    jobs.start("b", function()
+      table.insert(order, "b")
+    end)
+  end)
+  T.eq(order, { "a" }, "a job started from another's done waits for the next tick")
+  stub.advance(50)
+  timers.tick()
+  T.eq(order, { "a", "b" })
+end)

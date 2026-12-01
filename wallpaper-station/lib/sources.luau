@@ -138,13 +138,27 @@ end
 
 -- ctx: library (items), never (set), includeGifs, purity (rotation purity setting),
 -- pools (source id -> list of wallhaven item refs), picks (list of item refs).
-function M.candidates(src, ctx)
+-- Folder candidates are the library items themselves, not copies: their size arrives
+-- later (with the thumbnail), and a stale copy without it scored a portrait image like a
+-- landscape one. M.refFor turns one into an item ref when it is picked. step(cost) lets a
+-- job yield (see util.newJobs).
+function M.candidates(src, ctx, step)
+  step = step or function() end
   local out = {}
   if src.kind == "folder" then
-    for _, it in ipairs(ctx.libraryItems or {}) do
-      if inFolder(it.path, src.path, src.recursive) and not (ctx.never and ctx.never[it.path])
-        and (ctx.includeGifs ~= false or not it.gif) then
-        table.insert(out, M.itemFromLocal(it))
+    local prefix = src.path .. "/"
+    for j, it in ipairs(ctx.libraryItems or {}) do
+      if j % 32 == 0 then
+        step(32 * 8)
+      end
+      local inside
+      if src.recursive then
+        inside = string.sub(it.path, 1, #prefix) == prefix
+      else
+        inside = inFolder(it.path, src.path, false)
+      end
+      if inside and not (ctx.never and ctx.never[it.path]) and (ctx.includeGifs ~= false or not it.gif) then
+        table.insert(out, it)
       end
     end
   elseif src.kind == "picks" then
@@ -163,6 +177,14 @@ function M.candidates(src, ctx)
     end
   end
   return out
+end
+
+-- Candidates are item refs, except folder candidates, which are library items.
+function M.refFor(candidate)
+  if candidate.kind == nil and candidate.id == nil then
+    return M.itemFromLocal(candidate)
+  end
+  return candidate
 end
 
 function M.needsNetwork(src)

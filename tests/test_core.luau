@@ -79,6 +79,80 @@ T.test("per-monitor scope picks a different, ratio-matched item per output", fun
   end
 end)
 
+T.test("per-monitor rotation never puts the portrait image on a landscape output, even when its size arrives late", function()
+  local items = {}
+  for i = 1, 9 do
+    local p = string.format("%s/land%02d.jpg", LIB, i)
+    table.insert(items, { path = p, mtime = i, size = 1000, width = 2560, height = 1440 })
+    stub.fs[p] = { content = "img" }
+  end
+  local portrait = LIB .. "/tall.jpg"
+  -- No size yet: the scan does not know it; the thumbnail fills it in later.
+  table.insert(items, { path = portrait, mtime = 99, size = 1000 })
+  stub.fs[portrait] = { content = "img" }
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+  settle(env, 200)
+  env.onIpc("next", "")
+  settle(env, 300)
+  core.library.get(portrait).width = 720
+  core.library.get(portrait).height = 1280
+  local before = #stub.calls("setWallpaper")
+  for _ = 1, 20 do
+    env.onIpc("next", "")
+    settle(env, 300)
+  end
+  local sets = stub.calls("setWallpaper")
+  T.ok(#sets - before >= 30, "changes happened: " .. (#sets - before))
+  for i = before + 1, #sets do
+    T.ok(sets[i].b ~= portrait, "portrait went to " .. tostring(sets[i].a))
+  end
+end)
+
+T.test("Up next drops picks from a source that is no longer in use, and a stale queue is replaced at start", function()
+  seedLibrary(6)
+  noctalia.state.set("queue", { ["DP-6"] = { { id = "wallhaven:21j38m", kind = "wallhaven", state = "ready" } } })
+  local env, core = boot({ rotation_enabled = true })
+  T.eq(stub.state.queue["DP-6"], nil, "the earlier run's queue is gone")
+  settle(env, 200)
+  local q = core.station.queues["*"]
+  table.insert(q, { item = { id = "wallhaven:abc123", kind = "wallhaven", source = "search:gone" }, state = "ready", path = "/x.jpg" })
+  core.station.publishQueue()
+  for _, e in ipairs(stub.state.queue["*"]) do
+    T.ok(e.id ~= "wallhaven:abc123", "an item from a removed source is not shown")
+  end
+end)
+
+T.test("on start every output not drawn by awww shows Noctalia's wallpaper, with or without a path", function()
+  seedLibrary(3)
+  stub.surfaces["DP-5"] = false
+  stub.surfaces["DP-6"] = false
+  stub.wallpapers["DP-5"] = nil
+  local env = boot({})
+  settle(env, 50)
+  T.eq(stub.surfaces["DP-5"], true)
+  T.eq(stub.surfaces["DP-6"], true)
+end)
+
+T.test("failed picks do not pile up in the queue", function()
+  seedLibrary(6)
+  local env, core = boot({ rotation_enabled = true })
+  settle(env, 100)
+  -- Every library file disappears: each pick fails as a missing file.
+  for k in pairs(stub.fs) do
+    if string.find(k, "/img", 1, true) then
+      stub.fs[k] = nil
+    end
+  end
+  for _ = 1, 20 do
+    core.station.refill()
+    settle(env, 20)
+  end
+  local q = core.station.queues["*"]
+  T.ok(#q <= 4, "queue length " .. #q)
+end)
+
 T.test("dry run logs instead of applying", function()
   seedLibrary(3)
   local env = boot({ rotation_enabled = true, dry_run = true })

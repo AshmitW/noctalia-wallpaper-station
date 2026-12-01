@@ -4,7 +4,6 @@ local store = require("./store.luau")
 
 local M = {}
 
-M.BATCH_LINES = 200
 M.THUMB_JOBS = 2
 M.INDEX_SCHEMA = 1
 M.HUE_BUCKETS = 12
@@ -136,7 +135,7 @@ local function lowerName(item)
   return item.lname
 end
 
--- Hue buckets and random keys are cached on the item; comparators run thousands of times.
+-- Hue buckets are cached on the item.
 local function hueOf(item)
   if item.hueFor ~= item.color then
     item.hueFor = item.color
@@ -145,21 +144,42 @@ local function hueOf(item)
   return item.hue
 end
 
-local function randomKey(item, seed)
-  if item.rseed ~= seed then
-    item.rseed = seed
-    item.rkey = util.hash(seed .. item.path)
-  end
-  return item.rkey
+local NOSTEP = function() end
+local SEP = "\1"
+
+-- A random key per (seed, position): two rounds of a Lehmer step mod 2^31 - 1, so every
+-- product stays below 2^53 and the result is exact in Luau and Lua alike.
+local function seedParts(seed)
+  local h = util.hash(tostring(seed or ""))
+  return tonumber(string.sub(h, 1, 7), 16) or 1, tonumber(string.sub(h, 9, 15), 16) or 7
+end
+
+local function shuffleKey(j, a, b)
+  local x = ((j + a) * 48271) % 2147483647
+  x = (x * 48271 + b) % 2147483647
+  return x
 end
 
 -- Pure query over index items. opts: type ("still"|"gif"), includeGifs, orientation,
 -- folder, favoritesOnly + favorites set, never set, text, hue, sort, seed, lastUsed.
-function M.query(items, opts)
+-- step(cost) lets a job yield between items (see util.newJobs). Sorting uses one string
+-- key per item and a comparator-free table.sort, which runs in native code: a Lua
+-- comparator would be called thousands of times on a large library.
+function M.query(items, opts, step)
   opts = opts or {}
+  step = step or NOSTEP
   local text = opts.text and string.lower(util.trim(opts.text)) or ""
-  local out = {}
-  for _, it in ipairs(items) do
+  local sort = opts.sort or "name"
+  local used = opts.lastUsed or {}
+  local a, b = 0, 0
+  if sort == "random" then
+    a, b = seedParts(opts.seed or "")
+  end
+  local keys, byKey = {}, {}
+  for j, it in ipairs(items) do
+    if j % 8 == 0 then
+      step(8 * 40)
+    end
     local keep = true
     if opts.never and opts.never[it.path] and not opts.showNever then
       keep = false
@@ -182,49 +202,30 @@ function M.query(items, opts)
       keep = string.find(hay, text, 1, true) ~= nil
     end
     if keep then
-      table.insert(out, it)
+      local k
+      if sort == "date" then
+        k = string.format("%013d", 9999999999999 - math.floor(tonumber(it.mtime) or 0))
+      elseif sort == "recent" then
+        k = string.format("%015d", 999999999999999 - math.floor(tonumber(used[it.path]) or 0))
+      elseif sort == "color" then
+        k = string.format("%03d", hueOf(it))
+      elseif sort == "random" then
+        k = string.format("%010d", shuffleKey(j, a, b))
+      else
+        k = lowerName(it)
+      end
+      k = k .. SEP .. it.path
+      table.insert(keys, k)
+      byKey[k] = it
     end
   end
-  local sort = opts.sort or "name"
-  if sort == "name" then
-    table.sort(out, function(a, b)
-      return lowerName(a) < lowerName(b)
-    end)
-  elseif sort == "date" then
-    table.sort(out, function(a, b)
-      if a.mtime == b.mtime then
-        return a.path < b.path
-      end
-      return a.mtime > b.mtime
-    end)
-  elseif sort == "recent" then
-    local used = opts.lastUsed or {}
-    table.sort(out, function(a, b)
-      local ua, ub = used[a.path] or 0, used[b.path] or 0
-      if ua == ub then
-        return a.path < b.path
-      end
-      return ua > ub
-    end)
-  elseif sort == "color" then
-    for _, it in ipairs(out) do
-      hueOf(it)
+  table.sort(keys)
+  local out = {}
+  for i, k in ipairs(keys) do
+    if i % 32 == 0 then
+      step(32 * 3)
     end
-    table.sort(out, function(a, b)
-      local ha, hb = a.hue, b.hue
-      if ha == hb then
-        return a.path < b.path
-      end
-      return ha < hb
-    end)
-  elseif sort == "random" then
-    local seed = opts.seed or ""
-    for _, it in ipairs(out) do
-      randomKey(it, seed)
-    end
-    table.sort(out, function(a, b)
-      return a.rkey < b.rkey
-    end)
+    out[i] = byKey[k]
   end
   return out
 end
@@ -245,6 +246,7 @@ function M.new(opts)
     cacheDir = opts.cacheDir,
     dataDir = opts.dataDir,
     thumbSize = opts.thumbSize or 400,
+    jobs = opts.jobs,
     canThumb = opts.canThumb,
     version = 0,
     -- Changes only when the item list changes (load, scan) or when the periodic index save
@@ -260,6 +262,20 @@ function M.new(opts)
     return util.joinPath(self.cacheDir(), "thumbs/" .. util.hash(item.path .. "|" .. tostring(item.mtime) .. "|" .. tostring(self.thumbSize)) .. ".webp")
   end
 
+  local step = opts.jobs and opts.jobs.step or NOSTEP
+
+  -- Runs fn as a background job when a job runner is available, otherwise right away.
+  local function background(key, fn, done)
+    if self.jobs then
+      self.jobs.start(key, fn, done)
+    else
+      local ok, err = pcall(fn)
+      if done then
+        done(ok, not ok and err or nil)
+      end
+    end
+  end
+
   local function touch()
     self.version = self.version + 1
     if self.onChange then
@@ -269,81 +285,98 @@ function M.new(opts)
 
   function self.load()
     local data = store.readJson(indexPath())
-    if type(data) == "table" and data.schema == M.INDEX_SCHEMA and type(data.items) == "table" then
-      self.items = {}
-      self.byPath = {}
-      for _, it in ipairs(data.items) do
-        if type(it) == "table" and type(it.path) == "string" then
-          table.insert(self.items, it)
-          self.byPath[it.path] = it
+    if type(data) ~= "table" or data.schema ~= M.INDEX_SCHEMA or type(data.items) ~= "table" then
+      self.listVersion = self.listVersion + 1
+      touch()
+      return
+    end
+    self.lastScanMs = tonumber(data.scannedMs) or 0
+    local list = data.items
+    self.loading = true
+    background("library-load", function()
+      local items, byPath = {}, {}
+      for j, it in ipairs(list) do
+        if j % 32 == 0 then
+          step(32 * 6)
+        end
+        if type(it) == "table" and type(it.path) == "string" and byPath[it.path] == nil then
+          table.insert(items, it)
+          byPath[it.path] = it
         end
       end
-      self.lastScanMs = tonumber(data.scannedMs) or 0
-    end
-    self.listVersion = self.listVersion + 1
-    touch()
+      -- A scan that finished meanwhile is newer than the index on disk.
+      if not self.scannedSinceLoad then
+        self.items, self.byPath = items, byPath
+      end
+    end, function()
+      self.loading = false
+      self.listVersion = self.listVersion + 1
+      touch()
+    end)
   end
 
   function self.save()
-    local compact = {}
-    for _, it in ipairs(self.items) do
-      table.insert(compact, {
-        path = it.path, mtime = it.mtime, size = it.size, gif = it.gif, width = it.width,
-        height = it.height, color = it.color, tags = it.tags, thumb = it.thumb,
-      })
-    end
-    return store.writeJson(indexPath(), { schema = M.INDEX_SCHEMA, scannedMs = self.lastScanMs, items = compact })
+    local items, scannedMs = self.items, self.lastScanMs
+    background("library-save", function()
+      local compact = {}
+      for j, it in ipairs(items) do
+        if j % 32 == 0 then
+          step(32 * 5)
+        end
+        table.insert(compact, {
+          path = it.path, mtime = it.mtime, size = it.size, gif = it.gif, width = it.width,
+          height = it.height, color = it.color, tags = it.tags, thumb = it.thumb,
+        })
+      end
+      store.writeJson(indexPath(), { schema = M.INDEX_SCHEMA, scannedMs = scannedMs, items = compact })
+    end)
   end
 
   function self.setRoots(roots)
     self.roots = roots
   end
 
-  local function finishScan(parsed)
-    local fresh, byPath = {}, {}
-    for _, rec in ipairs(parsed) do
-      local old = self.byPath[rec.path]
-      local it
-      if old and old.mtime == rec.mtime and old.size == rec.size then
-        it = old
-      else
-        it = { path = rec.path, mtime = rec.mtime, size = rec.size }
-      end
-      it.gif = util.isGif(rec.path)
-      it.tags = M.tagsFor(rec.path, self.roots)
-      if not byPath[it.path] then
-        byPath[it.path] = it
-        table.insert(fresh, it)
-      end
-    end
-    self.items = fresh
-    self.byPath = byPath
-    self.scanning = false
-    self.lastScanMs = util.nowMs()
-    self.save()
-    self.listVersion = self.listVersion + 1
-    touch()
-  end
-
-  -- Parses the scan file a batch of lines per timer tick to stay inside the callback budget.
-  local function parseIncrementally(text, done)
-    local iter = string.gmatch(text, "[^\n]+")
-    local parsed = {}
-    local function step()
-      for _ = 1, M.BATCH_LINES do
-        local line = iter()
-        if line == nil then
-          done(parsed)
-          return
+  -- Parses the scan output and merges it with the index, as one background job.
+  local function processScan(text, done)
+    background("library-scan", function()
+      local fresh, byPath = {}, {}
+      local n = 0
+      for line in string.gmatch(text, "[^\n]+") do
+        n = n + 1
+        if n % 8 == 0 then
+          step(8 * 70)
         end
         local rec = M.parseScanLine(line)
-        if rec then
-          table.insert(parsed, rec)
+        if rec and not byPath[rec.path] then
+          local old = self.byPath[rec.path]
+          local it
+          if old and old.mtime == rec.mtime and old.size == rec.size then
+            it = old
+          else
+            it = { path = rec.path, mtime = rec.mtime, size = rec.size }
+          end
+          it.gif = util.isGif(rec.path)
+          it.tags = M.tagsFor(rec.path, self.roots)
+          byPath[it.path] = it
+          table.insert(fresh, it)
         end
       end
-      self.timers.after(0, step, "scan-parse")
-    end
-    step()
+      self.items = fresh
+      self.byPath = byPath
+      self.scannedSinceLoad = true
+    end, function(ok, err)
+      -- Whatever happened, the scan is over: a failure must not leave scanning stuck.
+      self.scanning = false
+      if ok then
+        self.lastScanMs = util.nowMs()
+        self.save()
+        self.listVersion = self.listVersion + 1
+      else
+        self.scanError = tostring(err)
+      end
+      touch()
+      done(ok, err)
+    end)
   end
 
   function self.scan(params, done)
@@ -390,10 +423,7 @@ function M.new(opts)
           done(false, self.scanError)
           return
         end
-        parseIncrementally(text, function(parsed)
-          finishScan(parsed)
-          done(true)
-        end)
+        processScan(text, done)
       end)
       if not accepted then
         self.scanning = false

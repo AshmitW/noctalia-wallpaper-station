@@ -7,6 +7,8 @@ local renderer = require("./renderer.luau")
 
 local M = {}
 
+M.PICKS_PER_CALL = 1
+
 M.CONFLICT_REPEAT_MS = 24 * 3600 * 1000
 
 -- The stateful rotation/apply controller. ctx supplies: cfg(key), store, library, renderer,
@@ -94,9 +96,9 @@ function M.new(ctx)
     return true
   end
 
-  -- Candidate lists are rebuilt only when their inputs change; a refill can pick many times
-  -- in one callback and each rebuild walks the whole library.
-  local candCache = { key = nil, bySrc = {} }
+  -- Candidate lists are rebuilt only when their inputs change, by a background job: each
+  -- rebuild walks the whole library, which does not fit in one callback on a large one.
+  local candCache = { key = nil, bySrc = {}, building = nil }
   local function candidateKey()
     local pools = {}
     for id, pool in pairs((ctx.getPools and ctx.getPools()) or ctx.pools or {}) do
@@ -110,19 +112,66 @@ function M.new(ctx)
       table.concat(pools, ","), tostring(cfg("include_gifs")), tostring(cfg("rotation_purity")) }, "|")
   end
 
-  function self.pickFor(slot, exclude)
+  -- The candidate lists per source id when they are current; otherwise starts the job that
+  -- builds them and returns nil (onCandidatesReady runs when it is done).
+  function self.candidates()
     local key = candidateKey()
-    if candCache.key ~= key then
-      candCache = { key = key, bySrc = {} }
+    if candCache.key == key then
+      return candCache.bySrc
     end
-    local cctx = nil
-    local cache = candCache.bySrc
-    local function cands(src)
-      if cache[src.id] == nil then
-        cctx = cctx or self.candidateContext()
-        cache[src.id] = sources.candidates(src, cctx)
+    if candCache.building == key then
+      return nil
+    end
+    candCache.building = key
+    local cctx = self.candidateContext()
+    local list = util.copy(data.rotation.sources)
+    local function build()
+      local bySrc = {}
+      for _, src in ipairs(list) do
+        bySrc[src.id] = sources.candidates(src, cctx, ctx.jobs and ctx.jobs.step)
       end
-      return cache[src.id]
+      if candCache.building == key then
+        candCache = { key = key, bySrc = bySrc, building = nil }
+      end
+    end
+    if ctx.jobs then
+      ctx.jobs.start("candidates", build, function(ok)
+        if not ok and candCache.building == key then
+          candCache.building = nil
+        end
+        if ok and self.onCandidatesReady then
+          self.onCandidatesReady()
+        end
+      end)
+    else
+      build()
+    end
+    if candCache.key == key then
+      return candCache.bySrc
+    end
+    return nil
+  end
+
+  -- Item counts per source for the Rotation screen; the last known counts while a rebuild
+  -- runs.
+  function self.candidateCounts()
+    local bySrc = self.candidates() or candCache.lastCounted or {}
+    local counts = {}
+    for id, list in pairs(bySrc) do
+      counts[id] = #list
+    end
+    candCache.lastCounted = bySrc
+    return counts
+  end
+
+  -- Returns an item ref, or nil and "pending" while candidate lists are being built.
+  function self.pickFor(slot, exclude)
+    local bySrc = self.candidates()
+    if bySrc == nil then
+      return nil, "pending"
+    end
+    local function cands(src)
+      return bySrc[src.id] or {}
     end
     local src = rotation.pickSource(data.rotation.sources, function(s)
       return sourceUsable(s) and #cands(s) > 0
@@ -140,7 +189,7 @@ function M.new(ctx)
       end,
     })
     if item ~= nil then
-      item = util.copy(item)
+      item = util.copy(sources.refFor(item))
       item.source = src.id
     end
     return item
@@ -203,6 +252,8 @@ function M.new(ctx)
       return
     end
     local target = math.max(1, cfg("prefetch_count") or 2)
+    local picks = 0
+    ctx.timers.cancelTag("refill")
     local chosen = {}
     for _, ref in pairs(data.current) do
       if type(ref) == "table" and ref.id then
@@ -212,13 +263,32 @@ function M.new(ctx)
     for _, slot in ipairs(self.slots()) do
       self.queues[slot] = self.queues[slot] or {}
       local q = self.queues[slot]
+      -- Failed picks (a deleted file, a download that failed) do not count toward the target,
+      -- so keeping them would grow the queue on every refill.
+      for i = #q, 1, -1 do
+        if q[i].state == "failed" then
+          table.remove(q, i)
+        end
+      end
       for id in pairs(rotation.queueIds(q)) do
         chosen[id] = true
       end
       local need = rotation.queueNeeds(q, target)
       for _ = 1, need do
-        local item = self.pickFor(slot, chosen)
+        -- A pick costs a few thousand Luau steps; the rest of the refill follows next tick.
+        picks = picks + 1
+        if picks > M.PICKS_PER_CALL then
+          ctx.timers.after(0, self.refill, "refill")
+          self.publishQueue()
+          return
+        end
+        local item, why = self.pickFor(slot, chosen)
         if item == nil then
+          if why == "pending" then
+            -- onCandidatesReady refills once the lists exist.
+            self.publishQueue()
+            return
+          end
           break
         end
         chosen[item.id] = true
@@ -228,7 +298,27 @@ function M.new(ctx)
     self.publishQueue()
   end
 
+  -- Drops queued picks whose source was removed or switched off (a preset change), so Up next
+  -- never shows, and rotation never applies, an item from a source that is not in use.
+  function self.pruneQueues()
+    local enabled = {}
+    for _, src in ipairs(data.rotation.sources) do
+      if src.enabled then
+        enabled[src.id] = true
+      end
+    end
+    for _, q in pairs(self.queues) do
+      for i = #q, 1, -1 do
+        local source = q[i].item and q[i].item.source
+        if source ~= nil and not enabled[source] then
+          table.remove(q, i)
+        end
+      end
+    end
+  end
+
   function self.publishQueue()
+    self.pruneQueues()
     local view = {}
     for slot, q in pairs(self.queues) do
       local list = {}
@@ -304,6 +394,13 @@ function M.new(ctx)
       end
     end
     util.debug(string.format("station: change (%s%s)", tostring(reason), only and (", only " .. only) or ""))
+    if self.candidates() == nil then
+      -- The candidate job runs a few ticks on a large library; the change follows it.
+      self.deferred = { reason = reason, only = only, done = done }
+      self.waiting = "library"
+      self.publish()
+      return
+    end
     local assignments = {}
     local list = ctx.outputsList()
     local slots = self.slots()
@@ -319,6 +416,7 @@ function M.new(ctx)
         into[slot] = ref
       end
     end
+    self.pruneQueues()
     for _, slot in ipairs(slots) do
       local q = self.queues[slot] or {}
       self.queues[slot] = q
@@ -596,9 +694,24 @@ function M.new(ctx)
 
   -- Scheduler tick. Fullscreen is checked by query right before a change, since the
   -- event-derived state can lag.
+  function self.onCandidatesReady()
+    local d = self.deferred
+    self.deferred = nil
+    if d ~= nil then
+      if self.waiting == "library" then
+        self.waiting = nil
+      end
+      self.change(d.reason, d.only, d.done)
+    end
+    self.refill()
+  end
+
   function self.tick()
     if not cfg("rotation_enabled") then
       self.waiting = nil
+      return
+    end
+    if self.deferred ~= nil then
       return
     end
     local rot = data.rotation

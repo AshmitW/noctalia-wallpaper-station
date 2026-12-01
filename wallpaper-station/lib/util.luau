@@ -380,6 +380,132 @@ function M.newTimers(clock)
   return timers
 end
 
+-- Cooperative background jobs. Noctalia gives each plugin callback 25 ms of CPU and checks
+-- it at every Luau call and loop back-edge, so a loop over the whole library inside one
+-- callback fails at a few hundred items, and a few such failures stop the plugin until it is
+-- reloaded. A job runs in a coroutine; its loops call jobs.step(cost), which yields once the
+-- slice has used its time or step allowance, and the next update tick resumes it. Only one
+-- slice runs per tick. Outside a job (tests, small direct calls) step() never yields.
+M.JOB_SLICE_MS = 6
+M.JOB_SLICE_STEPS = 2000
+
+function M.newJobs(timers, opts)
+  opts = opts or {}
+  local self = { list = {}, sliceMs = opts.sliceMs or M.JOB_SLICE_MS, sliceSteps = opts.sliceSteps or M.JOB_SLICE_STEPS }
+  -- A start within this many ms of the last slice waits for the next tick.
+  self.deferWithinMs = opts.deferWithinMs or self.sliceMs
+  local running = nil
+  local sliceStart, used = 0, 0
+  local scheduled = false
+  local lastSliceAt = nil
+
+  -- cost is roughly the Luau calls and loop iterations the caller just did. The clock is
+  -- read only every few hundred units: reading it is itself a host call.
+  local nextClock = 0
+  function self.step(cost)
+    if running == nil or not coroutine.isyieldable() then
+      return
+    end
+    used = used + (cost or 1)
+    if used >= self.sliceSteps then
+      coroutine.yield()
+    elseif used >= nextClock then
+      nextClock = used + 300
+      if M.nowMs() - sliceStart >= self.sliceMs then
+        coroutine.yield()
+      end
+    end
+  end
+
+  local function find(key)
+    for i, job in ipairs(self.list) do
+      if job.key == key then
+        return job, i
+      end
+    end
+    return nil
+  end
+
+  local pump
+
+  local function schedule()
+    if not scheduled and #self.list > 0 then
+      scheduled = true
+      timers.after(0, pump, "jobs")
+    end
+  end
+
+  local function runSlice(job)
+    running = job
+    sliceStart, used, nextClock = M.nowMs(), 0, 300
+    local ok, err = coroutine.resume(job.co)
+    running = nil
+    lastSliceAt = M.nowMs()
+    if not ok or coroutine.status(job.co) == "dead" then
+      local _, i = find(job.key)
+      if i then
+        table.remove(self.list, i)
+      end
+      if not ok then
+        M.log("wallpaper-station: job " .. tostring(job.key) .. " failed: " .. tostring(err))
+      end
+      if job.done then
+        job.done(ok, not ok and err or nil)
+      end
+    end
+  end
+
+  pump = function()
+    scheduled = false
+    local job = table.remove(self.list, 1)
+    if job == nil then
+      return
+    end
+    -- Round robin: the job goes to the back before it runs.
+    table.insert(self.list, job)
+    runSlice(job)
+    schedule()
+  end
+
+  -- Starts fn as a job; a running job with the same key is dropped first (its done is not
+  -- called). done(ok, err) runs when fn returns or fails. The first slice runs right away
+  -- unless a slice already ran in this callback (a job that finishes often starts the next
+  -- one from its done); then it waits for the next tick.
+  function self.start(key, fn, done)
+    self.cancel(key)
+    local job = { key = key, co = coroutine.create(fn), done = done }
+    table.insert(self.list, job)
+    local busy = lastSliceAt ~= nil and M.nowMs() - lastSliceAt < self.deferWithinMs
+    if running == nil and not busy then
+      runSlice(job)
+    end
+    schedule()
+    return job
+  end
+
+  function self.cancel(key)
+    local _, i = find(key)
+    if i then
+      table.remove(self.list, i)
+    end
+  end
+
+  function self.busy(key)
+    return find(key) ~= nil
+  end
+
+  -- Runs every pending job to completion (tests).
+  function self.drain(limit)
+    local n = 0
+    while #self.list > 0 and n < (limit or 100000) do
+      pump()
+      n = n + 1
+    end
+  end
+
+  return self
+end
+
 -- The host refuses callback commands past its per-runtime limit and drops the callback;
 -- this reports the refusal as a nil result so callers never wait forever.
 function M.run(argv, cb, timeoutMs)

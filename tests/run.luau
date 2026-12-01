@@ -197,6 +197,7 @@ end
 T.fixture = function(rel)
   return readAll(ROOT .. "/tests/fixtures/" .. rel)
 end
+T.readFile = readAll
 T.ROOT = ROOT
 T.PLUGIN = PLUGIN
 

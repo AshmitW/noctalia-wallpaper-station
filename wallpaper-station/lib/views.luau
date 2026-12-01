@@ -61,7 +61,9 @@ end
 function M.new(core)
   local data = core.state.data
   local cfg = core.cfg
-  local self = { last = {}, localCache = nil, sessions = {}, pendingRepublish = {} }
+  local self = { last = {}, localCache = nil, sessions = {}, pendingRepublish = {}, rerun = {} }
+  local jobs = core.jobs
+  local step = jobs and jobs.step or function() end
 
   local function localKey(args)
     return table.concat({
@@ -81,7 +83,7 @@ function M.new(core)
       hue = tonumber(args.hue), sort = args.sort, seed = args.seed, lastUsed = data.lastUsed,
       favoritesOnly = favoritesOnly, favorites = data.favorites, never = data.never,
       includeGifs = cfg("include_gifs") ~= false or args.showGifs == true,
-    })
+    }, step)
     self.localCache = { key = key, list = list }
     return list
   end
@@ -106,6 +108,7 @@ function M.new(core)
 
   local function decorate(cards, sender)
     for _, c in ipairs(cards) do
+      step(60)
       if c.kind == "local" then
         local item = core.library.get(c.path)
         if item then
@@ -150,6 +153,7 @@ function M.new(core)
   local function slice(list, offset, limit, toCard)
     local out = {}
     for i = offset + 1, math.min(#list, offset + limit) do
+      step(60)
       table.insert(out, toCard(list[i], i))
     end
     return out
@@ -248,11 +252,36 @@ function M.new(core)
     end
   end
 
+  -- Builds and publishes one result; runs as a job (see util.newJobs), so a large library
+  -- is filtered, sorted and turned into cards over several update ticks. A newer query from
+  -- the same UI replaces one still running.
   function self.query(args, sender, republish)
     if type(sender) ~= "string" then
       return
     end
     self.last[sender] = args
+    if jobs == nil then
+      self.build(args, sender, republish)
+      return
+    end
+    local key = "query:" .. sender
+    -- A republish (the library changed, a thumbnail arrived) must not restart a query that
+    -- is still running, or a large library's query never finishes: run once more after it.
+    if republish and jobs.busy(key) then
+      self.rerun[sender] = true
+      return
+    end
+    jobs.start(key, function()
+      self.build(args, sender, republish)
+    end, function()
+      if self.rerun[sender] then
+        self.rerun[sender] = nil
+        self.query(self.last[sender], sender, true)
+      end
+    end)
+  end
+
+  function self.build(args, sender, republish)
     local offset, limit = M.clampWindow(args.offset, args.limit)
     local tab = args.tab or "local"
     local result = { reqId = args.reqId, tab = tab, offset = offset, items = {}, total = 0 }
@@ -292,6 +321,7 @@ function M.new(core)
     elseif tab == "history" then
       local flat = {}
       for _, entry in ipairs(data.history) do
+        step(10)
         local seen = {}
         local outs = util.keys(entry.items)
         for _, out in ipairs(outs) do

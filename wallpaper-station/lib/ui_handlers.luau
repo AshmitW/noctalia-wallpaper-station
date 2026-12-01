@@ -65,24 +65,8 @@ function M.extend(core, h)
     return viewsLib.refFromCard(args.card)
   end
 
-  local countCache = { key = nil, counts = {} }
   function core.sourceCounts()
-    local poolSizes = {}
-    for id, pool in pairs(core.remote.pools) do
-      table.insert(poolSizes, id .. "=" .. #pool)
-    end
-    table.sort(poolSizes)
-    local key = table.concat({ tostring(core.library.listVersion), tostring(util.count(data.never)), tostring(#data.picks), table.concat(poolSizes, ","), tostring(#data.rotation.sources), tostring(cfg("include_gifs")) }, "|")
-    if countCache.key == key then
-      return countCache.counts
-    end
-    local ctx = station.candidateContext()
-    local counts = {}
-    for _, src in ipairs(data.rotation.sources) do
-      counts[src.id] = #sources.candidates(src, ctx)
-    end
-    countCache = { key = key, counts = counts }
-    return counts
+    return station.candidateCounts()
   end
 
   core.afterPublish = function()

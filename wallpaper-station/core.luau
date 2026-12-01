@@ -44,6 +44,8 @@ if state.loadIssue == "corrupt" or state.loadIssue == "newer" then
 end
 
 local timers = util.newTimers()
+-- Long loops over the library run as jobs, one slice per update tick (see util.newJobs).
+local jobs = util.newJobs(timers)
 
 local function cacheDir()
   return util.expand(cfg("cache_dir") or "~/.cache/wallpaper-station")
@@ -93,6 +95,7 @@ end
 
 local library = libraryLib.new({
   timers = timers,
+  jobs = jobs,
   cacheDir = cacheDir,
   dataDir = noctalia.pluginDataDir(),
   thumbSize = math.floor((cfg("card_size") or 200) * 2),
@@ -187,6 +190,7 @@ local remote = remoteLib.new({
 })
 
 local station = stationLib.new({
+  jobs = jobs,
   cfg = cfg,
   store = state,
   library = library,
@@ -224,6 +228,7 @@ local station = stationLib.new({
 
 core.state = state
 core.timers = timers
+core.jobs = jobs
 core.library = library
 core.renderer = renderer
 core.compositor = compositor
@@ -348,7 +353,9 @@ end
 function core.configuredWallpapers()
   local current = {}
   for _, o in ipairs(outputsList()) do
-    current[o.name] = noctalia.wallpaperPath(o.name)
+    -- "" rather than nil: an output without a path must still be listed, so reconcile shows
+    -- Noctalia's surface there (another tool may have left it hidden).
+    current[o.name] = noctalia.wallpaperPath(o.name) or ""
   end
   return current
 end
@@ -537,6 +544,8 @@ if #library.items == 0 or foldersChanged() then
 end
 cache.refresh()
 core.publishStatus()
+-- Noctalia's state store outlives the plugin; overwrite a queue left by an earlier run.
+station.publishQueue()
 
 -- Exposed for tests; the host ignores extra globals.
 wallpaperStation = core
