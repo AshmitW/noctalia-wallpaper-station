@@ -100,7 +100,9 @@ local function gridNode()
   end
   table.insert(children, ui.spacer({ key = "sp-below", height = below }))
   return ui.scroll({
-    key = "gallery-scroll", width = gridW, gap = 0, revealKey = st.reveal,
+    -- Fills whatever the fixed-width preview leaves; the column count is computed for
+    -- gridW, which is never wider than that (see geometry()).
+    key = "gallery-scroll", flexGrow = 1, gap = 0, revealKey = st.reveal,
     onScroll = function(offset, maxOffset)
       local off, max = tonumber(offset) or 0, tonumber(maxOffset) or 0
       local content = rows * rowH
@@ -165,10 +167,9 @@ render = guarded(function()
   if noctalia.getConfig("color_ribbon") ~= false and model.query.tab ~= "picks" and model.query.tab ~= "history" then
     table.insert(header, toolbar.ribbon(model))
   end
-  table.insert(header, ui.row({ gap = PAD, flexGrow = 1 }, {
+  table.insert(header, ui.row({ key = "gallery-body", gap = PAD, flexGrow = 1 }, {
     gridNode(),
-    ui.spacer({ flexGrow = 1 }),
-    ui.column({ width = previewW, gap = 10, clip = true }, {
+    ui.column({ key = "gallery-preview", width = previewW, gap = 10, clip = true }, {
       preview.pane(model, selectedCard(), { width = previewW }),
       common.scrubber(model, st.selected, function(v)
         if v ~= st.selected then

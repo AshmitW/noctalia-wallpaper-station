@@ -103,12 +103,12 @@ T.test("gallery columns fit beside the preview and both layers have opaque backd
     used = used + cell.props.width
   end
   used = used + 12 * (#row.children - 1)
-  T.ok(used <= scroll.props.width, "row " .. used .. " fits in grid " .. scroll.props.width)
-  local previewCol = stub.find(tree, function(n)
-    return n.type == "column" and n.props.clip == true and n.props.width ~= W
-  end)[1]
-  T.ok(scroll.props.width + previewCol.props.width + 24 * 3 <= W, "grid + preview + padding fit the screen")
-  T.eq(scroll.props.flexGrow, 0, "the grid does not grow under the preview")
+  local previewCol = stub.byKey(tree, "gallery-preview")
+  T.ok(used + previewCol.props.width + 24 * 3 <= W, "columns + preview + padding fit the screen")
+  T.eq(scroll.props.width, nil, "the grid takes the room the preview leaves")
+  T.eq(scroll.props.flexGrow, 1)
+  local body = stub.byKey(tree, "gallery-body")
+  T.eq(#body.children, 2, "grid and preview only, no spacer taking the room")
   boot(5, "deck")
   T.eq(string.find(stub.lastTree.props.fill, "/", 1, true), nil, "deck base is opaque")
 end)
