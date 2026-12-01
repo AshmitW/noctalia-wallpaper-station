@@ -433,9 +433,24 @@ local function menuNode()
     render()
   end }))
   table.insert(buttons, ui.label({ key = "menu-hint", text = tr("hint.menu_close"), fontSize = theme.font.small, color = theme.colors.muted }))
-  return ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
-    ui.column({ width = 320, gap = 2, padding = 12, radius = theme.radius(12), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 },
-      uiTree.fitText(buttons, 320 - 24)),
+  return ui.column({ width = 320, gap = 2, padding = 12, radius = theme.radius(12), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 },
+    uiTree.fitText(buttons, 320 - 24))
+end
+
+-- The browse view with something painted over it on a scrim (the action menu, the large
+-- preview), like Noctalia's own menus over a dimmed panel. Same pattern as the deck: both
+-- take the body's height, the overlay is shifted up over the view (translate is paint-only
+-- and hit-tests where it paints), and a click on the scrim runs onScrim.
+local BODY_H = PANEL_H - 38 - 24 - 20
+
+local function overlaid(node, onScrim)
+  local body = browseNode()
+  body.props.height = BODY_H
+  body.props.flexGrow = 0
+  return ui.column({ key = "overlay-wrap", height = BODY_H, clip = true }, {
+    body,
+    ui.column({ key = "overlay", height = BODY_H, translateY = -BODY_H, fill = "#000000/0.45", align = "center", justify = "center",
+      radius = theme.radius(12), onClick = onScrim }, { node }),
   })
 end
 
@@ -469,7 +484,11 @@ render = function()
   elseif ui_.peek then
     content = peekNode()
   elseif ui_.menu then
-    content = menuNode() or browseNode()
+    local menu = menuNode()
+    content = menu and overlaid(menu, function()
+      ui_.menu = false
+      render()
+    end) or browseNode()
   elseif ui_.screen == "rotation" then
     content = rotationView.render(model, ui_.view)
   elseif ui_.screen == "status" then

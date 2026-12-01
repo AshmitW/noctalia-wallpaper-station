@@ -1289,3 +1289,18 @@ T.test("Rotation and Status scroll inside a clipping column; Rotation's controls
   stub.flush()
   T.eq(stub.byKey(stub.lastTree, "status-screen").props.clip, true)
 end)
+
+T.test("the action menu is painted over the grid on a scrim, and a click on the scrim closes it", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  grid.onKey("period", true)
+  local overlay = stub.byKey(stub.lastTree, "overlay")
+  T.ok(overlay ~= nil and overlay.props.translateY < 0, "menu painted over the view")
+  T.ok(stub.byKey(stub.lastTree, "m-apply") ~= nil)
+  T.ok(#stub.find(stub.lastTree, function(n) return string.sub(tostring(n.props.key), 1, 4) == "row-" end) > 0, "the grid stays rendered behind")
+  overlay.props.onClick()
+  T.eq(stub.byKey(stub.lastTree, "overlay"), nil, "scrim click closes the menu")
+end)
