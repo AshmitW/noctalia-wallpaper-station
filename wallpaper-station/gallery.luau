@@ -35,8 +35,9 @@ model = modelLib.new("gallery:" .. OUTPUT, function(key)
 end, { ownText = true })
 followOpen = common.openFollower(model, "gallery")
 
--- Room kept free at the grid's right edge for the scroll bar and the host's insets.
-local GRID_MARGIN = 32
+-- Room kept free at the grid's right edge for the scroll bar only, so the last column ends
+-- one normal gap before the preview.
+local GRID_MARGIN = 14
 
 local function geometry()
   local W, H = common.screenSize(model, OUTPUT, 1920, 1080)
@@ -44,8 +45,8 @@ local function geometry()
   -- column never runs under the preview.
   local previewW = util.clamp(math.floor((W - PAD * 3) / 3), 320, 520)
   local gridW = W - PAD * 3 - previewW - GRID_MARGIN
-  local cols = virtual.columns(gridW - 12, theme.cardWidth(), GAP, noctalia.getConfig("grid_columns"))
-  local cardW = virtual.fitCardWidth(gridW - 12, cols, GAP)
+  local cols = virtual.columns(gridW, theme.cardWidth(), GAP, noctalia.getConfig("grid_columns"))
+  local cardW = virtual.fitCardWidth(gridW, cols, GAP)
   return W, H, gridW, previewW, cols, cardW, cardUi.height(cardW) + GAP
 end
 
