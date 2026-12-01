@@ -55,6 +55,9 @@ local ui_ = {
   searchActive = false,
   view = {},
   open = false,
+  -- Action menu: bumped on each key press there (fresh entry keys), and when it happened.
+  menuGen = 0,
+  menuKeyAt = 0,
 }
 
 local model
