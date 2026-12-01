@@ -1183,3 +1183,38 @@ T.test("every button in the grid, dialogs and screens has a stable key", functio
   end
   T.eq(missing, {})
 end)
+
+T.test("the Status screen re-measures the cache when it opens and while it shows", function()
+  local core, grid, coreEnv = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  local root = core.cacheDir()
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "find" and argv[3] == "-type" and argv[5] == "-printf" then
+      return { exitCode = 0, stdout = "1\t2800000\t" .. root .. "/thumbs/a.webp\n1\t936000\t" .. root .. "/wallhaven/thumbs/k8.jpg\n", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  stub.flush()
+  grid.onOpen("status")
+  stub.flush()
+  T.eq(stub.state.cache_usage.totals.thumbs, 2800000)
+  T.eq(stub.state.cache_usage.totals.wallhaven, 936000, "Wallhaven thumbnails count under Wallhaven")
+  local finds = 0
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "find" and e.a[5] == "-printf" then
+      finds = finds + 1
+    end
+  end
+  stub.advance(11000)
+  grid.update()
+  stub.flush()
+  local after = 0
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "find" and e.a[5] == "-printf" then
+      after = after + 1
+    end
+  end
+  T.ok(after > finds, "measured again while Status shows")
+  T.ok(coreEnv ~= nil)
+end)

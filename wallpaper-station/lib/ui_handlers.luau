@@ -363,6 +363,9 @@ function M.extend(core, h)
     data.ui.firstRunDone = true
     save()
   end
+  h["cache-refresh"] = function()
+    core.cache.refresh()
+  end
   h["open-cache"] = function()
     noctalia.openPath(core.cacheDir())
   end

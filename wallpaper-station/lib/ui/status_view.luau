@@ -77,6 +77,10 @@ function M.render(model, view)
   local usage = model.data.cache_usage or {}
   local totals = usage.totals or {}
   local cacheRows = { kv(tr("status.cache_total"), util.humanBytes(usage.total or 0) .. " / " .. tostring(noctalia.getConfig("cache_max_mb")) .. " MB") }
+  -- Files outside the known folders, so the rows add up to the total.
+  if (totals.other or 0) > 0 then
+    table.insert(cacheRows, kv(tr("cache.other"), util.humanBytes(totals.other)))
+  end
   for _, cat in ipairs(CACHE_CATS) do
     local cancel = view.confirmClear == cat and ui.button({ key = "clear-no-" .. cat, text = tr("action.cancel"), controlSize = "sm", variant = "ghost",
       onClick = function()

@@ -475,6 +475,8 @@ render = function()
   elseif ui_.screen == "status" then
     if ui_.lastScreen ~= "status" then
       model.send("selftest-refresh", {})
+      model.send("cache-refresh", {})
+      ui_.cacheRefreshAt = noctalia.nowMs()
     end
     ui_.view.showHidden = function()
       ui_.screen = "browse"
@@ -606,9 +608,16 @@ local function currentView()
   return ui_.screen == "browse" and model.query.tab or ui_.screen
 end
 
+-- Cache sizes on the Status screen are re-measured while it is showing.
+local CACHE_REFRESH_MS = 10000
+
 function update()
   if ui_.open then
     model.send("ui-alive", { layout = "grid", view = currentView() })
+    if ui_.screen == "status" and noctalia.nowMs() - (ui_.cacheRefreshAt or 0) > CACHE_REFRESH_MS then
+      ui_.cacheRefreshAt = noctalia.nowMs()
+      model.send("cache-refresh", {})
+    end
   end
   render()
 end

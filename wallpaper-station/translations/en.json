@@ -451,11 +451,12 @@
     "failed": "failed"
   },
   "cache": {
-    "thumbs": "Thumbnails",
-    "wallhaven": "Wallhaven downloads",
-    "gif-scaled": "Prepared GIFs",
+    "thumbs": "Library thumbnails",
+    "wallhaven": "Wallhaven images and thumbnails",
+    "gif-scaled": "Prepared GIFs and still frames",
     "crops-tmp": "Crop temp files",
-    "convert-tmp": "Converter temp files"
+    "convert-tmp": "Converter temp files",
+    "other": "Other files"
   },
   "empty": {
     "no_folders": "No folders yet. Add a library folder in settings.",
