@@ -250,7 +250,8 @@ function M.new(sender, onChange, opts)
     if key == "sort" and value == "random" then
       self.query.seed = util.randomToken(6)
     end
-    self.reset()
+    -- A new order of the same items: the old order stays on screen until it arrives.
+    self.reset(key == "sort")
   end
 
   function self.setWh(key, value)

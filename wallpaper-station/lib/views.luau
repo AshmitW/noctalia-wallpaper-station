@@ -319,7 +319,13 @@ function M.new(core)
     jobs.start(key, function()
       self.building = nil
       self.build(args, sender, republish)
-    end, function()
+    end, function(ok)
+      if not ok then
+        -- A failed query still answers, or the UI waits on "Loading…" for good.
+        self.building = nil
+        noctalia.state.set("result:" .. sender, { reqId = args.reqId, tab = args.tab or "local", offset = 0, items = {}, total = 0,
+          empty = "query_failed" })
+      end
       if self.rerun[sender] then
         self.rerun[sender] = nil
         self.query(self.last[sender], sender, true)

@@ -173,9 +173,11 @@ function M.filterText(list, text, step)
   return out
 end
 
--- Hue buckets are cached on the item.
+-- Hue buckets are cached on the item. An item without a colour yet gets 99, so it sorts
+-- after every hue; the check on item.hue covers items loaded with no cached bucket, whose
+-- hueFor and color are both nil.
 local function hueOf(item)
-  if item.hueFor ~= item.color then
+  if item.hueFor ~= item.color or item.hue == nil then
     item.hueFor = item.color
     item.hue = M.hueBucket(item.color) or 99
   end

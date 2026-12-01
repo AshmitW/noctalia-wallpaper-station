@@ -131,7 +131,7 @@ function M.emptyFor(model, kind)
     end, { actionLabel = tr("empty.action.open_similar") })
   end
   -- Network trouble: try the same query again.
-  if kind == "offline" or kind == "network" or kind == "rate_limited" or string.match(tostring(kind), "^http_") then
+  if kind == "offline" or kind == "network" or kind == "rate_limited" or kind == "query_failed" or string.match(tostring(kind), "^http_") then
     return M.empty(kind, function()
       model.refresh()
     end, { actionLabel = tr("action.retry") })

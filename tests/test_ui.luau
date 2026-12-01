@@ -1708,3 +1708,24 @@ T.test("Q4: shift+Return applies to the focused monitor although a panel has no 
   core.station.applyItem = realApply
   T.eq(got, focused)
 end)
+
+T.test("Q5: a query that fails answers with an error state and a Retry, not endless Loading", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  local realBuild = core.views.build
+  core.views.build = function()
+    error("boom")
+  end
+  grid.onOpen("local")
+  for _ = 1, 5 do
+    stub.flush()
+    stub.advance(100)
+    core.jobs.drain()
+    grid.update()
+  end
+  core.views.build = realBuild
+  local loading = stub.find(stub.lastTree, function(n) return n.type == "label" and n.props.text == "empty.loading" end)
+  T.eq(#loading, 0, "not stuck on Loading")
+  T.ok(#stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.text == "action.retry" end) > 0, "Retry offered")
+end)

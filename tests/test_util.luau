@@ -164,3 +164,18 @@ T.test("jobs run in slices, one per tick, and report failures", function()
   timers.tick()
   T.eq(order, { "a", "b" })
 end)
+
+T.test("Q5: Color sort works for items loaded without a cached hue and puts colourless items last", function()
+  local library = T.plugin("lib/library.luau")
+  local items = {
+    { path = "/p/a.jpg", color = nil },
+    { path = "/p/b.jpg", color = "#ff0000" },
+    { path = "/p/c.jpg", color = nil, hueFor = nil, hue = nil },
+    { path = "/p/d.jpg", color = "#0000ff" },
+  }
+  local out = library.query(items, { sort = "color" })
+  T.eq(#out, 4)
+  T.ok(out[1].color ~= nil and out[2].color ~= nil, "coloured first")
+  T.eq(out[3].color, nil)
+  T.eq(out[4].color, nil)
+end)

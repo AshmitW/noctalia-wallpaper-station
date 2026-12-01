@@ -481,7 +481,8 @@
     "no_favorites": "No favorites yet. Use Favorite (or f) on any wallpaper.",
     "http_403": "Wallhaven blocked this search (its bot check). Try again later or open it on wallhaven.cc.",
     "error": "Wallhaven returned an error ({code}). Try again later.",
-    "no_hidden": "Nothing is hidden. Never show (x) hides a wallpaper; it shows up here so you can bring it back."
+    "no_hidden": "Nothing is hidden. Never show (x) hides a wallpaper; it shows up here so you can bring it back.",
+    "query_failed": "This list could not be built. The details are in the log."
   },
   "error": {
     "network": "Network error",
