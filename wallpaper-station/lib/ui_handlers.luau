@@ -151,6 +151,12 @@ function M.extend(core, h)
     end
     table.insert(data.picks, ref)
     views.republishAll()
+    -- "Add to rotation" should do that: the first pick turns the Picks source on. Later
+    -- picks leave it alone, so switching it off sticks.
+    local src = sources.find(data.rotation.sources, "picks")
+    if #data.picks == 1 and src ~= nil and not src.enabled then
+      station.updateSource("picks", { enabled = true })
+    end
     station.refill()
     save()
   end

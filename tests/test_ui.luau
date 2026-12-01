@@ -498,6 +498,27 @@ T.test("with rotation off the tile stays usable: it says so, opens the Rotation 
   T.eq(core.state.data.rotation.preset, "wallhaven")
 end)
 
+T.test("the first pick turns the Picks source on; later picks leave it alone", function()
+  local core = bootBoth(5, {})
+  local function picksSource()
+    for _, src in ipairs(core.state.data.rotation.sources) do
+      if src.kind == "picks" then
+        return src
+      end
+    end
+  end
+  T.eq(picksSource().enabled, false)
+  local function card(n)
+    local p = string.format("/home/test/Pictures/Wallpapers/img%03d.jpg", n)
+    return { id = p, kind = "local", path = p }
+  end
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "pick-item", args = { card = card(1) } })
+  T.eq(picksSource().enabled, true)
+  noctalia.state.set("cmd", { id = "g:2", sender = "grid", verb = "source-update", args = { id = "picks", enabled = false } })
+  noctalia.state.set("cmd", { id = "g:3", sender = "grid", verb = "pick-item", args = { card = card(2) } })
+  T.eq(picksSource().enabled, false, "switching it off sticks")
+end)
+
 T.test("End jumps to the last item without rendering everything in between", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true
