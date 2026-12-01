@@ -166,7 +166,12 @@ function M.render(model, view)
     }))
   end
   if st.conflict then
-    table.insert(top, ui.label({ text = tr("notify.conflict_howto"), color = theme.colors.error, fontSize = theme.font.small, maxLines = 3 }))
+    table.insert(top, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = tr("notify.conflict_howto"), color = theme.colors.error, fontSize = theme.font.small, maxLines = 3, flexGrow = 1 }),
+      ui.button({ key = "fix-conflict", text = tr("action.turn_off_noctalia_rotation"), controlSize = "sm", variant = "outline", onClick = function()
+        model.send("fix-conflict", {})
+      end }),
+    }))
   end
 
   -- The path field is uncontrolled: once the folder it asked for shows up as a source, a new

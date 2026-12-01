@@ -182,7 +182,7 @@
     },
     "browse_purity_default": {
       "label": "Browse purity",
-      "description": "Purity chips selected when the Wallhaven tab opens. Default: SFW.",
+      "description": "Purity chips selected when the Wallhaven tab opens. Default: SFW. Changing it also resets the Wallhaven tab to it.",
       "options": {
         "sfw": "SFW",
         "sfw_sketchy": "SFW and Sketchy",
@@ -191,11 +191,11 @@
     },
     "categories_default": {
       "label": "Browse categories",
-      "description": "Three digits for General, Anime and People, 1 = on. Default: 111."
+      "description": "Three digits for General, Anime and People, 1 = on. Default: 111. Changing it also resets the Wallhaven tab to it."
     },
     "sorting_default": {
       "label": "Browse sorting",
-      "description": "Sorting used when the Wallhaven tab opens. Default: Toplist.",
+      "description": "Sorting used when the Wallhaven tab opens. Default: Toplist. Changing it also resets the Wallhaven tab to it.",
       "options": {
         "date_added": "Date added",
         "relevance": "Relevance",
@@ -207,7 +207,7 @@
     },
     "toplist_range_default": {
       "label": "Toplist range",
-      "description": "Time range for Toplist sorting. Default: 1 month.",
+      "description": "Time range for Toplist sorting. Default: 1 month. Changing it also resets the Wallhaven tab to it.",
       "options": {
         "1d": "1 day",
         "3d": "3 days",
@@ -226,10 +226,6 @@
       "label": "Aspect ratios",
       "description": "auto uses your monitors' ratios, or enter a comma list such as 16x9,21x9. Empty disables the filter. Default: auto."
     },
-    "collection_sync_folder": {
-      "label": "Collection sync folder",
-      "description": "When set, the Sync action copies a collection into this folder. Default: empty."
-    },
     "cache_dir": {
       "label": "Cache folder",
       "description": "Thumbnails, Wallhaven downloads and prepared GIFs. Default: ~/.cache/wallpaper-station."
@@ -240,7 +236,7 @@
     },
     "prefetch_count": {
       "label": "Prefetch count",
-      "description": "Upcoming wallpapers prepared in advance so a change never waits on the network. Default: 2."
+      "description": "Upcoming wallpapers prepared in advance per monitor, so a change never waits on the network. Default: 2."
     },
     "history_size": {
       "label": "History size",
@@ -248,7 +244,7 @@
     },
     "auto_save": {
       "label": "Auto-save rotated wallpapers",
-      "description": "Copy rotated wallpapers into the save folder. Default: off.",
+      "description": "Copy wallpapers into the save folder when they are shown, both by rotation and when you apply one yourself. Default: off.",
       "options": {
         "off": "Off",
         "wallhaven": "Wallhaven only",
@@ -257,7 +253,7 @@
     },
     "save_folder": {
       "label": "Save folder",
-      "description": "Where Keep and Download copy wallpapers. It is part of the library. Default: ~/Pictures/Wallpapers/Wallhaven."
+      "description": "Where Keep, Download, crops and auto-save copy wallpapers. Add it to Library folders to browse and rotate those copies too. Default: ~/Pictures/Wallpapers/Wallhaven."
     },
     "convert_output_folder": {
       "label": "Converter output folder",
@@ -355,7 +351,8 @@
     "peek": "Full screen preview",
     "search": "Search",
     "unhide": "Show again",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "turn_off_noctalia_rotation": "Turn off Noctalia rotation"
   },
   "tab": {
     "local": "Local",
@@ -628,7 +625,9 @@
     "keep_local_title": "Already in your library",
     "already_kept_title": "Already saved",
     "need_save_folder": "Set a save folder in the plugin settings first.",
-    "file_missing": "{name} no longer exists."
+    "file_missing": "{name} no longer exists.",
+    "conflict_fixed_title": "Noctalia rotation is off",
+    "conflict_fixed_body": "Wallpaper Station now rotates on its own. Turn it back on in Noctalia Settings → Wallpaper → Automation if you change your mind."
   },
   "widget": {
     "current": "Current",
@@ -694,7 +693,8 @@
     "other_tools": "Also running: {tools}. It can cover or hide this plugin's wallpaper; stop it, then use restore."
   },
   "tile": {
-    "rotation_off": "Rotation off"
+    "rotation_off": "Rotation off",
+    "paused": "{preset} · paused"
   },
   "hint": {
     "peek_close": "Space or click to close · Esc closes the panel",

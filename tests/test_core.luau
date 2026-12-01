@@ -512,3 +512,37 @@ T.test("Up next gets a head for every monitor before a second entry for any", fu
   T.ok(order[1] ~= order[2], "the first two picks go to different monitors: " .. table.concat(order, ","))
   T.eq({ count("DP-5"), count("DP-6") }, { 2, 2 })
 end)
+
+T.test("changing a Wallhaven browse default applies it even after the panel saved a query", function()
+  seedLibrary(2)
+  local env, core = boot({})
+  core.state.data.ui.query = { tab = "wallhaven", text = "", wh = { sfw = true, sketchy = false, nsfw = false, sorting = "toplist", categories = "111", topRange = "1M" } }
+  stub.config.sorting_default = "date_added"
+  stub.config.browse_purity_default = "sfw_sketchy"
+  env.onConfigChanged()
+  local wh = core.state.data.ui.query.wh
+  T.eq(wh.sorting, "date_added")
+  T.eq(wh.sketchy, true)
+  T.eq(stub.state.ui.query.wh.sorting, "date_added", "published to the panel")
+end)
+
+T.test("Turn off Noctalia rotation runs Noctalia's config-set only when clicked", function()
+  seedLibrary(2)
+  local env = boot({ rotation_enabled = true })
+  settle(env, 100)
+  local function configSets()
+    local n = 0
+    for _, e in ipairs(stub.calls("run")) do
+      if type(e.a) == "table" and e.a[1] == "noctalia" and e.a[3] == "config-set" then
+        n = n + 1
+      end
+    end
+    return n
+  end
+  T.eq(configSets(), 0)
+  env.onConflictAction("turn_off")
+  stub.flush()
+  T.eq(configSets(), 1)
+  local n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.conflict_fixed_title")
+end)

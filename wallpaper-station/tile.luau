@@ -12,7 +12,15 @@ local function render()
   local st = noctalia.state.get("status") or {}
   enabled = st.enabled == true
   local running = enabled and st.paused ~= true
-  shortcut.setLabel(enabled and util.tr("preset." .. tostring(st.preset or "local")) or util.tr("tile.rotation_off"))
+  local label
+  if not enabled then
+    label = util.tr("tile.rotation_off")
+  elseif st.paused then
+    label = util.tr("tile.paused", { preset = util.tr("preset." .. tostring(st.preset or "local")) })
+  else
+    label = util.tr("preset." .. tostring(st.preset or "local"))
+  end
+  shortcut.setLabel(label)
   shortcut.setIcon("photo", "photo-off")
   shortcut.setActive(running)
   shortcut.setEnabled(true)

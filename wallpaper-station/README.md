@@ -83,6 +83,6 @@ What this plugin does on your system:
 
 - Network: only `wallhaven.cc` (API), `w.wallhaven.cc` (images) and `th.wallhaven.cc` (thumbnails). The API key is sent only in the `X-API-Key` header. Noctalia 5.6.0 shows the key in plain text on the settings page (the `secret` flag only keeps it out of exported configs), so mind screen sharing while that page is open. The plugin never writes it to its own state, cache or logs.
 - Writes: its data folder (state and library index), the cache folder (default `~/.cache/wallpaper-station`), the save folder when you keep or download, and the converter output folder.
-- Runs: `sh` (bundled scan script, process wrapper), `awww-daemon` and `awww` in their own `wallpaper-station` namespace, `ffmpeg`/`ffprobe`, `find`, `cp`, `chmod`, `kill` (to cancel conversions), `hyprctl`, `python3` (bundled crop helper) and `xdg-open`.
+- Runs: `sh` (bundled scan script, process wrapper), `awww-daemon` and `awww` in their own `wallpaper-station` namespace, `ffmpeg`/`ffprobe`, `find`, `cp`, `chmod`, `kill` (to cancel conversions), `hyprctl`, `python3` (bundled crop helper), `xdg-open`, and `noctalia msg config-set wallpaper.automation.enabled false` only when you click "Turn off Noctalia rotation".
 
 Credits: Wallhaven API handling and the crop helper are adapted from the official `noctalia/wallhaven` plugin (MIT). License: MIT.

@@ -11,7 +11,10 @@ local function render()
   local st = noctalia.state.get("status") or {}
   local current = noctalia.state.get("current") or {}
   local glyph = PRESET_GLYPH[st.preset or "local"] or "photo"
-  if st.paused or not st.enabled then
+  -- Off and paused look different: off is a setting, paused is one click away.
+  if st.enabled == false then
+    glyph = "photo-off"
+  elseif st.paused then
     glyph = "player-pause"
   end
   barWidget.setGlyph(glyph)

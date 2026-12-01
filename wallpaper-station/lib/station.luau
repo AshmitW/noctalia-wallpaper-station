@@ -960,7 +960,7 @@ function M.new(ctx)
     noctalia.notify(util.tr("notify.conflict_title"), util.tr("notify.conflict_body"), {
       actions = {
         { id = "howto", label = util.tr("action.how_to_fix") },
-        { id = "settings", label = util.tr("action.plugin_settings") },
+        { id = "turn_off", label = util.tr("action.turn_off_noctalia_rotation") },
       },
       onAction = "onConflictAction",
     })

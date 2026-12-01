@@ -397,14 +397,6 @@ label_key = "settings.wallhaven_username.label"
 description_key = "settings.wallhaven_username.description"
 default = ""
 
-[[setting]]
-key = "collection_sync_folder"
-type = "folder"
-label_key = "settings.collection_sync_folder.label"
-description_key = "settings.collection_sync_folder.description"
-default = ""
-advanced = true
-
 # Storage
 
 [[setting]]
@@ -431,7 +423,7 @@ type = "int"
 label_key = "settings.prefetch_count.label"
 description_key = "settings.prefetch_count.description"
 default = 2
-min = 0
+min = 1
 max = 10
 
 [[setting]]

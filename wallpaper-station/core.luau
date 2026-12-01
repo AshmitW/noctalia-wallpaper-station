@@ -20,6 +20,7 @@ local SETTING_KEYS = {
   "rotation_purity", "library_folders", "recursive", "rescan_hours", "formats", "api_key", "cache_dir",
   "cache_max_mb", "prefetch_count", "history_size", "auto_save", "save_folder", "debug_logging",
   "dry_run", "card_size", "strip_position", "min_resolution", "ratios", "convert_watch_folder",
+  "browse_purity_default", "categories_default", "sorting_default", "toplist_range_default",
 }
 
 local function cfg(key)
@@ -455,9 +456,24 @@ end
 function onConflictAction(id)
   if id == "howto" then
     noctalia.notify(util.tr("notify.conflict_title"), util.tr("notify.conflict_howto"))
+  elseif id == "turn_off" then
+    core.fixConflict()
   elseif id == "settings" then
+    -- Notifications from older versions.
     noctalia.openSettings()
   end
+end
+
+-- Only on an explicit click: switch Noctalia's own automation off through its CLI.
+function core.fixConflict()
+  util.run({ "noctalia", "msg", "config-set", "wallpaper.automation.enabled", "false" }, function(res)
+    if res ~= nil and res.exitCode == 0 then
+      noctalia.notify(util.tr("notify.conflict_fixed_title"), util.tr("notify.conflict_fixed_body"))
+      core.markDirty()
+    else
+      core.notifyError(util.tr("notify.conflict_title"), util.tr("notify.conflict_howto"))
+    end
+  end, 10000)
 end
 
 function onConvertAction(id, path)
@@ -566,6 +582,25 @@ function onConfigChanged()
   end
   if changed.pause_gifs_fullscreen then
     core.syncGifFreeze()
+  end
+  -- The browse defaults only seed a new query; once the panel has saved one they would never
+  -- show again, so changing a default applies it to the Wallhaven tab.
+  local q = state.data.ui.query
+  if type(q) == "table" and type(q.wh) == "table" then
+    if changed.browse_purity_default then
+      local purity = cfg("browse_purity_default")
+      q.wh.sfw, q.wh.sketchy, q.wh.nsfw = true, purity == "sfw_sketchy" or purity == "all", purity == "all"
+    end
+    if changed.categories_default then
+      q.wh.categories = cfg("categories_default")
+    end
+    if changed.sorting_default then
+      q.wh.sorting = cfg("sorting_default")
+    end
+    if changed.toplist_range_default then
+      q.wh.topRange = cfg("toplist_range_default")
+    end
+    state.markDirty()
   end
   if changed.cache_dir then
     cache.ensureDirs()

@@ -326,6 +326,9 @@ function M.extend(core, h)
     end)
   end
   -- The footer's error stays until a later success clears it; this lets the user clear it.
+  h["fix-conflict"] = function()
+    core.fixConflict()
+  end
   h["dismiss-error"] = function()
     station.lastError = nil
     core.library.scanError = nil
