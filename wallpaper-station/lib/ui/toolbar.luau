@@ -55,7 +55,7 @@ function M.search(model, opts)
   local remote = model.query.tab == "wallhaven"
   return ui.input({
     -- The tab is in the key: the field is uncontrolled, so a new key shows that tab's text.
-    key = "search-" .. model.query.tab .. "-" .. (opts.focusKey or "0"),
+    key = "search-" .. model.query.tab .. "-" .. (opts.focusKey or "0") .. "-" .. (model.fieldGen or 0),
     value = model.query.text,
     placeholder = remote and tr("search.wallhaven") or tr("search.local"),
     controlSize = "sm",

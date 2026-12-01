@@ -1639,3 +1639,37 @@ T.test("P1: a cache Clear retires every image path before its file is deleted, o
   stub.flush()
   T.eq(#stub.find(stub.lastTree, function(x) return x.type == "image" end), 0, "closed grid keeps no images")
 end)
+
+T.test("Q3: Clear filters empties the search field and the saved text", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("local")
+  stub.flush()
+  local function field()
+    return stub.find(stub.lastTree, function(n) return n.type == "input" and string.sub(tostring(n.props.key), 1, 7) == "search-" end)[1]
+  end
+  local before = field().props.key
+  field().props.onChange("zzznomatch")
+  for _ = 1, 5 do
+    stub.flush()
+    stub.advance(100)
+    core.jobs.drain()
+    grid.update()
+  end
+  T.eq(core.state.data.ui.query.texts["local"], "zzznomatch")
+  local clear = stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.key == "b-dialogs-7" end)[1]
+  T.ok(clear ~= nil, "Clear filters offered")
+  clear.props.onClick()
+  stub.flush()
+  T.eq(field().props.value, "")
+  T.ok(field().props.key ~= before, "a new field, so the old text is gone from it")
+  T.eq(core.state.data.ui.query.text, "")
+  T.eq(core.state.data.ui.query.texts["local"], "", "saved per-tab text cleared")
+  -- Emptying the field by hand clears the saved text too.
+  field().props.onChange("sea")
+  stub.flush()
+  field().props.onChange("")
+  stub.flush()
+  T.eq(core.state.data.ui.query.texts["local"], "")
+end)

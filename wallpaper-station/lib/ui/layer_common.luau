@@ -73,7 +73,7 @@ local searchSeq = 0
 function M.search(model, getSelected, width, onStep)
   return ui.input({
     -- A new key clears the field after a browse key and focuses it again.
-    key = "layer-search-" .. searchSeq,
+    key = "layer-search-" .. searchSeq .. "-" .. (model.fieldGen or 0),
     value = model.query.text,
     -- The browse keys only work in an empty field, which is when the placeholder shows.
     placeholder = tr("layer.search_browse"),

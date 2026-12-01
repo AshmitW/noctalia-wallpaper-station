@@ -170,6 +170,10 @@ function M.new(sender, onChange, opts)
 
   function self.persist()
     local q = self.query
+    -- The per-tab copy of the current tab's text follows the field, or a cleared field
+    -- would come back with the old text (report 9, Q3).
+    q.texts = type(q.texts) == "table" and q.texts or {}
+    q.texts[q.tab or "local"] = q.text or ""
     if opts.ownText then
       -- The grid's texts, moved to the layer's tab the same way a tab click would.
       local saved = type(self.data.ui) == "table" and type(self.data.ui.query) == "table" and self.data.ui.query or {}
@@ -270,10 +274,14 @@ function M.new(sender, onChange, opts)
     return (q.type or "") ~= "" or (q.orientation or "") ~= "" or (q.folder or "") ~= "" or q.hue ~= nil
   end
 
+  -- fieldGen is part of the search fields' keys: the fields are uncontrolled, so only a new
+  -- field shows the emptied text.
+  self.fieldGen = 0
   function self.clearFilters()
     local q = self.query
     q.text = ""
     self.draftText = nil
+    self.fieldGen = self.fieldGen + 1
     q.wh.colors, q.wh.like = nil, nil
     if q.tab ~= "wallhaven" then
       q.type, q.orientation, q.folder, q.hue = "", "", "", nil
