@@ -40,7 +40,13 @@ function M.render(model, view)
         flexGrow = 1, fontSize = theme.font.small, color = ok and theme.colors.muted or theme.colors.error }),
     }))
   end
-  table.insert(depRows, kv(tr("status.compositor"), tostring(deps.compositor or "?") .. (st.compositorSubscribed and "" or ("  ·  " .. tr("status.no_events")))))
+  -- Same columns as the tool rows above: an icon-wide gap, the 110 name column, the value.
+  table.insert(depRows, ui.row({ gap = 8, align = "center" }, {
+    ui.column({ width = 14 }, {}),
+    uiTree.cell(110, { text = tr("status.compositor"), fontSize = theme.font.small }),
+    ui.label({ text = tostring(deps.compositor or "?") .. (st.compositorSubscribed and "" or ("  ·  " .. tr("status.no_events"))),
+      flexGrow = 1, fontSize = theme.font.small, color = theme.colors.muted }),
+  }))
 
   local rendRows = {
     kv(tr("status.renderer_setting"), tr("settings.renderer.options." .. tostring(st.rendererSetting or "hybrid"))),

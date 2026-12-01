@@ -179,3 +179,9 @@ T.test("Q5: Color sort works for items loaded without a cached hue and puts colo
   T.eq(out[3].color, nil)
   T.eq(out[4].color, nil)
 end)
+
+T.test("R5: one warning reads '1 warning'", function()
+  local selftest = T.plugin("lib/selftest.luau")
+  T.eq(selftest.summarize({ { ok = true }, { warn = true } }).summary, "1 passed, 1 warning, 0 failed")
+  T.eq(selftest.summarize({ { warn = true }, { warn = true } }).summary, "0 passed, 2 warnings, 0 failed")
+end)

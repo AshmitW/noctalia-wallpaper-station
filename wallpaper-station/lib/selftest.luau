@@ -19,7 +19,7 @@ function M.summarize(checks)
     end
   end
   return { ok = ok, warn = warn, fail = fail, total = #checks,
-    summary = string.format("%d passed, %d warnings, %d failed", ok, warn, fail) }
+    summary = string.format("%d passed, %d %s, %d failed", ok, warn, warn == 1 and "warning" or "warnings", fail) }
 end
 
 local OTHER_TOOLS = { "awww-daemon", "swww-daemon", "hyprpaper", "swaybg", "mpvpaper", "wpaperd" }

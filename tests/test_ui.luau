@@ -1784,3 +1784,36 @@ T.test("R1: Return in the converter's path field reads the file", function()
   T.eq(probe.args.path, "/home/test/Videos/clip.mp4")
   noctalia.state.set = realSet
 end)
+
+T.test("R5: the Compositor row's value lines up with the tool rows above it", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("status")
+  for _ = 1, 3 do
+    stub.flush()
+    grid.update()
+  end
+  -- The x where a row's value starts: widths of the fixed columns before it, plus gaps.
+  local function valueX(row)
+    local x = 0
+    for _, ch in ipairs(row.children) do
+      if ch.props.flexGrow == 1 then
+        return x
+      end
+      x = x + (ch.props.width or ch.props.size or 0) + (row.props.gap or 0)
+    end
+  end
+  local ffmpegRow, compRow
+  for _, r in ipairs(stub.find(stub.lastTree, function(n) return n.type == "row" end)) do
+    for _, l in ipairs(stub.find(r, function(n) return n.type == "label" end)) do
+      if l.props.text == "ffmpeg" and #r.children == 3 then
+        ffmpegRow = r
+      elseif l.props.text == "status.compositor" then
+        compRow = r
+      end
+    end
+  end
+  T.ok(ffmpegRow and compRow, "both rows found")
+  T.eq(valueX(compRow), valueX(ffmpegRow))
+end)
