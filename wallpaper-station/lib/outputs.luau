@@ -259,6 +259,20 @@ M.SQUARE_RATIO = 1.4
 
 -- fitScore, with -1 for the opposite orientation (portrait on a landscape output), so
 -- rotation can leave those for last.
+-- "portrait", "landscape" or "square" (within M.SQUARE_RATIO), or nil when the size is
+-- unknown. Rotation keeps its candidates bucketed by this.
+function M.shapeOf(width, height)
+  local w, h = tonumber(width), tonumber(height)
+  if w == nil or h == nil or w <= 0 or h <= 0 then
+    return nil
+  end
+  local r = w / h
+  if r > 1 / M.SQUARE_RATIO and r < M.SQUARE_RATIO then
+    return "square"
+  end
+  return r < 1 and "portrait" or "landscape"
+end
+
 function M.orientedFit(item, output)
   if item ~= nil and output ~= nil and output.width and (tonumber(item.width) == nil or tonumber(item.height) == nil) then
     return M.UNKNOWN_FIT

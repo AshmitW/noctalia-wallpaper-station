@@ -156,6 +156,82 @@ function M.new(ctx)
     return nil
   end
 
+  -- Candidates bucketed by shape, so a portrait monitor samples portrait pictures instead of
+  -- a random 24 of thousands that rarely contain one. Built by its own job, and only when it
+  -- can matter: some monitor is portrait or square, or a pick had to settle for a wrong
+  -- shape. Rebuilt with the candidates (sizes measured later arrive through listVersion).
+  local shapeCache = { key = nil, bySrc = nil, building = nil, wanted = false }
+
+  local function wantShapes()
+    if shapeCache.wanted then
+      return true
+    end
+    for _, o in ipairs(ctx.outputsList()) do
+      local s = outputs.shapeOf(o.width, o.height)
+      if s ~= nil and s ~= "landscape" then
+        return true
+      end
+    end
+    return false
+  end
+
+  function self.shapes()
+    if candCache.key == nil or candCache.building ~= nil or not wantShapes() then
+      return nil
+    end
+    local key = candCache.key
+    if shapeCache.key == key then
+      return shapeCache.bySrc
+    end
+    if shapeCache.building == key or ctx.jobs == nil then
+      return nil
+    end
+    shapeCache.building = key
+    local bySrcIn = candCache.bySrc
+    local step = ctx.jobs.step
+    -- Queued only (defer): asked for inside a pick, its first slice would otherwise share
+    -- this callback with the pick and another job's slice.
+    ctx.jobs.start("shapes", function()
+      local bySrc = {}
+      local hi = outputs.SQUARE_RATIO
+      local lo = 1 / hi
+      for id, cands in pairs(bySrcIn) do
+        local portrait, landscape, square, unknown = {}, {}, {}, {}
+        for j, it in ipairs(cands) do
+          if j % 32 == 0 then
+            step(32 * 16)
+          end
+          -- Same rule as outputs.shapeOf, inlined: this loop runs over the whole library.
+          local w, h = it.width, it.height
+          if type(w) ~= "number" or type(h) ~= "number" or h <= 0 then
+            unknown[#unknown + 1] = it
+          else
+            local r = w / h
+            if r > lo and r < hi then
+              square[#square + 1] = it
+            elseif r < 1 then
+              portrait[#portrait + 1] = it
+            else
+              landscape[#landscape + 1] = it
+            end
+          end
+        end
+        bySrc[id] = { portrait = portrait, landscape = landscape, square = square, unknown = unknown }
+      end
+      if shapeCache.building == key then
+        shapeCache.key, shapeCache.bySrc, shapeCache.building = key, bySrc, nil
+      end
+    end, function(ok)
+      if not ok and shapeCache.building == key then
+        shapeCache.building = nil
+      end
+      if ok and self.onCandidatesReady then
+        self.onCandidatesReady()
+      end
+    end, { defer = true })
+    return nil
+  end
+
   -- Item counts per source for the Rotation screen; the last known counts while a rebuild
   -- runs.
   function self.candidateCounts()
@@ -177,21 +253,77 @@ function M.new(ctx)
     local function cands(src)
       return bySrc[src.id] or {}
     end
-    local src = rotation.pickSource(data.rotation.sources, function(s)
+    local out = slotOutput(slot)
+    local shape = out and outputs.shapeOf(out.width, out.height)
+    local byShape = shape and self.shapes()
+    -- A portrait or square monitor waits for the buckets like for the candidate lists, so
+    -- nothing is queued for it from the unsorted list first.
+    if byShape == nil and shape ~= nil and shape ~= "landscape" and ctx.jobs ~= nil then
+      return nil, "pending"
+    end
+    -- With shape buckets, a monitor draws from the sources that have pictures of its shape
+    -- (a landscape-only Wallhaven search never lands on a portrait monitor while the library
+    -- has portrait pictures); failing that, from sources with unmeasured pictures; then any.
+    local function hasShape(s, which)
+      local b = byShape and byShape[s.id]
+      return b ~= nil and #b[which] > 0
+    end
+    local src = nil
+    if byShape then
+      src = rotation.pickSource(data.rotation.sources, function(s)
+        return sourceUsable(s) and hasShape(s, shape)
+      end, ctx.rng) or rotation.pickSource(data.rotation.sources, function(s)
+        return sourceUsable(s) and hasShape(s, "unknown")
+      end, ctx.rng)
+    end
+    src = src or rotation.pickSource(data.rotation.sources, function(s)
       return sourceUsable(s) and #cands(s) > 0
     end, ctx.rng)
     if src == nil then
       return nil
     end
-    local out = slotOutput(slot)
-    local item = rotation.pickItem(cands(src), {
+    local pickOpts = {
       memory = memory,
       exclude = exclude,
       rng = ctx.rngInt,
       fit = function(it)
         return outputs.orientedFit(it, out)
       end,
-    })
+    }
+    local item = nil
+    local b = byShape and byShape[src.id]
+    if b then
+      pickOpts.quick = true
+      -- Buckets are a snapshot: a picture measured since may sit in the wrong one, so its
+      -- fit is checked as it is now.
+      local function fits(it)
+        return it ~= nil and outputs.orientedFit(it, out) > -1
+      end
+      local function fresh(it)
+        return fits(it) and not memory.has(it.id or it.path)
+      end
+      -- The monitor's own shape not shown lately, then unmeasured pictures not shown lately
+      -- (measured before use, see prepare), then its shape even if recent, then anything.
+      local matching = rotation.pickItem(b[shape], pickOpts)
+      if fresh(matching) then
+        item = matching
+      else
+        local unknown = rotation.pickItem(b.unknown, pickOpts)
+        if fresh(unknown) then
+          item = unknown
+        elseif fits(matching) then
+          item = matching
+        end
+      end
+    end
+    if item == nil then
+      pickOpts.quick = nil
+      item = rotation.pickItem(cands(src), pickOpts)
+      -- Settled for the wrong shape: bucket the candidates from now on.
+      if item ~= nil and out ~= nil and outputs.orientedFit(item, out) < 0 then
+        shapeCache.wanted = true
+      end
+    end
     if item ~= nil then
       item = util.copy(sources.refFor(item))
       item.source = src.id

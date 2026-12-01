@@ -235,3 +235,69 @@ T.test("N6: monitor model names drop the serial and the repeated connector", fun
   T.eq(outputs.modelName("Dell Inc. DELL U2720Q 1234567 (HDMI-A-1)", "HDMI-A-1"), "Dell DELL U2720Q")
   T.eq(outputs.modelName("", "X-1"), "")
 end)
+
+T.test("P2: a portrait monitor gets portrait pictures from 3,000 items with under 1% portrait", function()
+  stub.outputsList = {
+    { name = "DP-6", description = "MSI", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = true },
+    { name = "WSTEST", description = "", width = 1080, height = 1920, x = 2560, y = 0, scale = 1, focused = false },
+  }
+  local items = {}
+  -- Like the tester's library: 25 known portraits (0.8%), the rest not measured yet (they
+  -- measure as landscape), and a second source with only landscape pictures.
+  for i = 1, 3000 do
+    local tall = i % 120 == 0
+    local p = string.format("%s/%s-%04d.jpg", LIB, tall and "tall" or "wide", i)
+    table.insert(items, { path = p, mtime = i, size = 1000, width = tall and 1080 or nil, height = tall and 1920 or nil })
+    stub.fs[p] = { content = "x" }
+  end
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "ffmpeg" then
+      local dest
+      for i, a in ipairs(argv) do
+        if a == "webp" and argv[i - 1] == "-f" then
+          dest = argv[i + 1]
+        end
+      end
+      if dest then
+        stub.fs[dest] = { content = "thumb" }
+        return { exitCode = 0, stdout = "", stderr = "Stream #0:0: Video: mjpeg, yuvj420p, 2560x1440, 1 fps\n" }
+      end
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true }
+  stub.config.rotation_enabled = true
+  stub.config.scope = "per-monitor"
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  local function settle(n)
+    for _ = 1, n do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+    end
+  end
+  -- Mixed preset: a Picks source holding only landscape Wallhaven pictures.
+  for i = 1, 6 do
+    table.insert(core.state.data.picks, { id = "wallhaven:land" .. i, kind = "wallhaven", whId = "land" .. i, width = 2560, height = 1440,
+      url = "https://w.wallhaven.cc/full/la/wallhaven-land" .. i .. ".jpg", ext = "jpg" })
+  end
+  core.station.setPreset("mixed")
+  settle(30)
+  local tall, wide = 0, 0
+  for _ = 1, 12 do
+    coreEnv.onIpc("next", "WSTEST")
+    settle(8)
+    local cur = core.state.data.current["WSTEST"]
+    if cur and string.find(cur.path or "", "/tall-", 1, true) then
+      tall = tall + 1
+    else
+      wide = wide + 1
+    end
+  end
+  T.eq(wide, 0, "portrait picks: " .. tall .. ", landscape: " .. wide)
+end)

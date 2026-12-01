@@ -144,6 +144,19 @@ function M.pickItem(candidates, opts)
   if #candidates <= M.PICK_SAMPLE then
     return (choose(candidates))
   end
+  -- quick: the list is already filtered (one shape bucket), so one sample is as good as
+  -- several; nil when the sample held nothing eligible.
+  if opts.quick then
+    local sample, seen = {}, {}
+    for _ = 1, M.PICK_SAMPLE do
+      local i = rng(1, #candidates)
+      if not seen[i] then
+        seen[i] = true
+        table.insert(sample, candidates[i])
+      end
+    end
+    return (choose(sample))
+  end
   -- A sample can miss every good item when most are excluded or of the wrong orientation:
   -- a few more samples keep the best seen, then the full list only when no sample had
   -- anything eligible at all. A library nobody has measured yet (all sizes unknown) stays

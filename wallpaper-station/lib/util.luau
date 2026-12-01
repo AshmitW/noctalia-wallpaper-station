@@ -484,11 +484,16 @@ function M.newJobs(timers, opts)
   -- called). done(ok, err) runs when fn returns or fails. The first slice runs right away
   -- unless a slice already ran in this callback (a job that finishes often starts the next
   -- one from its done); then it waits for the next tick.
-  function self.start(key, fn, done)
+  -- startOpts.defer: only queue it; the first slice waits for the next pump (for jobs
+  -- started from inside other work in the same callback).
+  function self.start(key, fn, done, startOpts)
     self.cancel(key)
     local job = { key = key, co = coroutine.create(fn), done = done }
     table.insert(self.list, job)
     local busy = lastSliceAt ~= nil and M.nowMs() - lastSliceAt < self.deferWithinMs
+    if startOpts and startOpts.defer then
+      busy = true
+    end
     if running == nil and not busy then
       runSlice(job)
     end
