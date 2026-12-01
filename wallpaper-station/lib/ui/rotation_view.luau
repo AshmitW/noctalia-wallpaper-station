@@ -9,6 +9,8 @@ local M = {}
 local tr = util.tr
 
 M.pendingWeight = {}
+M.SUBFOLDER_COL = 112
+M.ACTION_COL = 170
 -- Source id whose Remove waits for its confirming click, or false.
 M.confirmRemove = false
 M.rerender = function() end
@@ -39,8 +41,11 @@ function M.sourceRow(model, src, counts)
   local err = st.poolErrors and st.poolErrors[src.id]
   local count = counts and counts[src.id]
   local right = {}
+  -- The Subfolders slot is always there (empty on rows without it), and the action slot
+  -- has a fixed width, so every row's weight slider starts at the same x.
+  local subfolders = {}
   if src.kind == "folder" then
-    table.insert(right, toolbar.chip(tr("rotation.subfolders"), src.recursive ~= false, function()
+    table.insert(subfolders, toolbar.chip(tr("rotation.subfolders"), src.recursive ~= false, function()
       model.send("source-update", { id = src.id, recursive = src.recursive == false })
     end, { key = "rec-" .. src.id }))
   end
@@ -98,7 +103,8 @@ function M.sourceRow(model, src, counts)
           model.send("source-update", { id = src.id, weight = w })
         end
       end }),
-    ui.row({ gap = 4 }, right),
+    ui.column({ key = "sub-" .. src.id, width = M.SUBFOLDER_COL }, subfolders),
+    ui.column({ key = "act-" .. src.id, width = M.ACTION_COL }, { ui.row({ gap = 4 }, right) }),
   })
 end
 

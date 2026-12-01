@@ -1250,3 +1250,28 @@ T.test("labels never rely on their own width: fixed columns are containers", fun
   end
   T.eq(bad, {})
 end)
+
+T.test("rotation source rows put every weight slider at the same position", function()
+  local core, grid = bootBoth(3, { library_folders = { LIB } })
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local rows = stub.find(stub.lastTree, function(n) return n.type == "row" and string.sub(tostring(n.props.key), 1, 4) == "src-" end)
+  T.ok(#rows >= 2, "folder and picks rows")
+  local shape
+  for _, r in ipairs(rows) do
+    local s = {}
+    local after = false
+    for _, ch in ipairs(r.children) do
+      if ch.type == "slider" then
+        after = true
+      elseif after then
+        table.insert(s, ch.type .. ":" .. tostring(ch.props.width))
+      end
+    end
+    local sig = table.concat(s, ",")
+    shape = shape or sig
+    T.eq(sig, shape, "same fixed-width cells after the slider in every row")
+  end
+end)
