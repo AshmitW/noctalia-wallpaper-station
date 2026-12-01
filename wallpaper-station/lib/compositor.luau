@@ -113,6 +113,16 @@ function M.new(opts)
 
   function self.setState(s)
     local changed = s.any ~= self.state.any
+    for name, v in pairs(s.perOutput or {}) do
+      if (self.state.perOutput or {})[name] ~= v then
+        changed = true
+      end
+    end
+    for name, v in pairs(self.state.perOutput or {}) do
+      if (s.perOutput or {})[name] ~= v then
+        changed = true
+      end
+    end
     self.state = s
     if changed and self.onChange then
       self.onChange(s.any, s)

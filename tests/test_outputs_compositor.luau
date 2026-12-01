@@ -66,8 +66,11 @@ T.test("event stream drives fullscreen changes and reset re-queries", function()
     return stub.clock
   end)
   local changes = {}
+  -- onChange also fires when only the per-output picture changes; record transitions of `any`.
   local c = compositor.new({ timers = timers, onChange = function(any)
-    table.insert(changes, any)
+    if changes[#changes] ~= any and not (#changes == 0 and any == false) then
+      table.insert(changes, any)
+    end
   end })
   T.ok(c.start())
   local function settle()

@@ -126,6 +126,13 @@ local renderer = rendererLib.new({
   outputs = function()
     return outputs.names(outputsList())
   end,
+  stillFor = function(file, cb)
+    if core.gifStill then
+      core.gifStill(file, cb)
+    else
+      cb(nil)
+    end
+  end,
   prepare = function(output, file, cb)
     if core.prepareGifFor then
       core.prepareGifFor(output, file, cb)
@@ -141,11 +148,24 @@ local renderer = rendererLib.new({
   end,
 })
 
+-- Outputs with a fullscreen window get their GIF frozen when the setting is on.
+function core.syncGifFreeze()
+  local set = {}
+  if cfg("pause_gifs_fullscreen") == true and core.compositor then
+    for name, full in pairs(core.compositor.state.perOutput or {}) do
+      if full then
+        set[name] = true
+      end
+    end
+  end
+  renderer.setFullscreenOutputs(set)
+end
+
 local compositor = compositorLib.new({
   timers = timers,
   canQuery = noctalia.commandExists("hyprctl"),
-  onChange = function(any)
-    renderer.setGifPaused(any and cfg("pause_gifs_fullscreen") == true)
+  onChange = function()
+    core.syncGifFreeze()
     core.statusDirty = true
   end,
 })
@@ -269,7 +289,14 @@ function core.publishStatus()
   end
   st.colorSource = outputs.colorSource(outputsList(), cfg("color_source_output"))
   st.selftest = core.selftestReport
-  st.gifRamMb = core.gifRamMb
+  -- Only while awww actually shows a GIF.
+  local gifShown = false
+  for _, path in pairs(renderer.owned) do
+    if util.isGif(path) then
+      gifShown = true
+    end
+  end
+  st.gifRamMb = (gifShown and renderer.daemon.state == "ready") and core.gifRamMb or nil
   st.gifRamWarn = core.gifRamWarn
   st.firstRunDone = state.data.ui.firstRunDone == true
   st.hiddenCount = util.count(state.data.never)
@@ -527,7 +554,7 @@ function onConfigChanged()
     renderer.reconcile(core.configuredWallpapers())
   end
   if changed.pause_gifs_fullscreen then
-    renderer.setGifPaused(compositor.isFullscreen() and cfg("pause_gifs_fullscreen") == true)
+    core.syncGifFreeze()
   end
   if changed.cache_dir then
     cache.ensureDirs()

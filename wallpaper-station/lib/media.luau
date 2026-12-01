@@ -184,6 +184,24 @@ function M.extend(core, h)
     end
   end
 
+  -- First frame of a GIF as a PNG, for freezing it on one output (see renderer freeze).
+  function core.gifStill(file, cb)
+    if not feature("converter") or not noctalia.fileExists(file) then
+      cb(nil)
+      return
+    end
+    local info = noctalia.fileInfo(file)
+    local dest = util.joinPath(core.cache.dir("gif-scaled"), util.hash(file .. "|" .. tostring(info and info.mtime)) .. "-still.png")
+    if noctalia.fileExists(dest) then
+      cb(dest)
+      return
+    end
+    noctalia.mkdirAll(core.cache.dir("gif-scaled"))
+    util.run({ "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", util.safeArgPath(file), "-frames:v", "1", dest }, function(res)
+      cb((res ~= nil and res.exitCode == 0 and noctalia.fileExists(dest)) and dest or nil)
+    end, 20000)
+  end
+
   -- Measures a GIF's frames once it is applied and publishes the awww RAM estimate.
   local function estimateRam(path)
     util.run({ "ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", util.safeArgPath(path) }, function(res)

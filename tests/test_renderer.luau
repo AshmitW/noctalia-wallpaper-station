@@ -440,67 +440,74 @@ T.test("reconcile redraws gif outputs without setWallpaper and shows Noctalia el
   T.eq(stub.surfaces["DP-5"], true)
 end)
 
-T.test("gif pause toggles once per state change", function()
-  fakeAwww()
-  local r, pump = setup("hybrid")
-  r.apply("DP-6", "/w/a.gif")
-  pump()
-  r.setGifPaused(true)
-  pump()
-  r.setGifPaused(true)
-  pump()
-  local pauses = stub.calls("run")
-  local n = 0
-  for _, e in ipairs(pauses) do
-    if type(e.a) == "table" and e.a[2] == "pause" then
-      n = n + 1
+T.test("fullscreen on one monitor freezes only that monitor's GIF, and leaving redraws it there", function()
+  stub.fs["/w/a.gif"] = { content = "x" }
+  stub.fs["/w/b.gif"] = { content = "x" }
+  stub.fs["/c/a-still.png"] = { content = "png" }
+  local fake = fakeAwww()
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local r = renderer.new({
+    host = noctalia, timers = timers,
+    config = function()
+      return { mode = "hybrid", filter = "Lanczos3", transition = "fade", duration = 1, fps = 60 }
+    end,
+    outputs = function()
+      return { "DP-6", "DP-5" }
+    end,
+    stillFor = function(file, cb)
+      cb(file == "/w/a.gif" and "/c/a-still.png" or nil)
+    end,
+  })
+  local function pump()
+    for _ = 1, 400 do
+      stub.flush()
+      timers.tick()
+      stub.flush()
+      stub.advance(50)
     end
   end
-  T.eq(n, 1)
-  T.eq(r.paused, true)
-  r.setGifPaused(false)
+  r.apply("DP-6", "/w/a.gif")
+  r.apply("DP-5", "/w/b.gif")
   pump()
-  T.eq(r.paused, false)
+  local mark = #stub.log
+  r.setFullscreenOutputs({ ["DP-6"] = true })
+  pump()
+  T.eq(fake.shown["DP-6"], "/c/a-still.png", "the fullscreen monitor shows a still frame")
+  T.eq(fake.shown["DP-5"], "/w/b.gif", "the other monitor keeps its GIF")
+  T.eq(find("run", isRun("pause"), mark + 1), nil, "no daemon-wide pause")
+  T.eq(find("run", isRun("kill"), mark + 1), nil, "no daemon restart")
+  T.eq(r.status().frozen, { "DP-6" })
+  r.checkHealth(function()
+    return {}
+  end)
+  pump()
+  T.eq(r.drawnBy("DP-6"), "awww", "the health check accepts the still frame")
+  r.setFullscreenOutputs({})
+  pump()
+  T.eq(fake.shown["DP-6"], "/w/a.gif", "the GIF is drawn again")
+  T.eq(fake.shown["DP-5"], "/w/b.gif")
+  T.eq(r.status().frozen, {})
+  T.eq(stub.surfaces["DP-6"], false)
 end)
 
--- awww 0.12.1: a second `awww pause` does not resume, and the same path does not restart.
-T.test("fullscreen on -> off redraws the GIF instead of a second pause", function()
+T.test("a GIF that cannot be frozen keeps animating, and a new apply clears the freeze", function()
+  stub.fs["/w/a.gif"] = { content = "x" }
+  stub.fs["/w/c.gif"] = { content = "x" }
   local fake = fakeAwww()
   local r, pump = setup("hybrid")
   r.apply("DP-6", "/w/a.gif")
   pump()
-  r.setGifPaused(true)
+  r.setFullscreenOutputs({ ["DP-6"] = true })
   pump()
-  local mark = #stub.log
-  r.setGifPaused(false)
+  T.eq(fake.shown["DP-6"], "/w/a.gif", "no still frame source: unchanged")
+  T.eq(r.status().frozen, {})
+  r.setFullscreenOutputs({})
   pump()
-  T.eq(find("run", isRun("pause"), mark + 1), nil, "no second pause")
-  local kill = find("run", isRun("kill"), mark + 1)
-  local redraw = find("run", function(e)
-    return isRun("img")(e) and e.a[#e.a] == "/w/a.gif"
-  end, mark + 1)
-  T.ok(kill and redraw and kill < redraw, "daemon restarted, then the GIF drawn again")
-  T.eq(stub.log[redraw].a[12], "none")
-  T.eq(fake.shown["DP-6"], "/w/a.gif")
-  T.eq(r.drawnBy("DP-6"), "awww")
-  T.eq(r.paused, false)
-  T.eq(stub.surfaces["DP-6"], false)
-end)
-
-T.test("resume after the GIFs were replaced by stills still restarts the frozen daemon", function()
-  fakeAwww()
-  local r, pump = setup("hybrid")
-  r.apply("DP-6", "/w/a.gif")
+  r.apply("DP-6", "/w/c.gif")
   pump()
-  r.setGifPaused(true)
-  pump()
-  r.apply("DP-6", "/w/b.jpg")
-  pump(5000)
-  local mark = #stub.log
-  r.setGifPaused(false)
-  pump(500)
-  T.ok(find("run", isRun("kill"), mark + 1) ~= nil)
-  T.eq(r.paused, false)
+  T.eq(fake.shown["DP-6"], "/w/c.gif")
 end)
 
 T.test("debug logging records the apply and each handover step", function()

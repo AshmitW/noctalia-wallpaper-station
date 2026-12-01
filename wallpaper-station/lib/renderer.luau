@@ -109,7 +109,8 @@ function M.sameImage(shown, wanted)
 end
 
 -- opts: host (noctalia-like), timers, config() -> {mode, filter, transition, duration, fps},
--- prepare(output, file, cb(path)), dryRun() -> bool, notifyError(title, body), onChange()
+-- prepare(output, file, cb(path)), dryRun() -> bool, notifyError(title, body), onChange(),
+-- stillFor(gif, cb(png|nil)) for freezing one output's GIF
 function M.new(opts)
   local host = opts.host or noctalia
   local timers = opts.timers
@@ -117,8 +118,10 @@ function M.new(opts)
     owned = {},
     wanted = {},
     gen = {},
-    paused = false,
-    desiredPause = false,
+    -- Outputs whose GIF is frozen on a still frame while they show a fullscreen window:
+    -- output -> { file = gif, still = png (once drawn) }.
+    frozen = {},
+    freezeWanted = {},
     daemon = { state = "unknown", waiters = {}, failures = 0, restartIndex = 0 },
     lastError = nil,
   }
@@ -172,7 +175,7 @@ function M.new(opts)
     if ok then
       d.failures = 0
       d.restartIndex = 0
-      self.paused = false
+      self.frozen = {}
       if d.startedByUs then
         d.startedByUs = false
         self.raiseNoctalia()
@@ -284,7 +287,7 @@ function M.new(opts)
         dbg("no output uses awww; stopping the daemon")
         host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
         self.daemon.state = "down"
-        self.paused = false
+        self.frozen = {}
         changed()
       end
     end, "daemon-stop")
@@ -432,7 +435,8 @@ function M.new(opts)
               self.daemon.failures = 0
               self.daemon.restartIndex = 0
               self.lastError = nil
-              self.syncPause()
+              self.frozen[output] = nil
+              self.syncFreeze()
               changed()
               done(true)
             end)
@@ -524,6 +528,7 @@ function M.new(opts)
       return
     end
     self.gen[output] = (self.gen[output] or 0) + 1
+    self.frozen[output] = nil
     local g = self.gen[output]
     local before = host.wallpaperPath(output)
     if not applyOpts.skipSet then
@@ -610,7 +615,9 @@ function M.new(opts)
     self.query(function(alive, shown)
       local lost = false
       for output, path in pairs(util.copy(self.owned)) do
-        if not alive or not M.sameImage(shown[output], path) then
+        local fr = self.frozen[output]
+        local expect = fr and fr.still or path
+        if not alive or not (M.sameImage(shown[output], expect) or M.sameImage(shown[output], path)) then
           dbg("%s: awww lost %s; handing back to Noctalia", output, path)
           host.setWallpaperEnabled(output, true)
           self.owned[output] = nil
@@ -628,56 +635,72 @@ function M.new(opts)
     end)
   end
 
-  -- awww 0.12.1 never resumes after a second `awww pause`, and re-sending the same path does
-  -- not restart the animation either (only a different file does). Resuming therefore
-  -- restarts the daemon and redraws every GIF output; Noctalia stays hidden on them meanwhile.
-  function self.resumeByRedraw()
-    local files = util.copy(self.wanted)
-    dbg("resuming GIFs: restarting awww and redrawing")
-    M.run(host, { "awww", "kill", "-n", M.NAMESPACE }, function()
-      self.daemon.state = "down"
-      self.paused = false
-      self.owned = {}
-      for output, file in pairs(files) do
-        self.gen[output] = (self.gen[output] or 0) + 1
-        applyAwww(output, file, self.gen[output], function() end, { transition = "none" })
+  -- Freezing GIFs while a fullscreen window covers them. `awww pause` stops the whole daemon
+  -- (every monitor) and 0.12.1 cannot resume it, so each fullscreen output instead gets a
+  -- still frame of its GIF from awww, which stops animating there only; leaving fullscreen
+  -- draws the GIF again on that output. Other outputs keep animating throughout.
+  local function freeze(output, file)
+    local g = self.gen[output]
+    local rec = { file = file }
+    self.frozen[output] = rec
+    if opts.stillFor == nil then
+      rec.failed = true
+      return
+    end
+    opts.stillFor(file, function(png)
+      if g ~= self.gen[output] or self.frozen[output] ~= rec then
+        return
       end
+      if png == nil then
+        dbg("%s: no still frame for %s; its GIF keeps animating", output, file)
+        rec.failed = true
+        return
+      end
+      drawStill(output, png, "none", function(ok)
+        if g ~= self.gen[output] or self.frozen[output] ~= rec then
+          return
+        end
+        if ok then
+          dbg("%s: GIF frozen on a still frame while fullscreen", output)
+          rec.still = png
+          changed()
+        else
+          rec.failed = true
+        end
+      end)
+    end)
+  end
+
+  local function thaw(output)
+    local rec = self.frozen[output]
+    self.frozen[output] = nil
+    self.gen[output] = (self.gen[output] or 0) + 1
+    if rec == nil or rec.still == nil or self.wanted[output] == nil then
       changed()
-    end, 5000)
+      return
+    end
+    dbg("%s: fullscreen ended; drawing the GIF again", output)
+    applyAwww(output, self.wanted[output], self.gen[output], function() end, { transition = "none" })
   end
 
-  -- `awww pause` toggles, so the current state is tracked here. Only pausing uses it.
-  function self.syncPause()
+  function self.syncFreeze()
     if self.daemon.state ~= "ready" then
-      self.paused = false
       return
     end
-    if self.paused and not self.desiredPause then
-      self.resumeByRedraw()
-      return
-    end
-    local animating = false
-    for _, path in pairs(self.owned) do
-      if util.isGif(path) then
-        animating = true
+    for output, file in pairs(self.owned) do
+      local fr = self.frozen[output]
+      if self.freezeWanted[output] and fr == nil and util.isGif(file) then
+        freeze(output, file)
+      elseif not self.freezeWanted[output] and fr ~= nil then
+        thaw(output)
       end
     end
-    if not animating or self.paused == self.desiredPause then
-      return
-    end
-    local want = self.desiredPause
-    dbg("pausing GIFs")
-    M.run(host, { "awww", "pause", "-n", M.NAMESPACE }, function(res)
-      if res ~= nil and res.exitCode == 0 then
-        self.paused = want
-        changed()
-      end
-    end, 3000)
   end
 
-  function self.setGifPaused(want)
-    self.desiredPause = want == true
-    self.syncPause()
+  -- set: output name -> true for each output showing a fullscreen window.
+  function self.setFullscreenOutputs(set)
+    self.freezeWanted = set or {}
+    self.syncFreeze()
   end
 
   function self.drawnBy(output)
@@ -691,7 +714,16 @@ function M.new(opts)
     return {
       daemon = self.daemon.state,
       owned = util.copy(self.owned),
-      paused = self.paused,
+      frozen = (function()
+        local list = {}
+        for output, rec in pairs(self.frozen) do
+          if rec.still then
+            table.insert(list, output)
+          end
+        end
+        table.sort(list)
+        return list
+      end)(),
       failures = self.daemon.failures,
       lastError = self.lastError,
     }
