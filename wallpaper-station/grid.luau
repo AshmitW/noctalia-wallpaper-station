@@ -64,6 +64,18 @@ local function render() end
 local handledSeq = 0
 local handledConvertSeq = 0
 
+local function closeDialog()
+  if ui_.dialog == "crop" then
+    model.send("crop-cancel", {})
+  end
+  ui_.dialog = nil
+end
+
+-- The welcome card covers the grid; keys must not act on the hidden cards behind it.
+local function firstRunShowing()
+  return model ~= nil and model.status().firstRunDone == false and not ui_.view.skipFirstRun
+end
+
 local function resetScroll()
   ui_.scrollOffset = 0
   ui_.scrollSeq = ui_.scrollSeq + 1
@@ -334,8 +346,10 @@ local function searchControls()
       ui_.showPreview = not ui_.showPreview
       render()
     end }))
-  table.insert(nodes, ui.button({ key = "open-converter", glyph = "movie", variant = "ghost", controlSize = "sm", tooltip = tr("action.convert"),
-    enabled = model.feature("converter").ok, onClick = function()
+  local conv = model.feature("converter")
+  table.insert(nodes, ui.button({ key = "open-converter", glyph = "movie", variant = "ghost", controlSize = "sm",
+    tooltip = conv.ok and tr("action.convert") or (tr("action.convert") .. ": " .. tr(conv.reason or "reason.no_ffmpeg")),
+    enabled = conv.ok, onClick = function()
       ui_.dialog = "convert"
       render()
     end }))
@@ -473,6 +487,8 @@ render = function()
   ui_.focusSearch = false
   show(ui.column({ gap = 10, flexGrow = 1 }, {
     toolbar.tabs(model, ui_.screen, function(screen)
+      -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).
+      closeDialog()
       ui_.screen = screen
       render()
     end, middle),
@@ -494,6 +510,10 @@ function onKey(chord, pressed)
     return
   end
   if chord == "Tab" or chord == "shift+ISO_Left_Tab" then
+    -- Inside a dialog or the welcome card, Tab does not switch what is behind it.
+    if ui_.dialog or firstRunShowing() then
+      return
+    end
     if ui_.screen ~= "browse" then
       ui_.screen = "browse"
       render()
@@ -502,7 +522,7 @@ function onKey(chord, pressed)
     model.cycleTab(chord == "Tab" and 1 or -1)
     return
   end
-  if ui_.screen ~= "browse" or ui_.dialog then
+  if ui_.screen ~= "browse" or ui_.dialog or firstRunShowing() then
     return
   end
   if ui_.menu then
@@ -566,6 +586,7 @@ function onKey(chord, pressed)
     render()
   elseif chord == "period" then
     ui_.menu = true
+    ui_.peek = false
     ui_.menuIndex = 1
     render()
   end

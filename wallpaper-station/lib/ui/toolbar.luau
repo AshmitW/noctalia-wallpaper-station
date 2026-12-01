@@ -129,21 +129,31 @@ end
 function M.wallhavenFilters(model, onSaveSearch)
   local wh = model.query.wh
   local nsfw = model.feature("nsfw")
+  -- Wallhaven needs at least one purity and one category: the last one on stays on, and
+  -- says why instead of silently searching something else.
+  local pOn = { sfw = wh.sfw ~= false, sketchy = wh.sketchy == true, nsfw = wh.nsfw == true and nsfw.ok }
+  local pCount = (pOn.sfw and 1 or 0) + (pOn.sketchy and 1 or 0) + (pOn.nsfw and 1 or 0)
+  local function lastOn(on, count)
+    return on and count <= 1
+  end
   local row = {
-    M.chip("SFW", wh.sfw ~= false, function()
-      model.setWh("sfw", wh.sfw == false)
-    end, { key = "p-sfw" }),
-    M.chip(tr("purity.sketchy"), wh.sketchy == true, function()
-      model.setWh("sketchy", not wh.sketchy)
-    end, { key = "p-sketchy" }),
-    M.chip("NSFW", wh.nsfw == true and nsfw.ok, function()
+    M.chip("SFW", pOn.sfw, function()
+      model.setWh("sfw", not pOn.sfw)
+    end, { key = "p-sfw", enabled = not lastOn(pOn.sfw, pCount), tooltip = lastOn(pOn.sfw, pCount) and tr("filter.keep_one_purity") or nil }),
+    M.chip(tr("purity.sketchy"), pOn.sketchy, function()
+      model.setWh("sketchy", not pOn.sketchy)
+    end, { key = "p-sketchy", enabled = not lastOn(pOn.sketchy, pCount), tooltip = lastOn(pOn.sketchy, pCount) and tr("filter.keep_one_purity") or nil }),
+    M.chip("NSFW", pOn.nsfw, function()
       model.setWh("nsfw", not wh.nsfw)
-    end, { key = "p-nsfw", enabled = nsfw.ok, tooltip = (not nsfw.ok) and tr(nsfw.reason or "reason.no_key") or nil }),
+    end, { key = "p-nsfw", enabled = nsfw.ok and not lastOn(pOn.nsfw, pCount),
+      tooltip = (not nsfw.ok) and tr(nsfw.reason or "reason.no_key") or (lastOn(pOn.nsfw, pCount) and tr("filter.keep_one_purity") or nil) }),
     ui.separator({ orientation = "vertical", spacing = 4 }),
   }
   local cats = wh.categories or "111"
+  local _, catCount = string.gsub(cats, "1", "")
   for i, name in ipairs({ "general", "anime", "people" }) do
     local on = string.sub(cats, i, i) == "1"
+    local last = on and catCount <= 1
     table.insert(row, M.chip(tr("category." .. name), on, function()
       local bits = {}
       for k = 1, 3 do
@@ -154,7 +164,7 @@ function M.wallhavenFilters(model, onSaveSearch)
       if v ~= "000" then
         model.setWh("categories", v)
       end
-    end, { key = "c-" .. name }))
+    end, { key = "c-" .. name, enabled = not last, tooltip = last and tr("filter.keep_one_category") or nil }))
   end
   local sorts = { "toplist", "date_added", "relevance", "random", "views", "favorites" }
   local labels = {}
@@ -196,14 +206,15 @@ function M.ribbon(model)
   local remote = model.query.tab == "wallhaven"
   for bucket = 0, libraryLib.HUE_BUCKETS do
     local color = libraryLib.bucketColor(bucket)
-    local active = (not remote and model.query.hue == bucket)
+    local whColor = remote and wallhavenLib.nearestColor(color) or nil
+    local active = (not remote and model.query.hue == bucket) or (remote and whColor ~= nil and model.query.wh.colors == whColor)
     table.insert(row, ui.box({
       key = "hue-" .. bucket, height = 10, flexGrow = 1, radius = 3, fill = color,
       border = active and theme.colors.text or nil, borderWidth = active and 2 or 0,
       tooltip = tr("ribbon.tooltip"),
       onClick = function()
         if remote then
-          model.filterHue(wallhavenLib.nearestColor(color))
+          model.filterHue(active and nil or whColor)
         else
           if active then
             model.filterHue(nil)
@@ -217,7 +228,7 @@ function M.ribbon(model)
   return ui.row({ gap = 2, height = 10 }, row)
 end
 
-function M.statusLine(model, onFix)
+function M.statusLine(model, onFix, onDismiss)
   local st = model.status()
   local parts = {}
   local text
@@ -250,6 +261,10 @@ function M.statusLine(model, onFix)
     if onFix then
       table.insert(parts, ui.button({ text = tr("action.details"), controlSize = "sm", variant = "ghost", onClick = onFix }))
     end
+    table.insert(parts, ui.button({ key = "dismiss-error", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"),
+      onClick = onDismiss or function()
+        model.send("dismiss-error", {})
+      end }))
   end
   return ui.row({ gap = 6, align = "center", height = 24 }, parts)
 end

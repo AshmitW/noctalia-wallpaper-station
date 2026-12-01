@@ -83,13 +83,22 @@ end
 refreshDeps()
 util.configureLog(cfg("debug_logging"), cfg("api_key"))
 
-local lastErrorNotifyMs = 0
+-- The same error repeated within a minute (a failing source on every tick) shows once; a
+-- different error always shows.
+local lastErrorNotify = {}
 function core.notifyError(title, body)
   util.log("wallpaper-station: " .. tostring(title) .. ": " .. tostring(body))
-  if util.nowMs() - lastErrorNotifyMs < 60000 then
+  local key = tostring(title) .. "\1" .. tostring(body)
+  local now = util.nowMs()
+  if lastErrorNotify[key] and now - lastErrorNotify[key] < 60000 then
     return
   end
-  lastErrorNotifyMs = util.nowMs()
+  for k, at in pairs(lastErrorNotify) do
+    if now - at >= 60000 then
+      lastErrorNotify[k] = nil
+    end
+  end
+  lastErrorNotify[key] = now
   noctalia.notifyError(title, body)
 end
 

@@ -199,7 +199,9 @@ function M.converter(model, view, onClose)
   table.insert(children, ui.row({ gap = 8 }, {
     ui.spacer({ flexGrow = 1 }),
     ui.button({ text = tr("action.close"), variant = "ghost", onClick = onClose }),
-    ui.button({ text = tr("action.start"), glyph = "movie", variant = "primary", enabled = c.path ~= "" and model.feature("converter").ok, onClick = function()
+    ui.button({ text = tr("action.start"), glyph = "movie", variant = "primary", enabled = c.path ~= "" and model.feature("converter").ok,
+      tooltip = (not model.feature("converter").ok) and tr(model.feature("converter").reason or "reason.no_ffmpeg")
+        or (c.path == "" and tr("convert.need_path") or nil), onClick = function()
       local args = util.copy(c)
       args.length = est.length
       model.send("convert-start", args)
@@ -272,7 +274,7 @@ function M.crop(model, view, onClose)
         end,
       }),
       ui.glyph({ name = "zoom-in", size = 14, color = theme.colors.muted }),
-      ui.label({ text = tr("crop.hint"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 1, flexGrow = 1 }),
+      ui.label({ text = minSize < 1 and tr("crop.hint") or tr("crop.no_zoom"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 1, flexGrow = 1 }),
     }),
   })
 end

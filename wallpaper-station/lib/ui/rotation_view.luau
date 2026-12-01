@@ -68,8 +68,8 @@ function M.sourceRow(model, src, counts)
       }),
     }),
     ui.label({ text = tostring(src.weight or 50), width = 28, fontSize = theme.font.small, color = theme.colors.muted }),
+    -- Usable while the source is off too, so its share can be set before switching it on.
     ui.slider({ key = "w-" .. src.id, min = 1, max = 100, step = 1, value = src.weight or 50, width = 160, controlSize = "sm",
-      enabled = src.enabled == true,
       onChange = function(v)
         M.pendingWeight[src.id] = tonumber(v)
       end,

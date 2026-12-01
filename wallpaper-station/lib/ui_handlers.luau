@@ -303,6 +303,13 @@ function M.extend(core, h)
       noctalia.state.set("collections", { list = list or {}, error = err })
     end)
   end
+  -- The footer's error stays until a later success clears it; this lets the user clear it.
+  h["dismiss-error"] = function()
+    station.lastError = nil
+    core.library.scanError = nil
+    core.renderer.lastError = nil
+    core.markDirty()
+  end
   h["first-run-done"] = function()
     data.ui.firstRunDone = true
     save()

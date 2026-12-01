@@ -354,7 +354,8 @@
     "close": "Close",
     "peek": "Full screen preview",
     "search": "Search",
-    "unhide": "Show again"
+    "unhide": "Show again",
+    "dismiss": "Dismiss"
   },
   "tab": {
     "local": "Local",
@@ -405,14 +406,16 @@
     "show_gifs": "Show GIFs",
     "clear_color": "Color",
     "fit_monitors": "Fit my monitors",
-    "fit_monitors_tip": "Only ratios and sizes that fit your monitors",
+    "fit_monitors_tip": "Only aspect ratios that match your monitors (the minimum size comes from the Minimum resolution setting)",
     "similar": "Similar",
     "orientation": {
       "any": "Any shape",
       "landscape": "Landscape",
       "portrait": "Portrait",
       "square": "Square"
-    }
+    },
+    "keep_one_purity": "Wallhaven needs at least one purity; turn another on first",
+    "keep_one_category": "Wallhaven needs at least one category; turn another on first"
   },
   "search": {
     "local": "Search names and folders",
@@ -656,11 +659,13 @@
     "ram_all": "awww about {mb} MB per monitor, {all} MB on all",
     "size_measured": "About {size}, at most {high} (measured on a 1 s sample)",
     "size_sampling": "May reach {high} (measuring a sample…)",
-    "size_max": "May reach {high} (busy footage; most clips are far smaller)"
+    "size_max": "May reach {high} (busy footage; most clips are far smaller)",
+    "need_path": "Enter a video file path first"
   },
   "crop": {
     "title": "Crop {name} for {output} ({w}x{h})",
-    "hint": "Drag the box to move it, scroll or use the slider to zoom. Apply saves a copy and sets it."
+    "hint": "Drag the box to move it, scroll or use the slider to zoom. Apply saves a copy and sets it.",
+    "no_zoom": "This image is not larger than the monitor, so the box covers all of it. Drag to move it; Apply saves a copy and sets it."
   },
   "job": {
     "running": "converting",

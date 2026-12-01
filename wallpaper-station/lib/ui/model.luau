@@ -230,6 +230,30 @@ function M.new(sender, onChange, opts)
     self.reset()
   end
 
+  -- What the no-results empty state's "Clear filters" resets: the search text and every
+  -- narrowing filter of the current tab, not sort order or purity.
+  function self.hasFilters()
+    local q = self.query
+    if (q.text or "") ~= "" then
+      return true
+    end
+    if q.tab == "wallhaven" then
+      return q.wh.colors ~= nil or q.wh.like ~= nil
+    end
+    return (q.type or "") ~= "" or (q.orientation or "") ~= "" or (q.folder or "") ~= "" or q.hue ~= nil
+  end
+
+  function self.clearFilters()
+    local q = self.query
+    q.text = ""
+    self.draftText = nil
+    q.wh.colors, q.wh.like = nil, nil
+    if q.tab ~= "wallhaven" then
+      q.type, q.orientation, q.folder, q.hue = "", "", "", nil
+    end
+    self.reset()
+  end
+
   function self.cardAt(i)
     return self.cards[i]
   end

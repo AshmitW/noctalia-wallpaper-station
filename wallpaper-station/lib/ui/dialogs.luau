@@ -129,6 +129,11 @@ function M.emptyFor(model, kind)
       model.send("open-url", { url = url })
     end, { actionLabel = tr("empty.action.open_similar") })
   end
+  if kind == "no_results" and model.hasFilters and model.hasFilters() then
+    return M.empty(kind, function()
+      model.clearFilters()
+    end)
+  end
   return M.empty(kind)
 end
 

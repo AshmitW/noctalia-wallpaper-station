@@ -88,10 +88,15 @@ end
 function M.menuItems(model, c)
   local items = { { kind = "header", label = c.name or "" } }
   for _, a in ipairs(M.actionList(model, c)) do
-    table.insert(items, { id = a.id, label = a.label, enabled = a.enabled ~= false })
+    -- A disabled entry says why in its label (menus have no tooltips).
+    local label = a.label
+    if a.enabled == false and a.reason then
+      label = label .. "  (" .. a.reason .. ")"
+    end
+    table.insert(items, { id = a.id, label = label, enabled = a.enabled ~= false })
     if a.id == "apply" then
       for _, o in ipairs(model.outputs()) do
-        table.insert(items, { id = "apply@" .. o.name, label = tr("action.apply_to", { output = o.name }) })
+        table.insert(items, { id = "apply@" .. o.name, label = tr("action.apply_to", { output = o.name }), enabled = a.enabled ~= false })
       end
     end
   end
@@ -180,7 +185,7 @@ function M.pane(model, c, opts)
       for _, o in ipairs(model.outputs()) do
         table.insert(per, ui.button({
           key = "pa-apply-" .. o.name, text = o.name, controlSize = "sm", variant = "outline", flexGrow = 1,
-          enabled = a.enabled ~= false,
+          enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or nil,
           onClick = function()
             M.runAction(model, c, "apply", o.name)
           end,
