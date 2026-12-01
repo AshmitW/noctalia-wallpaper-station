@@ -279,3 +279,53 @@ T.test("selftest reports every check and notifies a summary", function()
   T.ok(found)
   T.eq(#stub.calls("http"), 1, "one wallhaven request")
 end)
+
+T.test("selftest flags other wallpaper tools and the status screen refreshes the awww check", function()
+  local selftest = T.plugin("lib/selftest.luau")
+  T.eq(selftest.otherWallpaperTools(table.concat({
+    "101 awww-daemon -n wallpaper-station --no-cache -q",
+    "102 awww-daemon",
+    "103 /usr/bin/awww-daemon --namespace awwwall",
+    "104 hyprpaper",
+    "105 nvim notes-about-hyprpaper.md",
+  }, "\n")), { "awww (default namespace)", "awww (namespace awwwall)", "hyprpaper" })
+  T.eq(selftest.otherWallpaperTools(""), {})
+
+  seedLibrary(2)
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = '{"data":[],"meta":{}}' }
+  end
+  local awwwUp = false
+  stub.onRun = function(argv)
+    if argv[1] == "pgrep" then
+      return { exitCode = 0, stdout = "77 awww-daemon\n", stderr = "" }
+    elseif argv[1] == "awww" and argv[2] == "query" then
+      return { exitCode = awwwUp and 0 or 1, stdout = "[]", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local env, core = boot({ renderer = "hybrid" })
+  stub.commands.pgrep = true
+  stub.commands.awww = true
+  stub.commands["awww-daemon"] = true
+  core.refreshDeps()
+  settle(env, 100)
+  env.onIpc("selftest", "")
+  settle(env, 300)
+  local names = {}
+  for _, c in ipairs(core.selftestReport.checks) do
+    names[c.name] = c
+  end
+  T.eq(names["other wallpaper tools"].ok, false)
+  T.eq(names["other wallpaper tools"].warn, true)
+  T.ok(string.find(names["awww namespace"].detail, "not running", 1, true) ~= nil)
+  awwwUp = true
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "selftest-refresh", args = {} })
+  settle(env, 300)
+  for _, c in ipairs(core.selftestReport.checks) do
+    if c.name == "awww namespace" then
+      T.eq(c.detail, "reachable", "refreshed without a new full run")
+    end
+  end
+  T.ok(core.selftestReport.refreshedAt ~= nil)
+end)

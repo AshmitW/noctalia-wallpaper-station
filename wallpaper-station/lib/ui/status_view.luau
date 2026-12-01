@@ -124,7 +124,11 @@ function M.render(model, view)
   }
   local report = st.selftest
   if type(report) == "table" and type(report.checks) == "table" then
-    table.insert(selfRows, ui.label({ text = report.summary or "", fontSize = theme.font.small, fontWeight = "bold" }))
+    local age = report.at and math.floor((util.nowMs() - report.at) / 60000) or nil
+    table.insert(selfRows, ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = report.summary or "", fontSize = theme.font.small, fontWeight = "bold" }),
+      age and ui.label({ text = tr("status.selftest_age", { minutes = age }), fontSize = theme.font.small, color = theme.colors.muted }) or nil,
+    }))
     for _, c in ipairs(report.checks) do
       table.insert(selfRows, ui.row({ gap = 8 }, {
         ui.glyph({ name = c.ok and "circle-check" or (c.warn and "alert-triangle" or "circle-x"), size = 13,

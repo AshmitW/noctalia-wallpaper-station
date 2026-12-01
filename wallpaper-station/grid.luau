@@ -378,6 +378,9 @@ render = function()
   elseif ui_.screen == "rotation" then
     content = rotationView.render(model, ui_.view)
   elseif ui_.screen == "status" then
+    if ui_.lastScreen ~= "status" then
+      model.send("selftest-refresh", {})
+    end
     ui_.view.openConverter = function()
       ui_.dialog = "convert"
       render()
@@ -386,6 +389,7 @@ render = function()
   else
     content = browseNode()
   end
+  ui_.lastScreen = ui_.screen
   panel.render(ui.column({ gap = 10, flexGrow = 1 }, {
     toolbar.tabs(model, ui_.screen, function(screen)
       ui_.screen = screen
@@ -484,6 +488,7 @@ end
 
 function onClose()
   ui_.open = false
+  ui_.lastScreen = nil
   if ui_.dialog == "crop" then
     model.send("crop-cancel", {})
   end

@@ -207,6 +207,9 @@ function M.build(core)
   h.selftest = function()
     require("./selftest.luau").run(core)
   end
+  h["selftest-refresh"] = function()
+    require("./selftest.luau").refresh(core)
+  end
   h["notification-action"] = function(args)
     if args.action == "keep" then
       for _, ref in pairs(data.current) do

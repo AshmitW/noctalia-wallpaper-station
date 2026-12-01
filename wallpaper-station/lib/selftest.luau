@@ -22,6 +22,67 @@ function M.summarize(checks)
     summary = string.format("%d passed, %d warnings, %d failed", ok, warn, fail) }
 end
 
+local OTHER_TOOLS = { "awww-daemon", "swww-daemon", "hyprpaper", "swaybg", "mpvpaper", "wpaperd" }
+
+-- Pure: wallpaper tools in `pgrep -a` output other than this plugin's awww namespace.
+-- Returns labels such as "awww (default namespace)" or "hyprpaper".
+function M.otherWallpaperTools(text)
+  local found, seen = {}, {}
+  for line in string.gmatch(text or "", "[^\n]+") do
+    local cmd = string.match(line, "^%d+%s+(%S+)")
+    local name = cmd and util.basename(cmd)
+    if name and util.contains(OTHER_TOOLS, name) then
+      local label = name
+      if name == "awww-daemon" or name == "swww-daemon" then
+        local ns = string.match(line, "%s%-n%s+(%S+)") or string.match(line, "%s%-%-namespace[%s=]+(%S+)")
+        if ns ~= renderer.NAMESPACE then
+          label = string.gsub(name, "%-daemon$", "") .. " (" .. (ns and ("namespace " .. ns) or "default namespace") .. ")"
+        else
+          label = nil
+        end
+      end
+      if label and not seen[label] then
+        seen[label] = true
+        table.insert(found, label)
+      end
+    end
+  end
+  return found
+end
+
+local function awwwCheck(core, res)
+  local state = core.renderer.daemon.state
+  local up = res ~= nil and res.exitCode == 0
+  return { name = "awww namespace", ok = up or state ~= "ready", warn = (not up) or nil,
+    detail = up and "reachable" or ("not running (" .. tostring(state) .. ")") }
+end
+
+-- Re-runs the cheap awww check in the last report, so the Status screen does not show a
+-- result older than the renderer section next to it. No notification.
+function M.refresh(core, done)
+  local report = core.selftestReport
+  if type(report) ~= "table" or core.rendererMode() == "noctalia" then
+    if done then
+      done()
+    end
+    return
+  end
+  util.run(renderer.queryArgv(), function(res)
+    local fresh = awwwCheck(core, res)
+    for i, c in ipairs(report.checks) do
+      if c.name == fresh.name then
+        report.checks[i] = fresh
+      end
+    end
+    local s = M.summarize(report.checks)
+    report.summary, report.failed, report.refreshedAt = s.summary, s.fail, util.nowMs()
+    core.markDirty()
+    if done then
+      done()
+    end
+  end, 3000)
+end
+
 -- Runs every check; network and awww checks are asynchronous. done(report).
 function M.run(core, done)
   local checks = {}
@@ -91,13 +152,21 @@ function M.run(core, done)
     pending = pending + 1
     util.run(renderer.queryArgv(), function(res)
       pending = pending - 1
-      local state = core.renderer.daemon.state
-      local up = res ~= nil and res.exitCode == 0
-      add("awww namespace", up or state ~= "ready", up and "reachable" or ("not running (" .. tostring(state) .. ")"), not up)
+      table.insert(checks, awwwCheck(core, res))
       maybeFinish()
     end, 3000)
   else
     add("awww namespace", true, "renderer is noctalia")
+  end
+
+  if noctalia.commandExists("pgrep") then
+    pending = pending + 1
+    util.run({ "pgrep", "-a", "-f", "awww-daemon|swww-daemon|hyprpaper|swaybg|mpvpaper|wpaperd" }, function(res)
+      pending = pending - 1
+      local others = M.otherWallpaperTools(res and res.stdout or "")
+      add("other wallpaper tools", #others == 0, #others == 0 and "none running" or tr("selftest.other_tools", { tools = table.concat(others, ", ") }), true)
+      maybeFinish()
+    end, 3000)
   end
 
   if core.client.blockedReason() == "offline" then
