@@ -76,7 +76,7 @@ local function gridNode()
     model.request(0, cols * 6)
   end
   if message then
-    return ui.column({ width = gridW, flexGrow = 1 }, { dialogs.emptyFor(model, model.empty or (model.loading and "loading" or "no_results")) })
+    return ui.column({ flexGrow = 1 }, { dialogs.emptyFor(model, model.empty or (model.loading and "loading" or "no_results")) })
   end
   local rows = virtual.rowCount(model.total, cols)
   local first, last = virtual.window(st.scrollOffset, st.viewport, rowH, rows, 1)
@@ -175,9 +175,10 @@ render = guarded(function()
   if noctalia.getConfig("color_ribbon") ~= false and model.query.tab ~= "picks" and model.query.tab ~= "history" then
     table.insert(header, toolbar.ribbon(model))
   end
-  table.insert(header, ui.row({ key = "gallery-body", gap = PAD, flexGrow = 1 }, {
-    gridNode(),
-    ui.column({ key = "gallery-preview", width = previewW, gap = 10, clip = true }, {
+  -- Nothing to select (empty tab, no results): no preview column; the empty state spans.
+  local body = { gridNode() }
+  if model.total > 0 then
+    table.insert(body, ui.column({ key = "gallery-preview", width = previewW, gap = 10, clip = true }, {
       preview.pane(model, selectedCard(), { width = previewW }),
       common.scrubber(model, st.selected, function(v)
         if v ~= st.selected then
@@ -185,8 +186,9 @@ render = guarded(function()
         end
       end, previewW),
       common.hint(),
-    }),
-  }))
+    }))
+  end
+  table.insert(header, ui.row({ key = "gallery-body", gap = PAD, flexGrow = 1 }, body))
   table.insert(header, toolbar.statusLine(model, function()
     model.send("open", { layout = "grid", tab = "status" })
   end))

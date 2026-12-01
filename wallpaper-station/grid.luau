@@ -147,9 +147,15 @@ ui_.view.rerender = function()
   render()
 end
 
+-- With nothing to select (an empty tab, no results) the preview pane is left out and the
+-- empty state takes the full width.
+local function previewShown()
+  return ui_.showPreview and ui_.screen == "browse" and model ~= nil and model.total > 0
+end
+
 local function gridWidth()
   local w = PANEL_W
-  if ui_.showPreview and ui_.screen == "browse" then
+  if previewShown() then
     w = w - PREVIEW_W - GAP
   end
   return w
@@ -372,7 +378,7 @@ local function browseNode()
     table.insert(header, toolbar.ribbon(model))
   end
   local body = { gridNode() }
-  if ui_.showPreview then
+  if previewShown() then
     table.insert(body, preview.pane(model, selectedCard(), { width = PREVIEW_W }))
   end
   table.insert(header, ui.row({ gap = GAP, flexGrow = 1 }, body))

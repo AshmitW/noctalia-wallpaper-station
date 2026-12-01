@@ -1304,3 +1304,16 @@ T.test("the action menu is painted over the grid on a scrim, and a click on the 
   overlay.props.onClick()
   T.eq(stub.byKey(stub.lastTree, "overlay"), nil, "scrim click closes the menu")
 end)
+
+T.test("an empty tab shows the empty state across the full width with no preview pane", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("picks")
+  stub.flush()
+  T.eq(stub.state["result:grid"].total, 0)
+  T.eq(#stub.find(stub.lastTree, function(n) return n.type == "label" and n.props.text == "preview.empty" end), 0, "no empty preview card")
+  grid.onOpen("local")
+  stub.flush()
+  T.ok(stub.byKey(stub.lastTree, "pa-apply") ~= nil, "the preview is back with results")
+end)
