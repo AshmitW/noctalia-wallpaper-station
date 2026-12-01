@@ -200,6 +200,30 @@ T.test("gif apply shows the original first, then the per-monitor copy", function
   T.ok(string.find(shown["DP-6"], "/gif-scaled/", 1, true) ~= nil, "prepared copy swapped in")
   T.ok(string.find(shown["DP-6"], "-2560x1440.gif", 1, true) ~= nil)
   T.eq(stub.surfaces["DP-6"], false)
+  local swap
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[2] == "img" and string.find(e.a[#e.a], "/gif-scaled/", 1, true) then
+      swap = e.a
+    end
+  end
+  T.eq(swap[12], "none", "the copy replaces the original without a second transition")
+  T.eq(core.pruneRequested, false, "a finished copy triggers a prune on the next tick")
+end)
+
+T.test("a gif that already matches the monitor is used as is, with no copy", function()
+  local env, core, shown = boot({})
+  core.library.get(LIB .. "/anim.gif").width = 2560
+  core.library.get(LIB .. "/anim.gif").height = 1440
+  env.onIpc("apply", LIB .. "/anim.gif DP-6")
+  settle(env, 3000)
+  T.eq(shown["DP-6"], LIB .. "/anim.gif")
+  T.eq(next(core.media.runner.jobs), nil, "no scale job")
+  local waited = false
+  core.prepareGifAll(LIB .. "/anim.gif", function()
+    waited = true
+  end)
+  T.ok(next(core.media.runner.jobs) ~= nil, "DP-5 (1920x1080) still gets a copy")
+  T.eq(waited, false)
 end)
 
 T.test("converter start writes into the output folder and notifies with actions", function()

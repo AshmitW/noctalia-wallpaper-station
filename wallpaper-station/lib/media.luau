@@ -58,6 +58,9 @@ function M.extend(core, h)
       onDone = function(ok)
         local waiters = scaling[dest] or {}
         scaling[dest] = nil
+        if ok then
+          core.pruneRequested = true
+        end
         for _, cb in ipairs(waiters) do
           cb(ok, ok and dest or nil)
         end
@@ -69,6 +72,12 @@ function M.extend(core, h)
     return cfg("optimize_gifs") == true and feature("converter")
   end
 
+  -- A copy at the size the GIF already has would only duplicate it on disk.
+  local function alreadyFits(file, o)
+    local item = core.library and core.library.get(file)
+    return item ~= nil and item.width == o.width and item.height == o.height
+  end
+
   -- Renderer hook: returns the prepared copy when it exists, otherwise starts it and shows the
   -- original now, swapping in the copy once it is ready and the output still shows this GIF.
   function core.prepareGifFor(output, file, cb)
@@ -77,7 +86,7 @@ function M.extend(core, h)
       return
     end
     local o = outputs.byName(core.outputsList(), output)
-    if o == nil then
+    if o == nil or alreadyFits(file, o) then
       cb(file)
       return
     end
@@ -88,8 +97,9 @@ function M.extend(core, h)
       return
     end
     startScale(file, o.width, o.height, function(ok, path)
+      -- Same picture at another size, so no second transition.
       if ok and core.renderer.wanted[output] == file then
-        core.renderer.apply(output, path, { skipSet = true })
+        core.renderer.apply(output, path, { skipSet = true, transition = "none" })
       end
     end)
     cb(file)
@@ -107,13 +117,18 @@ function M.extend(core, h)
       cb()
       return
     end
+    local function one()
+      remaining = remaining - 1
+      if remaining == 0 then
+        cb()
+      end
+    end
     for _, o in ipairs(list) do
-      startScale(file, o.width, o.height, function()
-        remaining = remaining - 1
-        if remaining == 0 then
-          cb()
-        end
-      end)
+      if alreadyFits(file, o) then
+        one()
+      else
+        startScale(file, o.width, o.height, one)
+      end
     end
   end
 

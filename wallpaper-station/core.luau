@@ -438,7 +438,8 @@ function update()
       core.everyMinute()
     end
   end
-  if now - lastPrune > 600000 then
+  if core.pruneRequested or now - lastPrune > 600000 then
+    core.pruneRequested = false
     lastPrune = now
     cache.prune(cfg("cache_max_mb"), core.protectedPaths())
   end
