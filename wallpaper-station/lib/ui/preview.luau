@@ -48,7 +48,11 @@ function M.actionList(model, c)
     id = "crop", glyph = "crop", label = tr("action.crop"),
     enabled = cropFeature.ok and not c.gif, reason = (not cropFeature.ok) and tr(cropFeature.reason or "") or (c.gif and tr("reason.crop_gif") or nil),
   })
-  table.insert(list, { id = "never", glyph = "eye-off", label = tr("action.never") })
+  if c.never then
+    table.insert(list, { id = "unhide", glyph = "eye", label = tr("action.unhide") })
+  else
+    table.insert(list, { id = "never", glyph = "eye-off", label = tr("action.never") })
+  end
   if nsfwBlocked then
     list[1].enabled = false
     list[1].reason = tr("reason.no_key")
@@ -75,6 +79,8 @@ function M.runAction(model, c, id, output)
     model.crop(c, output)
   elseif id == "never" then
     model.never(c)
+  elseif id == "unhide" then
+    model.unhide(c)
   end
 end
 

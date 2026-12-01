@@ -40,7 +40,16 @@ function M.sourceRow(model, src, counts)
       model.send("source-update", { id = src.id, recursive = src.recursive == false })
     end, { key = "rec-" .. src.id }))
   end
-  if src.kind == "wallhaven_search" or src.kind == "wallhaven_collection" then
+  if src.kind == "picks" then
+    -- Built in: switching it off is how to stop using it; picks are removed per item.
+    table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "lock", variant = "ghost", controlSize = "sm", enabled = false,
+      tooltip = tr("rotation.picks_locked") }))
+  elseif src.fromSettings then
+    table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "settings", variant = "ghost", controlSize = "sm",
+      tooltip = tr("rotation.folder_in_settings"), onClick = function()
+        noctalia.openSettings()
+      end }))
+  else
     table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "trash", variant = "ghost", controlSize = "sm", tooltip = tr("action.remove"),
       onClick = function()
         model.send("source-remove", { id = src.id })

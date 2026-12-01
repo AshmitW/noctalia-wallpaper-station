@@ -353,7 +353,8 @@
     "apply_crop": "Apply crop",
     "close": "Close",
     "peek": "Full screen preview",
-    "search": "Search"
+    "search": "Search",
+    "unhide": "Show again"
   },
   "tab": {
     "local": "Local",
@@ -362,7 +363,8 @@
     "picks": "Picks",
     "history": "History",
     "rotation": "Rotation",
-    "status": "Status"
+    "status": "Status",
+    "hidden": "Hidden"
   },
   "preset": {
     "local": "Local",
@@ -463,7 +465,8 @@
     "loading": "Loading…",
     "no_favorites": "No favorites yet. Use Favorite (or f) on any wallpaper.",
     "http_403": "Wallhaven blocked this search (its bot check). Try again later or open it on wallhaven.cc.",
-    "error": "Wallhaven returned an error ({code}). Try again later."
+    "error": "Wallhaven returned an error ({code}). Try again later.",
+    "no_hidden": "Nothing is hidden. Never show (x) hides a wallpaper; it shows up here so you can bring it back."
   },
   "error": {
     "network": "Network error",
@@ -508,7 +511,9 @@
     "add_search": "Add current search",
     "add_search_tip": "Adds the Wallhaven tab's current search as a source",
     "add_collection": "Add collection",
-    "summary": "Every {interval} min · {scope} · colors from {monitor}. Change these in settings."
+    "summary": "Every {interval} min · {scope} · colors from {monitor}. Change these in settings.",
+    "picks_locked": "Built in. Switch it off to stop using picks; remove single picks from the Picks tab.",
+    "folder_in_settings": "From the Library folders setting. Remove it there (opens settings)."
   },
   "save_search": {
     "title": "Save this search",
@@ -605,7 +610,8 @@
     "gif_ram_title": "Large GIF",
     "gif_ram_body": "awww may use about {mb} MB for this GIF.",
     "restore_cache_title": "Wallpaper left in the plugin cache",
-    "restore_cache_body": "Noctalia still points at {files} in the plugin cache. Set a save folder, or pick another wallpaper before clearing the cache."
+    "restore_cache_body": "Noctalia still points at {files} in the plugin cache. Set a save folder, or pick another wallpaper before clearing the cache.",
+    "hidden_title": "Hidden from rotation and browsing"
   },
   "widget": {
     "current": "Current",
@@ -614,7 +620,7 @@
     "next": "Next change"
   },
   "layer": {
-    "keys_hint": "Type to search · Enter applies · . or > next, , or < previous",
+    "keys_hint": "Type to search · Enter applies · in an empty field: . or > next, , or < previous",
     "next_tab": "Next tab"
   },
   "convert": {

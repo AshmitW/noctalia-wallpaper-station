@@ -267,13 +267,25 @@ function core.publishStatus()
   st.gifRamMb = core.gifRamMb
   st.gifRamWarn = core.gifRamWarn
   st.firstRunDone = state.data.ui.firstRunDone == true
+  st.hiddenCount = util.count(state.data.never)
   if core.sourceCounts then
     st.sourceCounts = core.sourceCounts()
   end
   publish("status", st)
   publish("current", state.data.current)
   publish("history", state.data.history)
-  publish("rotation_sources", state.data.rotation.sources)
+  -- Folders from the library_folders setting can only be removed there; the UI marks them.
+  local configured = {}
+  for _, f in ipairs(cfg("library_folders") or {}) do
+    configured[util.expand(f)] = true
+  end
+  local srcView = {}
+  for _, src in ipairs(state.data.rotation.sources) do
+    local copy = util.copy(src)
+    copy.fromSettings = src.kind == "folder" and configured[src.path] == true or nil
+    table.insert(srcView, copy)
+  end
+  publish("rotation_sources", srcView)
   publish("saved_searches", state.data.savedSearches)
   if core.afterPublish then
     core.afterPublish()

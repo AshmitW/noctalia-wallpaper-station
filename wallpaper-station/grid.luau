@@ -551,7 +551,12 @@ function onKey(chord, pressed)
   elseif chord == "ctrl+k" then
     model.keep(c)
   elseif chord == "x" then
-    model.never(c)
+    -- x toggles: on a hidden item (Hidden tab) it shows it again.
+    if c and c.never then
+      model.unhide(c)
+    else
+      model.never(c)
+    end
   elseif chord == "c" then
     model.crop(c, noctalia.focusedOutputName())
   elseif chord == "slash" then

@@ -4,7 +4,7 @@ local util = require("./util.luau")
 local M = {}
 
 M.LAYOUTS = { "grid", "deck", "strip", "gallery" }
-M.TABS = { "local", "wallhaven", "favorites", "picks", "history", "rotation", "status" }
+M.TABS = { "local", "wallhaven", "favorites", "picks", "history", "hidden", "rotation", "status" }
 M.PRESETS = { "local", "wallhaven", "mixed" }
 
 -- Splits on whitespace; double quotes group a token so paths with spaces survive.
@@ -179,6 +179,16 @@ M.verbs = {
       return nil, err or "convert needs a file path"
     end
     return { path = target.path }
+  end,
+  unhide = function(tokens)
+    if #tokens == 1 and tokens[1] == "all" then
+      return { all = true }
+    end
+    tokens = joinPath(tokens, false)
+    if #tokens ~= 1 then
+      return nil, "usage: unhide <path|wallhaven:id|all>"
+    end
+    return M.parseTarget(tokens[1])
   end,
   rescan = noArgs,
   ["clear-cache"] = noArgs,

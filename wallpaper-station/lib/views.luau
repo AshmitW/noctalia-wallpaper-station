@@ -352,6 +352,29 @@ function M.new(core)
       if tab == "favorites" and result.total == 0 and (args.text or "") == "" and next(data.favorites) == nil then
         result.empty = "no_favorites"
       end
+    elseif tab == "hidden" then
+      local list = {}
+      for id in pairs(data.never) do
+        step(20)
+        local ref = (data.neverRefs or {})[id]
+        local item = core.library.get(id)
+        if item then
+          ref = sources.itemFromLocal(item)
+        elseif ref == nil then
+          ref = util.isAbsolute(id) and { id = id, kind = "local", path = id, gif = util.isGif(id) } or nil
+        end
+        if ref then
+          table.insert(list, ref)
+        end
+      end
+      table.sort(list, function(a, b)
+        return a.id < b.id
+      end)
+      result.total = #list
+      result.items = slice(list, offset, limit, function(ref)
+        return M.card(ref, data)
+      end)
+      result.empty = result.total == 0 and "no_hidden" or nil
     elseif tab == "picks" then
       result.total = #data.picks
       result.items = slice(data.picks, offset, limit, function(ref)

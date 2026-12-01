@@ -186,14 +186,42 @@ function M.extend(core, h)
       core.openUrl(args.url)
     end
   end
-  h["never-item"] = function(args)
-    local ref = refFrom(args)
-    if ref then
-      data.never[ref.id] = true
-      views.invalidate()
-      views.republishAll()
-      save()
+  -- "Never show" hides an item everywhere; the Hidden tab and `unhide` bring it back. The
+  -- ref is kept so the Hidden tab can show Wallhaven items and files outside the library.
+  function core.setHidden(ref, hidden)
+    if ref == nil or type(ref.id) ~= "string" then
+      return false
     end
+    data.neverRefs = data.neverRefs or {}
+    if hidden then
+      data.never[ref.id] = true
+      data.neverRefs[ref.id] = util.copy(ref)
+    else
+      if not data.never[ref.id] then
+        return false
+      end
+      data.never[ref.id] = nil
+      data.neverRefs[ref.id] = nil
+    end
+    views.invalidate()
+    views.republishAll()
+    core.markDirty()
+    save()
+    return true
+  end
+  function core.unhideAll()
+    data.never = {}
+    data.neverRefs = {}
+    views.invalidate()
+    views.republishAll()
+    core.markDirty()
+    save()
+  end
+  h["never-item"] = function(args)
+    core.setHidden(refFrom(args), true)
+  end
+  h["unhide-item"] = function(args)
+    core.setHidden(refFrom(args), false)
   end
   h["reveal-item"] = function(args)
     local ref = refFrom(args)
@@ -257,6 +285,8 @@ function M.extend(core, h)
       local src = sources.find(data.rotation.sources, args.id)
       if src and src.kind == "folder" and data.extraFolders and util.removeValue(data.extraFolders, src.path) then
         station.syncSources()
+        -- Its images leave the library (Local tab) too.
+        core.rescan()
       end
       station.removeSource(args.id)
       core.remote.dropPool(args.id)

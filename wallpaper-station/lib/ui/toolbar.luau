@@ -22,11 +22,16 @@ end
 -- browse screen), so tabs and search share one header row like Noctalia's own panels.
 function M.tabs(model, screen, onScreen, middle)
   local row = {}
-  for _, tab in ipairs({ "local", "wallhaven", "favorites", "picks", "history" }) do
+  local tabs = { "local", "wallhaven", "favorites", "picks", "history" }
+  -- Hidden only shows up once something is hidden (or while it is open).
+  if (model.status().hiddenCount or 0) > 0 or model.query.tab == "hidden" then
+    table.insert(tabs, "hidden")
+  end
+  for _, tab in ipairs(tabs) do
     table.insert(row, M.chip(tr("tab." .. tab), screen == "browse" and model.query.tab == tab, function()
       onScreen("browse")
       model.setTab(tab)
-    end, { key = "tab-" .. tab }))
+    end, { key = "tab-" .. tab, glyph = tab == "hidden" and "eye-off" or nil }))
   end
   if middle and #middle > 0 then
     for _, node in ipairs(middle) do

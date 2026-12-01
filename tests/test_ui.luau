@@ -885,3 +885,75 @@ T.test("restore moves a wallpaper out of the plugin cache before handing back", 
   T.eq(sets[#sets].a, "DP-5")
   T.ok(string.find(sets[#sets].b, "/home/test/Pictures/Wallhaven/", 1, true) == 1, "at the save folder copy: " .. tostring(sets[#sets].b))
 end)
+
+T.test("Never show can be undone: Hidden tab, x again, the menu, and the unhide verb", function()
+  local core, grid, coreEnv = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "tab-hidden"), nil, "no Hidden chip while nothing is hidden")
+  local function tick()
+    stub.flush()
+    stub.advance(300)
+    coreEnv.update()
+    stub.flush()
+  end
+  grid.onKey("x", true)
+  tick()
+  T.eq(core.state.data.never[LIB .. "/img001.jpg"], true)
+  T.eq(stub.state["result:grid"].total, 4)
+  local chip = stub.byKey(stub.lastTree, "tab-hidden")
+  T.ok(chip ~= nil, "Hidden chip appears")
+  chip.props.onClick()
+  tick()
+  T.eq(stub.state["result:grid"].total, 1)
+  T.eq(stub.state["result:grid"].items[1].path, LIB .. "/img001.jpg")
+  grid.onKey("period", true)
+  T.ok(stub.byKey(stub.lastTree, "m-unhide") ~= nil, "the menu offers Show again")
+  grid.onKey("period", true)
+  grid.onKey("x", true)
+  tick()
+  T.eq(core.state.data.never[LIB .. "/img001.jpg"], nil, "x on a hidden item shows it again")
+  T.eq(stub.state["result:grid"].empty, "no_hidden")
+  -- IPC: never on the current wallpaper says what it did and offers the way back.
+  coreEnv.onIpc("apply", LIB .. "/img002.jpg")
+  stub.flush()
+  coreEnv.onIpc("never", "")
+  local n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.hidden_title")
+  T.eq(core.state.data.never[LIB .. "/img002.jpg"], true)
+  coreEnv.onChangeNotificationAction("unhide", LIB .. "/img002.jpg")
+  T.eq(core.state.data.never[LIB .. "/img002.jpg"], nil, "the notification's Show again works")
+  coreEnv.onIpc("never", "")
+  coreEnv.onIpc("unhide", "all")
+  T.eq(next(core.state.data.never), nil, "unhide all")
+  core.setHidden({ id = LIB .. "/img003.jpg", kind = "local", path = LIB .. "/img003.jpg" }, true)
+  coreEnv.onIpc("unhide", LIB .. "/img003.jpg")
+  T.eq(next(core.state.data.never), nil, "unhide <path>")
+end)
+
+T.test("rotation folders: added ones can be removed, configured ones point to settings, picks is locked", function()
+  local core, grid = bootBoth(3, { library_folders = { LIB } })
+  core.state.data.ui.firstRunDone = true
+  stub.dirs["/home/test/More"] = true
+  core.run({ verb = "source-add", args = { kind = "folder", path = "/home/test/More" } })
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local extra, configured
+  for _, src in ipairs(core.state.data.rotation.sources) do
+    if src.path == "/home/test/More" then
+      extra = src
+    elseif src.path == LIB then
+      configured = src
+    end
+  end
+  T.eq(stub.byKey(stub.lastTree, "rm-" .. configured.id).props.glyph, "settings")
+  T.eq(stub.byKey(stub.lastTree, "rm-picks").props.enabled, false)
+  stub.byKey(stub.lastTree, "rm-" .. extra.id).props.onClick()
+  for _, src in ipairs(core.state.data.rotation.sources) do
+    T.ok(src.path ~= "/home/test/More", "the added folder is gone")
+  end
+  T.eq(#core.state.data.extraFolders, 0)
+end)

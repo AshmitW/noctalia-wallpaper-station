@@ -149,7 +149,7 @@ function M.candidates(src, ctx, step)
     local prefix = src.path .. "/"
     for j, it in ipairs(ctx.libraryItems or {}) do
       if j % 32 == 0 then
-        step(32 * 8)
+        step(32 * 10)
       end
       local inside
       if src.recursive then

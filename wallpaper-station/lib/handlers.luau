@@ -163,10 +163,26 @@ function M.build(core)
   h.never = function(args)
     local ref = currentRef(args.output)
     if ref then
-      data.never[ref.id] = true
-      save()
+      core.setHidden(ref, true)
       refreshViews()
       station.next(args.output)
+      -- Over IPC nothing on screen shows what happened, so say it and offer the way back.
+      noctalia.notify(util.tr("notify.hidden_title"), util.basename(ref.path or ref.id), {
+        actions = { { id = "unhide", label = util.tr("action.unhide") } },
+        onAction = "onChangeNotificationAction",
+        context = ref.id,
+      })
+    end
+  end
+  -- unhide <path|wallhaven:id|all>
+  h.unhide = function(args)
+    if args.all then
+      core.unhideAll()
+      return
+    end
+    local id = args.kind == "wallhaven" and ("wallhaven:" .. tostring(args.id)) or util.expand(tostring(args.path or ""))
+    if not core.setHidden({ id = id }, false) then
+      util.log("wallpaper-station: unhide: " .. id .. " is not hidden")
     end
   end
   h["open-source"] = function(args)
@@ -283,6 +299,8 @@ function M.build(core)
       end
     elseif args.action == "skip" then
       station.next(nil)
+    elseif args.action == "unhide" and type(args.id) == "string" then
+      core.setHidden({ id = args.id }, false)
     elseif args.action == "open" then
       for _, ref in pairs(data.current) do
         if ref.id == args.id then
