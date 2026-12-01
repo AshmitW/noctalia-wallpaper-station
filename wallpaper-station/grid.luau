@@ -146,7 +146,7 @@ local function onMenuAction(id, _ctx)
   if c == nil then
     return
   end
-  local action, output = string.match(id, "^([%w-]+)@(.+)$")
+  local action, output = string.match(id, "^([%w%-]+)@(.+)$")
   preview.runAction(model, c, action or id, output)
   render()
 end

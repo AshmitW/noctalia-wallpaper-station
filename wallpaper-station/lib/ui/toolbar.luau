@@ -186,7 +186,11 @@ function M.ribbon(model)
         if remote then
           model.filterHue(wallhavenLib.nearestColor(color))
         else
-          model.filterHue(active and nil or bucket)
+          if active then
+            model.filterHue(nil)
+          else
+            model.filterHue(bucket)
+          end
         end
       end,
     }))
