@@ -262,6 +262,26 @@ T.test("search is not focused on open, only right after slash", function()
   T.eq(search().props.focus, false, "not focused on reopen")
 end)
 
+T.test("favoriting over IPC updates an open Favorites tab, which explains how to add one", function()
+  local core, grid, coreEnv = bootBoth(6, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("favorites")
+  stub.flush()
+  T.eq(stub.state["result:grid"].empty, "no_favorites")
+  local path = "/home/test/Pictures/Wallpapers/img002.jpg"
+  core.state.data.current["DP-5"] = { id = path, kind = "local", path = path }
+  coreEnv.onIpc("favorite", "DP-5")
+  for _ = 1, 10 do
+    stub.flush()
+    coreEnv.update()
+    stub.advance(100)
+  end
+  local result = stub.state["result:grid"]
+  T.eq(result.total, 1, "the new favorite shows without reopening")
+  T.eq(result.items[1].path, path)
+end)
+
 T.test("scrolling moves the window and keeps total height", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true

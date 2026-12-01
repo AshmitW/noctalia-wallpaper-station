@@ -458,7 +458,8 @@
     "action": {
       "no_results": "Clear filters"
     },
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "no_favorites": "No favorites yet. Use Favorite (or f) on any wallpaper."
   },
   "error": {
     "network": "Network error",

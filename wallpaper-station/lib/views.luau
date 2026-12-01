@@ -280,6 +280,9 @@ function M.new(core)
       end
       result.scanning = core.library.scanning
       result.empty = #core.library.items == 0 and "no_folders" or (result.total == 0 and "no_results" or nil)
+      if tab == "favorites" and result.total == 0 and (args.text or "") == "" and next(data.favorites) == nil then
+        result.empty = "no_favorites"
+      end
     elseif tab == "picks" then
       result.total = #data.picks
       result.items = slice(data.picks, offset, limit, function(ref)

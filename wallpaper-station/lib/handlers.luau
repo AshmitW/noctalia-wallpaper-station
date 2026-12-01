@@ -136,6 +136,15 @@ function M.build(core)
   h.rescan = function()
     core.rescan()
   end
+  -- The UI verbs do this themselves; IPC verbs that change favorites or hidden items must
+  -- too, or open tabs keep showing cached results.
+  local function refreshViews()
+    if core.views then
+      core.views.invalidate()
+      core.views.republishAll()
+    end
+  end
+
   h.keep = function(args)
     core.keep((currentRef(args.output)))
   end
@@ -148,6 +157,7 @@ function M.build(core)
         data.favoriteRefs[ref.id] = data.favorites[ref.id] and ref or nil
       end
       save()
+      refreshViews()
     end
   end
   h.never = function(args)
@@ -155,6 +165,7 @@ function M.build(core)
     if ref then
       data.never[ref.id] = true
       save()
+      refreshViews()
       station.next(args.output)
     end
   end
