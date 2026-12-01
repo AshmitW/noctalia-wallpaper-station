@@ -9,7 +9,9 @@ local M = {}
 
 M.PICKS_PER_CALL = 1
 -- How many unmeasured picks one queue entry may try before it takes what it has.
-M.MEASURE_ATTEMPTS = 3
+M.MEASURE_ATTEMPTS = 8
+M.MEASURE_WAITS = 50
+M.MEASURE_WAIT_MS = 100
 
 M.CONFLICT_REPEAT_MS = 24 * 3600 * 1000
 
@@ -257,7 +259,8 @@ function M.new(ctx)
         return
       end
       attempts = attempts + 1
-      ctx.library.measure(lib, function()
+      local waits = 0
+      local function decide()
         if outputs.orientedFit(lib, out) == -1 then
           local exclude = rotation.queueIds(self.queues[slot] or {})
           exclude[it.id] = true
@@ -266,16 +269,24 @@ function M.new(ctx)
               exclude[ref.id] = true
             end
           end
-          local other = self.pickFor(slot, exclude)
+          local other, why = self.pickFor(slot, exclude)
           if other ~= nil and other.kind == "local" then
             util.debug("station: " .. tostring(it.id) .. " is the wrong orientation for " .. tostring(out.name) .. ", picking again")
             entry.item = other
             startLocal(other)
             return
           end
+          -- The candidate lists are being rebuilt (a scan, a new size saved): wait for them
+          -- instead of settling for the wrong orientation.
+          if why == "pending" and waits < M.MEASURE_WAITS then
+            waits = waits + 1
+            ctx.timers.after(M.MEASURE_WAIT_MS, decide, "measure-wait")
+            return
+          end
         end
         afterLocal(it.path)
-      end)
+      end
+      ctx.library.measure(lib, decide)
     end
     local item = entry.item
     if item.kind == "local" then
