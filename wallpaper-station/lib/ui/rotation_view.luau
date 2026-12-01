@@ -134,6 +134,24 @@ function M.render(model, view)
     table.insert(top, ui.label({ text = tr("notify.conflict_howto"), color = theme.colors.error, fontSize = theme.font.small, maxLines = 3 }))
   end
 
+  -- The path field is uncontrolled: once the folder it asked for shows up as a source, a new
+  -- key gives an empty field. A rejected path keeps its text for correcting.
+  if view.pendingFolder then
+    for _, src in ipairs(model.data.rotation_sources or {}) do
+      if src.kind == "folder" and src.path == view.pendingFolder then
+        view.pendingFolder = nil
+        view.addFolderText = ""
+        view.addFolderSeq = (view.addFolderSeq or 0) + 1
+      end
+    end
+  end
+
+  local function addFolder(text)
+    view.addFolderText = text
+    view.pendingFolder = util.expand(util.trim(text or ""))
+    model.send("source-add", { kind = "folder", path = text })
+  end
+
   local srcRows = {}
   for _, src in ipairs(model.data.rotation_sources or {}) do
     table.insert(srcRows, M.sourceRow(model, src, st.sourceCounts))
@@ -143,16 +161,15 @@ function M.render(model, view)
   end
 
   local addRow = {
-    ui.input({ key = "add-folder", value = view.addFolderText or "", placeholder = tr("rotation.folder_path"), controlSize = "sm", flexGrow = 1,
+    ui.input({ key = "add-folder-" .. tostring(view.addFolderSeq or 0), value = view.addFolderText or "", placeholder = tr("rotation.folder_path"), controlSize = "sm", flexGrow = 1,
       onChange = function(t)
         view.addFolderText = t
       end,
       onSubmit = function(t)
-        view.addFolderText = t
-        model.send("source-add", { kind = "folder", path = t })
+        addFolder(t)
       end }),
     ui.button({ text = tr("rotation.add_folder"), glyph = "folder-plus", controlSize = "sm", onClick = function()
-      model.send("source-add", { kind = "folder", path = view.addFolderText or "" })
+      addFolder(view.addFolderText or "")
     end }),
     ui.button({ text = tr("rotation.add_search"), glyph = "search", controlSize = "sm", tooltip = tr("rotation.add_search_tip"), onClick = function()
       model.send("source-add", { kind = "search", query = model.query.text, wh = model.query.wh })

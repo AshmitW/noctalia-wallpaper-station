@@ -519,6 +519,35 @@ T.test("the first pick turns the Picks source on; later picks leave it alone", f
   T.eq(picksSource().enabled, false, "switching it off sticks")
 end)
 
+T.test("the add folder field clears once the folder is added and keeps a rejected path", function()
+  local core, grid, coreEnv = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("rotation")
+  local function tick()
+    for _ = 1, 3 do
+      stub.flush()
+      coreEnv.update()
+      stub.advance(100)
+    end
+    grid.update()
+  end
+  local function field()
+    return stub.find(stub.lastTree, function(n)
+      return n.type == "input" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 11) == "add-folder-"
+    end)[1]
+  end
+  field().props.onSubmit("/nowhere/at/all")
+  tick()
+  T.eq(field().props.value, "/nowhere/at/all", "a rejected path stays for correcting")
+  stub.dirs["/home/test/Art"] = true
+  local before = field().props.key
+  field().props.onSubmit("/home/test/Art")
+  tick()
+  T.ok(field().props.key ~= before, "a fresh field")
+  T.eq(field().props.value, "")
+end)
+
 T.test("End jumps to the last item without rendering everything in between", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true
