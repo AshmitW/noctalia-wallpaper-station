@@ -135,6 +135,43 @@ local function lowerName(item)
   return item.lname
 end
 
+local NOSTEP = function() end
+
+-- Lowercase name and tags, cached on the item until its tags table changes.
+local function searchText(item)
+  if item.hay == nil or item.hayTags ~= item.tags then
+    item.hayTags = item.tags
+    item.hay = lowerName(item) .. " " .. string.lower(table.concat(item.tags or {}, " "))
+  end
+  return item.hay
+end
+
+-- Keeps the items whose name or tags contain `text`, in order. Much cheaper than a full
+-- query: a text change only filters an already sorted list.
+function M.filterText(list, text, step)
+  step = step or NOSTEP
+  text = string.lower(util.trim(text or ""))
+  if text == "" then
+    return list
+  end
+  local out = {}
+  local find = string.find
+  for j, it in ipairs(list) do
+    if j % 16 == 0 then
+      step(16 * 8)
+    end
+    local hay = it.hay
+    if hay == nil or it.hayTags ~= it.tags then
+      step(16)
+      hay = searchText(it)
+    end
+    if find(hay, text, 1, true) then
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
 -- Hue buckets are cached on the item.
 local function hueOf(item)
   if item.hueFor ~= item.color then
@@ -144,7 +181,6 @@ local function hueOf(item)
   return item.hue
 end
 
-local NOSTEP = function() end
 local SEP = "\1"
 
 -- A random key per (seed, position): two rounds of a Lehmer step mod 2^31 - 1, so every
@@ -198,8 +234,7 @@ function M.query(items, opts, step)
     elseif opts.hue ~= nil and hueOf(it) ~= opts.hue then
       keep = false
     elseif text ~= "" then
-      local hay = lowerName(it) .. " " .. string.lower(table.concat(it.tags or {}, " "))
-      keep = string.find(hay, text, 1, true) ~= nil
+      keep = string.find(searchText(it), text, 1, true) ~= nil
     end
     if keep then
       local k
@@ -240,6 +275,7 @@ function M.new(opts)
     lastScanMs = 0,
     thumbQueue = {},
     thumbQueued = {},
+    sizeWaiters = {},
     thumbRunning = 0,
     onChange = opts.onChange,
     timers = opts.timers,
@@ -252,6 +288,8 @@ function M.new(opts)
     -- Changes only when the item list changes (load, scan) or when the periodic index save
     -- folds in new colors and sizes; thumbnail progress alone does not invalidate queries.
     listVersion = 0,
+    -- Changes only when the set of items changes (load, scan), not when sizes or colors fill in.
+    itemsVersion = 0,
   }
 
   local function indexPath()
@@ -287,6 +325,7 @@ function M.new(opts)
     local data = store.readJson(indexPath())
     if type(data) ~= "table" or data.schema ~= M.INDEX_SCHEMA or type(data.items) ~= "table" then
       self.listVersion = self.listVersion + 1
+      self.itemsVersion = self.itemsVersion + 1
       touch()
       return
     end
@@ -311,7 +350,26 @@ function M.new(opts)
     end, function()
       self.loading = false
       self.listVersion = self.listVersion + 1
+      self.itemsVersion = self.itemsVersion + 1
+      self.warmSearch()
       touch()
+    end)
+  end
+
+  -- Builds every item's search text in the background, so the first keystroke in a large
+  -- library only filters.
+  function self.warmSearch()
+    if self.jobs == nil then
+      return
+    end
+    local items = self.items
+    background("library-search-text", function()
+      for j, it in ipairs(items) do
+        if j % 16 == 0 then
+          step(16 * 24)
+        end
+        searchText(it)
+      end
     end)
   end
 
@@ -371,6 +429,8 @@ function M.new(opts)
         self.lastScanMs = util.nowMs()
         self.save()
         self.listVersion = self.listVersion + 1
+        self.itemsVersion = self.itemsVersion + 1
+        self.warmSearch()
       else
         self.scanError = tostring(err)
       end
@@ -458,6 +518,11 @@ function M.new(opts)
       end
       self.dirtyIndex = true
       touch()
+      local waiters = self.sizeWaiters[item.path]
+      self.sizeWaiters[item.path] = nil
+      for _, cb in ipairs(waiters or {}) do
+        cb()
+      end
       pumpThumbs()
     end, 60000)
   end
@@ -492,6 +557,30 @@ function M.new(opts)
       table.insert(self.thumbQueue, item)
     end
     pumpThumbs()
+  end
+
+  -- Calls cb once the item's size is known: the thumbnail pass reads it. Calls it right away
+  -- when the size is known or cannot be measured (no ffmpeg, a file ffmpeg cannot read).
+  function self.measure(item, cb)
+    if tonumber(item.width) ~= nil and tonumber(item.height) ~= nil then
+      cb()
+      return
+    end
+    -- Already queued behind background work: move it to the front.
+    for i, queued in ipairs(self.thumbQueue) do
+      if queued.path == item.path and i > 1 then
+        table.remove(self.thumbQueue, i)
+        table.insert(self.thumbQueue, 1, queued)
+        break
+      end
+    end
+    self.requestThumb(item, true)
+    if not self.thumbQueued[item.path] then
+      cb()
+      return
+    end
+    self.sizeWaiters[item.path] = self.sizeWaiters[item.path] or {}
+    table.insert(self.sizeWaiters[item.path], cb)
   end
 
   function self.backfill(limit)

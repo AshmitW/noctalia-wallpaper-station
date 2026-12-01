@@ -262,3 +262,58 @@ T.test("a scan job that fails leaves the library usable and the next rescan work
   T.eq(core.library.scanning, false)
   T.eq(#core.library.items, 200, "the second scan worked")
 end)
+
+-- Typing in a large library: each keystroke is a new query. The sorted list is built once,
+-- then every text change only filters it, so results come back in a few ticks.
+T.test("typing a search in a 3400-file library answers each keystroke in a few ticks", function()
+  local env, core, restore = boot(3400)
+  settle(env, 3)
+  env.onIpc("rescan", "")
+  settle(env, 400)
+  T.eq(#core.library.items, 3400)
+  local reqId = 0
+  local function ask(text)
+    reqId = reqId + 1
+    meter.counts = {}
+    callback("state watch", noctalia.state.set, "cmd", { id = "t:" .. reqId, sender = "grid", verb = "query",
+      args = { reqId = reqId, tab = "local", offset = 0, limit = 24, text = text, sort = "name" } })
+    local ticks = 0
+    while (stub.state["result:grid"] or {}).reqId ~= reqId and ticks < 500 do
+      settle(env, 1)
+      ticks = ticks + 1
+      if os.getenv("BUDGET_JOBS") and ticks % 10 == 0 then
+        local keys = {}
+        for _, j in ipairs(core.jobs.list) do table.insert(keys, j.key) end
+        print("tick", ticks, table.concat(keys, ","))
+      end
+    end
+    if os.getenv("BUDGET_FUNCS") then
+      local list = {}
+      for k, v in pairs((meter.worstBreakdown or {}).update or {}) do table.insert(list, { k, v }) end
+      table.sort(list, function(a, b) return a[2] > b[2] end)
+      for i = 1, 12 do if list[i] then print(text, list[i][2], list[i][1]) end end
+    end
+    for cb, n in pairs(meter.counts) do
+      T.ok(n <= CALLBACK_LIMIT, text .. ": " .. cb .. " used " .. n .. " events")
+    end
+    return ticks, stub.state["result:grid"].total
+  end
+  ask("")
+  -- Ticks are 16 ms apart while jobs run. The first text pays for building each item's
+  -- search text once; later texts filter at most the whole list; repeated texts (Backspace,
+  -- clearing) come from the cache.
+  local limits = { i = 45, im = 20, img = 20, img0 = 20, img00 = 20, img001 = 20 }
+  local seen = {}
+  local ticks, total
+  for _, text in ipairs({ "i", "im", "img", "img0", "img00", "img001", "img00", "" }) do
+    ticks, total = ask(text)
+    if os.getenv("BUDGET_TIME") then print(text, ticks, total) end
+    local limit = (seen[text] or text == "") and 3 or limits[text]
+    seen[text] = true
+    T.ok(ticks <= limit, "'" .. text .. "' took " .. ticks .. " ticks (limit " .. limit .. ")")
+  end
+  T.eq(total, 3400, "clearing the text shows everything again")
+  ticks, total = ask("img001")
+  T.eq(total, 100, "img00100 to img00199")
+  restore()
+end)

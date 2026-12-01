@@ -61,30 +61,62 @@ end
 function M.new(core)
   local data = core.state.data
   local cfg = core.cfg
-  local self = { last = {}, localCache = nil, sessions = {}, pendingRepublish = {}, rerun = {} }
+  local self = { last = {}, baseCache = nil, sessions = {}, pendingRepublish = {}, rerun = {} }
   local jobs = core.jobs
   local step = jobs and jobs.step or function() end
 
-  local function localKey(args)
+  -- Everything but the text: the sorted list for a key is reused while only the text changes.
+  -- Name, date and random order do not depend on the sizes and colors the periodic index
+  -- save fills in, so only a new item set rebuilds them.
+  local function baseKey(args, favoritesOnly)
+    local lib = core.library
+    local meta = args.sort == "color" or (args.orientation or "") ~= "" or args.hue ~= nil
     return table.concat({
-      tostring(core.library.listVersion), tostring(args.text or ""), tostring(args.type or ""), tostring(args.orientation or ""),
-      tostring(args.folder or ""), tostring(args.hue or ""), tostring(args.sort or "name"), tostring(args.seed or ""),
-      tostring(args.showGifs), tostring(cfg("include_gifs")), tostring(self.favVersion or 0),
+      meta and ("l" .. tostring(lib.listVersion)) or ("i" .. tostring(lib.itemsVersion)), tostring(args.type or ""),
+      tostring(args.orientation or ""), tostring(args.folder or ""), tostring(args.hue or ""), tostring(args.sort or "name"),
+      args.sort == "random" and tostring(args.seed or "") or "", tostring(args.showGifs), tostring(cfg("include_gifs")),
+      tostring(self.favVersion or 0), tostring(favoritesOnly),
     }, "|")
   end
+  self.baseKey = baseKey
 
+  M.TEXT_CACHE = 12
+
+  -- Typing in a large library: the sorted list is built once per base key, and each text
+  -- change only filters it. Recent texts are kept, so Backspace and clearing are instant,
+  -- and a text that contains a kept one filters that smaller list.
   local function localList(args, favoritesOnly)
-    local key = localKey(args) .. "|" .. tostring(favoritesOnly)
-    if self.localCache and self.localCache.key == key then
-      return self.localCache.list
+    local key = baseKey(args, favoritesOnly)
+    local text = string.lower(util.trim(args.text or ""))
+    local base = self.baseCache
+    if base == nil or base.key ~= key then
+      self.building = key
+      local list = libraryLib.query(core.library.items, {
+        type = args.type, orientation = args.orientation, folder = args.folder,
+        hue = tonumber(args.hue), sort = args.sort, seed = args.seed, lastUsed = data.lastUsed,
+        favoritesOnly = favoritesOnly, favorites = data.favorites, never = data.never,
+        includeGifs = cfg("include_gifs") ~= false or args.showGifs == true,
+      }, step)
+      self.building = nil
+      base = { key = key, list = list, texts = { [""] = list }, order = {} }
+      self.baseCache = base
     end
-    local list = libraryLib.query(core.library.items, {
-      text = args.text, type = args.type, orientation = args.orientation, folder = args.folder,
-      hue = tonumber(args.hue), sort = args.sort, seed = args.seed, lastUsed = data.lastUsed,
-      favoritesOnly = favoritesOnly, favorites = data.favorites, never = data.never,
-      includeGifs = cfg("include_gifs") ~= false or args.showGifs == true,
-    }, step)
-    self.localCache = { key = key, list = list }
+    local hit = base.texts[text]
+    if hit then
+      return hit
+    end
+    local from = base.list
+    for t, list in pairs(base.texts) do
+      if #list < #from and string.find(text, t, 1, true) ~= nil then
+        from = list
+      end
+    end
+    local list = libraryLib.filterText(from, text, step)
+    base.texts[text] = list
+    table.insert(base.order, text)
+    if #base.order > M.TEXT_CACHE then
+      base.texts[table.remove(base.order, 1)] = nil
+    end
     return list
   end
 
@@ -271,7 +303,15 @@ function M.new(core)
       self.rerun[sender] = true
       return
     end
+    -- Keystrokes must not restart the sorted-list build they all need: it finishes, then
+    -- the newest text runs.
+    if jobs.busy(key) and self.building ~= nil and (args.tab == "local" or args.tab == "favorites")
+      and self.building == baseKey(args, args.tab == "favorites") then
+      self.rerun[sender] = true
+      return
+    end
     jobs.start(key, function()
+      self.building = nil
       self.build(args, sender, republish)
     end, function()
       if self.rerun[sender] then

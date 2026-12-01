@@ -432,6 +432,9 @@ function M.newJobs(timers, opts)
     if not scheduled and #self.list > 0 then
       scheduled = true
       timers.after(0, pump, "jobs")
+      if self.onBusy then
+        self.onBusy()
+      end
     end
   end
 
@@ -490,7 +493,11 @@ function M.newJobs(timers, opts)
     end
   end
 
+  -- Without a key: whether any job is queued.
   function self.busy(key)
+    if key == nil then
+      return #self.list > 0
+    end
     return find(key) ~= nil
   end
 

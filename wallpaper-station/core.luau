@@ -209,9 +209,9 @@ local station = stationLib.new({
   fetchItem = function(ref, cb)
     remote.fetchItem(ref, cb)
   end,
-  prepareGif = function(path, cb)
+  prepareGif = function(path, cb, output)
     if core.prepareGifAll then
-      core.prepareGifAll(path, cb)
+      core.prepareGifAll(path, cb, output)
     else
       cb()
     end
@@ -412,15 +412,27 @@ function onConvertAction(id, path)
 end
 
 local FAST_MS, SLOW_MS = 50, 1000
+-- While background jobs run, the core ticks at the host's minimum: each tick runs one short
+-- slice, so this is what decides how long a scan or a large search takes.
+local JOBS_MS = 16
 local currentInterval = SLOW_MS
+
+local function setInterval(ms)
+  if currentInterval ~= ms then
+    currentInterval = ms
+    noctalia.setUpdateInterval(ms)
+  end
+end
+jobs.onBusy = function()
+  setInterval(JOBS_MS)
+end
 
 -- Publishing is batched into the next tick; dropping to the fast interval keeps user
 -- actions feeling immediate.
 function core.markDirty()
   core.statusDirty = true
-  if currentInterval ~= FAST_MS then
-    currentInterval = FAST_MS
-    noctalia.setUpdateInterval(FAST_MS)
+  if currentInterval ~= JOBS_MS then
+    setInterval(FAST_MS)
   end
 end
 local lastMinute, lastPrune = 0, 0
@@ -464,10 +476,10 @@ function update()
   state.flush()
   local due = timers.nextDue()
   local want = (due ~= nil and due - now < SLOW_MS) and FAST_MS or SLOW_MS
-  if want ~= currentInterval then
-    currentInterval = want
-    noctalia.setUpdateInterval(want)
+  if jobs.busy() then
+    want = JOBS_MS
   end
+  setInterval(want)
 end
 
 function onConfigChanged()
