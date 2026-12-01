@@ -292,11 +292,15 @@ function M.render(model, view)
     }),
   }
 
-  return ui.scroll({ flexGrow = 1, gap = 12 }, {
+  -- Presets and Pause/Previous/Next stay put; only the sections scroll, inside a clipping
+  -- column so scrolled content never shows between the header and the first card.
+  return ui.column({ key = "rotation-screen", flexGrow = 1, gap = 12, clip = true }, {
     ui.column({ gap = 8 }, top),
-    section(tr("rotation.sources"), srcRows),
-    section(tr("rotation.queue"), M.queueList(model)),
-    section(tr("rotation.schedule"), cfgRows),
+    ui.scroll({ key = "rotation-scroll", flexGrow = 1, gap = 12 }, {
+      section(tr("rotation.sources"), srcRows),
+      section(tr("rotation.queue"), M.queueList(model)),
+      section(tr("rotation.schedule"), cfgRows),
+    }),
   })
 end
 

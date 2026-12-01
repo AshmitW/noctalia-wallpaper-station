@@ -1275,3 +1275,17 @@ T.test("rotation source rows put every weight slider at the same position", func
     T.eq(sig, shape, "same fixed-width cells after the slider in every row")
   end
 end)
+
+T.test("Rotation and Status scroll inside a clipping column; Rotation's controls stay outside the scroll", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "rotation-screen").props.clip, true)
+  local scroll = stub.byKey(stub.lastTree, "rotation-scroll")
+  T.eq(stub.find(scroll, function(n) return n.props.key == "preset-local" end)[1], nil, "presets are not scrolled away")
+  grid.onOpen("status")
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "status-screen").props.clip, true)
+end)

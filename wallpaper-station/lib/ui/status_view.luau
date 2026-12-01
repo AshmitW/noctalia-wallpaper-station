@@ -180,13 +180,16 @@ function M.render(model, view)
     end
   end
 
-  return ui.scroll({ flexGrow = 1, gap = 12 }, {
-    section(tr("status.self_test"), selfRows),
-    section(tr("status.dependencies"), depRows),
-    section(tr("status.renderer"), rendRows),
-    section(tr("status.cache"), cacheRows),
-    section("Wallhaven", whRows),
-    section(tr("status.general"), otherRows),
+  -- Clipped so scrolled content never shows between the header and the first card.
+  return ui.column({ key = "status-screen", flexGrow = 1, clip = true }, {
+    ui.scroll({ key = "status-scroll", flexGrow = 1, gap = 12 }, {
+      section(tr("status.self_test"), selfRows),
+      section(tr("status.dependencies"), depRows),
+      section(tr("status.renderer"), rendRows),
+      section(tr("status.cache"), cacheRows),
+      section("Wallhaven", whRows),
+      section(tr("status.general"), otherRows),
+    }),
   })
 end
 
