@@ -8,6 +8,9 @@ local M = {}
 local tr = util.tr
 
 M.pendingWeight = {}
+-- Source id whose Remove waits for its confirming click, or false.
+M.confirmRemove = false
+M.rerender = function() end
 
 local KIND_GLYPH = { folder = "folder", wallhaven_search = "search", wallhaven_collection = "bookmarks", picks = "pin" }
 
@@ -53,23 +56,19 @@ function M.sourceRow(model, src, counts)
     -- Removing loses the source's settings, so it takes a second click.
     table.insert(right, ui.button({ key = "rm-yes-" .. src.id, text = tr("action.remove"), glyph = "trash", variant = "destructive", controlSize = "sm",
       onClick = function()
-        M.confirmRemove = nil
+        M.confirmRemove = false
         model.send("source-remove", { id = src.id })
       end }))
     table.insert(right, ui.button({ key = "rm-no-" .. src.id, text = tr("action.cancel"), variant = "ghost", controlSize = "sm",
       onClick = function()
-        M.confirmRemove = nil
-        if M.rerender then
-          M.rerender()
-        end
+        M.confirmRemove = false
+        M.rerender()
       end }))
   else
     table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "trash", variant = "ghost", controlSize = "sm", tooltip = tr("action.remove"),
       onClick = function()
         M.confirmRemove = src.id
-        if M.rerender then
-          M.rerender()
-        end
+        M.rerender()
       end }))
   end
   return ui.row({ key = "src-" .. src.id, gap = 10, align = "center" }, {
@@ -125,7 +124,7 @@ end
 
 -- local UI state lives in `view` (owned by the layout): addFolderText, showCollections.
 function M.render(model, view)
-  M.rerender = view.rerender
+  M.rerender = view.rerender or function() end
   local st = model.status()
   local presets = {}
   for _, p in ipairs({ "local", "wallhaven", "mixed" }) do

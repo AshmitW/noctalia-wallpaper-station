@@ -497,7 +497,7 @@ render = function()
       closeDialog()
       -- Pending confirmations (cache Clear, source Remove) do not survive leaving a screen.
       ui_.view.confirmClear = nil
-      rotationView.confirmRemove = nil
+      rotationView.confirmRemove = false
       ui_.screen = screen
       render()
     end, middle),

@@ -214,7 +214,11 @@ function M.ribbon(model)
       tooltip = tr("ribbon.tooltip"),
       onClick = function()
         if remote then
-          model.filterHue(active and nil or whColor)
+          if active then
+            model.filterHue(nil)
+          else
+            model.filterHue(whColor)
+          end
         else
           if active then
             model.filterHue(nil)

@@ -1068,3 +1068,17 @@ T.test("Find similar keeps the tab's text, network errors offer Try again, and f
   n = stub.calls("notify")
   T.eq(n[#n].a, "notify.restored_title")
 end)
+
+T.test("on Wallhaven the ribbon color shows as selected and a second click clears it", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  grid.onOpen("wallhaven")
+  stub.flush()
+  stub.byKey(stub.lastTree, "hue-3").props.onClick()
+  stub.flush()
+  T.ok(core.state.data.ui.query.wh.colors ~= nil, "a color is set")
+  T.eq(stub.byKey(stub.lastTree, "hue-3").props.borderWidth, 2, "and shown as selected")
+  stub.byKey(stub.lastTree, "hue-3").props.onClick()
+  stub.flush()
+  T.eq(core.state.data.ui.query.wh.colors, nil, "a second click clears it")
+end)
