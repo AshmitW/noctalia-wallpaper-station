@@ -80,7 +80,7 @@ end
 function M.converter(model, view, onClose)
   view.convert = view.convert or M.defaults()
   local c = view.convert
-  local req = model.data.convert_request
+  local req = view.convertRequest or model.data.convert_request
   if type(req) == "table" and req.seq and req.seq ~= view.convertSeq then
     view.convertSeq = req.seq
     c.path = req.path or c.path

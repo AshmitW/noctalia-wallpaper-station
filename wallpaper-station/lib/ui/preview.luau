@@ -185,7 +185,11 @@ function M.pane(model, c, opts)
   end
   table.insert(children, ui.separator({}))
   table.insert(children, ui.column({ gap = 2 }, buttons))
-  return ui.scroll({ width = width, padding = 12, gap = 8, fill = theme.colors.panel, radius = theme.radius(12) }, children)
+  -- The fixed width goes on a column: a scroll's own width prop is ignored unless its
+  -- parent stretches it, and the column does.
+  return ui.column({ key = "preview-pane", width = width }, {
+    ui.scroll({ flexGrow = 1, padding = 12, gap = 8, fill = theme.colors.panel, radius = theme.radius(12) }, children),
+  })
 end
 
 return M

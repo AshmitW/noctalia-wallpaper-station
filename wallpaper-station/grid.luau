@@ -18,8 +18,8 @@ end
 
 local tr = util.tr
 
--- Manifest size is 1100x760; the host pads the content, so the usable box is a bit smaller.
-local PANEL_W, PANEL_H = 1068, 728
+-- Manifest size is 1000x680; the host pads the content, so the usable box is a bit smaller.
+local PANEL_W, PANEL_H = 968, 648
 local PREVIEW_W = 300
 local GAP = 10
 -- The grid never gets taller than the panel, so rendering rows for the full panel height
@@ -49,6 +49,9 @@ local ui_ = {
   -- One-shot: only the render right after `/` creates a focused search field. Focus on
   -- open would swallow the letter shortcuts (hjkl, f, p, x, c, space, .).
   focusSearch = false,
+  -- True while the search field is in use (after `/` or typing): Return is a captured key,
+  -- so the panel sees it before the field, and must submit the search instead of applying.
+  searchActive = false,
   view = {},
   open = false,
 }
@@ -78,6 +81,8 @@ local function handleConvertRequest()
   local fresh = type(req.at) == "number" and noctalia.nowMs() - req.at <= CONVERT_REQUEST_MAX_AGE_MS
   model.send("convert-request-done", { seq = req.seq })
   if fresh then
+    -- The core clears the request right away, so the dialog gets its own copy.
+    ui_.view.convertRequest = { seq = req.seq, path = req.path }
     ui_.dialog = "convert"
   end
 end
@@ -111,6 +116,7 @@ model = modelLib.new("grid", function(key)
   end
   if key == "reset" then
     resetScroll()
+    ui_.searchActive = false
   end
   if key == "result" or key == "reset" then
     ui_.selected = math.max(1, math.min(ui_.selected, math.max(1, model.total)))
@@ -216,6 +222,7 @@ local function cardNode(index, cardW)
     showGif = noctalia.getConfig("show_gif_badges"),
     tooltip = c and c.name or nil,
     onClick = function()
+      ui_.searchActive = false
       if ui_.selected == index then
         applySelected(nil)
       else
@@ -231,11 +238,11 @@ end
 local function gridNode()
   if model.total == 0 then
     if model.loading or model.scanning then
-      return ui.column({ key = "grid-loading", width = gridWidth(), align = "center", justify = "center" }, {
+      return ui.column({ key = "grid-loading", flexGrow = 1, align = "center", justify = "center" }, {
         ui.label({ text = tr("status.loading"), color = theme.colors.muted }),
       })
     end
-    return ui.column({ key = "grid-empty", width = gridWidth() }, { dialogs.emptyFor(model, model.empty or "no_results") })
+    return ui.column({ key = "grid-empty", flexGrow = 1 }, { dialogs.emptyFor(model, model.empty or "no_results") })
   end
   local first, last, cols, rows = requestVisible()
   local _, cardW, rowH = layout()
@@ -274,10 +281,12 @@ local function gridNode()
       ui.label({ text = model.loading and tr("status.loading") or tr("status.scroll_more"), color = theme.colors.muted, fontSize = theme.font.small }),
     }))
   end
-  -- An explicit width: with flexGrow the grid took room from the preview pane.
+  -- A scroll ignores its own width prop when its parent does not stretch it (the host
+  -- measures it at a default 260 px), so the grid grows into the room the fixed-width
+  -- preview column leaves.
   return ui.scroll({
     key = "grid-scroll-" .. ui_.scrollSeq,
-    width = gridWidth(),
+    flexGrow = 1,
     gap = 0,
     revealKey = ui_.reveal,
     onScroll = function(offset, maxOffset)
@@ -299,22 +308,35 @@ local function gridNode()
   }, children)
 end
 
-local function browseNode()
-  local header = {
-    ui.row({ gap = 8, align = "center" }, {
-      toolbar.search(model, { focusKey = tostring(ui_.searchFocusKey), focus = ui_.focusSearch }),
-      ui.button({ glyph = ui_.showPreview and "layout-sidebar-right-collapse" or "layout-sidebar-right-expand", variant = "ghost", controlSize = "sm",
-        tooltip = tr("action.toggle_preview"), onClick = function()
-          ui_.showPreview = not ui_.showPreview
-          render()
-        end }),
-      ui.button({ glyph = "movie", variant = "ghost", controlSize = "sm", tooltip = tr("action.convert"),
-        enabled = model.feature("converter").ok, onClick = function()
-          ui_.dialog = "convert"
-          render()
-        end }),
-    }),
+-- Search and its buttons sit in the tabs row (see render), like Noctalia's own panels.
+local function searchControls()
+  local nodes = {
+    toolbar.search(model, { focusKey = tostring(ui_.searchFocusKey), focus = ui_.focusSearch, onTyping = function()
+      ui_.searchActive = true
+    end }),
   }
+  if model.query.tab == "wallhaven" then
+    table.insert(nodes, ui.button({ key = "search-go", text = tr("action.search"), glyph = "search", controlSize = "sm", variant = "outline",
+      onClick = function()
+        ui_.searchActive = false
+        model.submitSearch()
+      end }))
+  end
+  table.insert(nodes, ui.button({ key = "toggle-preview", glyph = ui_.showPreview and "layout-sidebar-right-collapse" or "layout-sidebar-right-expand", variant = "ghost", controlSize = "sm",
+    tooltip = tr("action.toggle_preview"), onClick = function()
+      ui_.showPreview = not ui_.showPreview
+      render()
+    end }))
+  table.insert(nodes, ui.button({ key = "open-converter", glyph = "movie", variant = "ghost", controlSize = "sm", tooltip = tr("action.convert"),
+    enabled = model.feature("converter").ok, onClick = function()
+      ui_.dialog = "convert"
+      render()
+    end }))
+  return nodes
+end
+
+local function browseNode()
+  local header = {}
   if model.query.tab == "wallhaven" then
     table.insert(header, toolbar.wallhavenFilters(model, function()
       ui_.dialog = "save-search"
@@ -343,8 +365,10 @@ local function peekNode()
       ui_.peek = false
       render()
     end }, {
-    path and ui.image({ key = "peek", path = path, width = PANEL_W - 40, height = PANEL_H - 120, fit = "contain", radius = theme.radius(8) }) or ui.spacer({}),
+    path and ui.image({ key = "peek", path = path, width = PANEL_W - 40, height = PANEL_H - 140, fit = "contain", radius = theme.radius(8) }) or ui.spacer({}),
     ui.label({ text = c and c.name or "", color = "on_surface" }),
+    -- Escape always closes the whole panel (the host keeps it), so say how to close just this.
+    ui.label({ key = "peek-hint", text = tr("hint.peek_close"), color = "on_surface", fontSize = theme.font.small, opacity = 0.7 }),
   })
 end
 
@@ -370,6 +394,7 @@ local function menuNode()
     ui_.menu = false
     render()
   end }))
+  table.insert(buttons, ui.label({ key = "menu-hint", text = tr("hint.menu_close"), fontSize = theme.font.small, color = theme.colors.muted }))
   return ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
     ui.column({ width = 320, gap = 2, padding = 12, radius = theme.radius(12), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, buttons),
   })
@@ -420,13 +445,14 @@ render = function()
   else
     content = browseNode()
   end
+  local middle = (ui_.screen == "browse" and not ui_.dialog) and searchControls() or nil
   ui_.lastScreen = ui_.screen
   ui_.focusSearch = false
   show(ui.column({ gap = 10, flexGrow = 1 }, {
     toolbar.tabs(model, ui_.screen, function(screen)
       ui_.screen = screen
       render()
-    end),
+    end, middle),
     content,
     toolbar.statusLine(model, function()
       ui_.screen = "status"
@@ -464,7 +490,13 @@ function onKey(chord, pressed)
     return
   end
   local c = selectedCard()
-  if chord == "Return" then
+  if chord == "Return" and ui_.searchActive then
+    -- Return in the search field: run the search (Wallhaven searches only run on submit).
+    ui_.searchActive = false
+    if model.query.tab == "wallhaven" then
+      model.submitSearch()
+    end
+  elseif chord == "Return" then
     applySelected(nil)
   elseif chord == "shift+Return" then
     applySelected(noctalia.focusedOutputName())
@@ -486,6 +518,7 @@ function onKey(chord, pressed)
   elseif chord == "slash" then
     ui_.searchFocusKey = ui_.searchFocusKey + 1
     ui_.focusSearch = true
+    ui_.searchActive = true
     render()
   elseif chord == "period" then
     ui_.menu = not ui_.menu

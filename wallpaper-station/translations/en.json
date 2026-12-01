@@ -352,7 +352,8 @@
     "stop": "Cancel conversion",
     "apply_crop": "Apply crop",
     "close": "Close",
-    "peek": "Full screen preview"
+    "peek": "Full screen preview",
+    "search": "Search"
   },
   "tab": {
     "local": "Local",
@@ -538,7 +539,8 @@
       "paused": "Paused",
       "network": "Waiting for network",
       "locked": "Waiting: screen locked",
-      "disabled": "Rotation off"
+      "disabled": "Rotation off",
+      "library": "Reading the library…"
     },
     "found": "found",
     "missing": "missing",
@@ -660,5 +662,9 @@
   },
   "tile": {
     "rotation_off": "Rotation off"
+  },
+  "hint": {
+    "peek_close": "Space or click to close · Esc closes the panel",
+    "menu_close": "Press . again to close · Esc closes the panel"
   }
 }

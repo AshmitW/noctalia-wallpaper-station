@@ -129,12 +129,32 @@ function M.new(sender, onChange)
     changed("reset")
   end
 
+  -- Each tab keeps its own search text: Local text must not filter Wallhaven results or
+  -- empty the Favorites tab.
   function self.setTab(tab)
     if not util.contains(M.TABS, tab) or tab == self.query.tab then
       return
     end
+    self.query.texts = self.query.texts or {}
+    self.query.texts[self.query.tab] = self.query.text
     self.query.tab = tab
+    self.query.text = self.query.texts[tab] or ""
+    self.draftText = nil
     self.reset()
+  end
+
+  -- Wallhaven searches run on submit, not per keystroke; the field's current text is kept
+  -- here so Return, the Search button and Save this search use what was typed.
+  function self.setDraft(text)
+    self.draftText = text
+  end
+
+  function self.searchText()
+    return self.draftText or self.query.text or ""
+  end
+
+  function self.submitSearch()
+    self.setText(self.searchText())
   end
 
   function self.cycleTab(dir)
@@ -144,6 +164,7 @@ function M.new(sender, onChange)
   end
 
   function self.setText(text)
+    self.draftText = nil
     if text == self.query.text then
       return
     end

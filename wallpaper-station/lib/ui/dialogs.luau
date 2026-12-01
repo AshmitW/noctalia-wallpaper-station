@@ -55,7 +55,7 @@ function M.saveSearch(model, state, onClose)
   return centered(card({
     ui.label({ text = tr("save_search.title"), fontSize = theme.font.title, fontWeight = "bold" }),
     ui.label({ text = tr("save_search.body"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }),
-    ui.input({ key = "save-search-name", value = state.name or model.query.text or "", placeholder = tr("save_search.name"), focus = true,
+    ui.input({ key = "save-search-name", value = state.name or model.searchText(), placeholder = tr("save_search.name"), focus = true,
       onChange = function(t)
         state.name = t
       end,
@@ -72,7 +72,8 @@ function M.saveSearch(model, state, onClose)
       ui.spacer({ flexGrow = 1 }),
       ui.button({ text = tr("action.cancel"), variant = "ghost", onClick = onClose }),
       ui.button({ text = tr("action.save"), variant = "primary", onClick = function()
-        model.send("save-search", { name = state.name or model.query.text, query = model.query.text, wh = model.query.wh, addSource = state.addSource ~= false })
+        local text = model.searchText()
+        model.send("save-search", { name = state.name ~= "" and state.name or nil, query = text, wh = model.query.wh, addSource = state.addSource ~= false })
         onClose()
       end }),
     }),

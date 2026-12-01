@@ -100,6 +100,10 @@ local function bootBoth(n, config)
     stub.config[k] = v
   end
   local coreEnv = T.entry("core.luau")
+  -- Layout tests: let each query job finish in its first slice (test_budget covers slicing).
+  coreEnv.wallpaperStation.jobs.sliceSteps = math.huge
+  coreEnv.wallpaperStation.jobs.deferWithinMs = -1
+  coreEnv.wallpaperStation.jobs.drain()
   local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
   return coreEnv.wallpaperStation, grid, coreEnv
 end
@@ -146,7 +150,7 @@ T.test("the first render fills the whole panel height with rows", function()
   T.eq(stub.byKey(tree, "sp-above").props.height, 0)
   local rowH = stub.byKey(tree, "row-1").props.height
   local rows = countRows(tree)
-  T.ok(rows * rowH >= 728, "rows cover the panel: " .. rows .. " x " .. rowH)
+  T.ok(rows * rowH >= 648, "rows cover the panel: " .. rows .. " x " .. rowH)
   for r = 1, rows do
     T.ok(stub.byKey(tree, "row-" .. r) ~= nil, "row " .. r .. " built")
   end
@@ -191,6 +195,10 @@ T.test("a convert request sent before the grid opens shows the converter on open
   T.eq(#stub.find(stub.lastTree, function(n)
     return n.type == "slider" and n.props.key == "conv-len"
   end), 1, "converter dialog shown")
+  local pathField = stub.find(stub.lastTree, function(n)
+    return n.type == "input" and string.sub(tostring(n.props.key), 1, 9) == "conv-path"
+  end)[1]
+  T.eq(pathField.props.value, "/home/test/Videos/clip.mp4", "with the path filled in")
   grid.onClose()
   stub.advance(20000)
   grid.onOpen(nil)
@@ -213,14 +221,55 @@ T.test("the preview image has its own key and loads the full image, not the grid
   T.ok(pv ~= nil, "preview image present")
   T.eq(pv.props.path, "/home/test/Pictures/Wallpapers/img001.jpg")
   T.ok(stub.byKey(tree, "pv-frame").props.fill ~= nil, "placeholder fill behind it")
-  local pane = stub.find(tree, function(n)
-    return n.type == "scroll" and n.props.padding == 12 and n.props.width ~= nil
-  end)[1]
+  local pane = stub.byKey(tree, "preview-pane")
+  T.eq(pane.type, "column", "the fixed width sits on a column")
   T.ok(pv.props.width + 24 + 12 <= pane.props.width, "image leaves room for padding and the scroll bar")
   T.eq(stub.byKey(tree, "pv-frame").props.clip, true)
   local grid = gridScroll(tree)
-  T.ok(grid.props.width ~= nil and grid.props.flexGrow == 0, "the grid has a fixed width and does not grow")
-  T.ok(grid.props.width + 10 + pane.props.width <= 1068, "grid + preview fit the panel")
+  T.eq(grid.props.flexGrow, 1, "the grid grows into the rest of the row")
+end)
+
+-- Noctalia measures a scroll its parent does not stretch at a fixed 260 px and ignores its
+-- width prop (ScrollView::doMeasure); that squeezed the grid and the preview in 0.6.0.
+T.test("no scroll anywhere relies on its own width prop", function()
+  local function check(tree, where)
+    for _, n in ipairs(stub.find(tree, function(x)
+      return x.type == "scroll"
+    end)) do
+      T.eq(n.props.width, nil, where .. ": scroll " .. tostring(n.props.key) .. " sets width")
+    end
+  end
+  local core, grid = bootBoth(30, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  for _, tab in ipairs({ "local", "favorites", "picks", "history", "rotation", "status" }) do
+    grid.onOpen(tab)
+    stub.flush()
+    check(stub.lastTree, tab)
+    grid.onClose()
+  end
+end)
+
+T.test("the grid's column estimate fits the panel size in plugin.toml", function()
+  local manifest = T.readFile(T.PLUGIN .. "/plugin.toml")
+  local block = string.match(manifest, "%[%[panel%]%](.-)\n%[%[")
+  local w = tonumber(string.match(block, "\nwidth%s*=%s*(%d+)"))
+  T.ok(w ~= nil, "panel width in plugin.toml")
+  local core, grid = bootBoth(30, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  local row = stub.byKey(stub.lastTree, "row-1")
+  local used = 0
+  for _, cell in ipairs(row.children) do
+    used = used + cell.props.width
+  end
+  used = used + 10 * (#row.children - 1)
+  local pane = stub.byKey(stub.lastTree, "preview-pane").props.width
+  T.ok(#row.children >= 2, "several columns")
+  T.ok(used + 10 + pane <= w - 32, "cards " .. used .. " + preview " .. pane .. " fit inside a " .. w .. " px panel")
+  T.ok(used + 10 + pane >= (w - 32) * 0.85, "and use most of it")
 end)
 
 T.test("an untimed convert request from an older version never opens the dialog, and handled ones are cleared", function()
@@ -240,6 +289,78 @@ T.test("an untimed convert request from an older version never opens the dialog,
   T.eq(#stub.find(stub.lastTree, function(n)
     return n.type == "slider" and n.props.key == "conv-len"
   end), 0, "still no dialog on the next open")
+end)
+
+T.test("Return in the Wallhaven search runs the search instead of applying", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("wallhaven")
+  stub.flush()
+  local function field()
+    return stub.find(stub.lastTree, function(n)
+      return n.type == "input" and string.sub(tostring(n.props.key), 1, 17) == "search-wallhaven-"
+    end)[1]
+  end
+  grid.onKey("slash", true)
+  field().props.onChange("forest")
+  local applied = #stub.calls("setWallpaper")
+  grid.onKey("Return", true)
+  stub.flush()
+  T.eq(core.state.data.ui.query.text, "forest", "the search ran")
+  T.eq(#stub.calls("setWallpaper"), applied, "nothing was applied")
+  T.ok(stub.byKey(stub.lastTree, "search-go") ~= nil, "a visible Search button")
+  field().props.onChange("forest lake")
+  stub.byKey(stub.lastTree, "search-go").props.onClick()
+  T.eq(core.state.data.ui.query.text, "forest lake")
+end)
+
+T.test("each tab keeps its own search text, and Save this search uses the typed text", function()
+  local core, grid = bootBoth(9, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("local")
+  stub.flush()
+  local function field()
+    return stub.find(stub.lastTree, function(n)
+      return n.type == "input" and string.sub(tostring(n.props.key), 1, 7) == "search-"
+    end)[1]
+  end
+  field().props.onChange("tall")
+  T.eq(core.state.data.ui.query.text, "tall")
+  grid.onKey("Tab", true)
+  stub.flush()
+  T.eq(core.state.data.ui.query.tab, "wallhaven")
+  T.eq(core.state.data.ui.query.text, "", "Local text does not filter Wallhaven")
+  T.eq(field().props.value, "", "and the field shows the Wallhaven text")
+  field().props.onChange("mountain")
+  stub.byKey(stub.lastTree, "save-search").props.onClick()
+  local save = stub.find(stub.lastTree, function(n)
+    return n.type == "button" and n.props.text == "action.save"
+  end)[1]
+  save.props.onClick()
+  local saved = core.state.data.savedSearches[#core.state.data.savedSearches]
+  T.eq(saved.query, "mountain", "the typed text is saved")
+  grid.onKey("Escape", true)
+  grid.onKey("shift+ISO_Left_Tab", true)
+  stub.flush()
+  T.eq(core.state.data.ui.query.text, "tall", "Local gets its own text back")
+  T.eq(field().props.value, "tall")
+end)
+
+T.test("the action menu and the large preview say how to close them without Escape", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  grid.onKey("period", true)
+  T.ok(stub.byKey(stub.lastTree, "menu-hint") ~= nil)
+  grid.onKey("period", true)
+  T.eq(stub.byKey(stub.lastTree, "menu-hint"), nil, ". closes the menu")
+  grid.onKey("space", true)
+  T.ok(stub.byKey(stub.lastTree, "peek-hint") ~= nil)
+  grid.onKey("space", true)
+  T.eq(stub.byKey(stub.lastTree, "peek-hint"), nil, "Space closes the preview")
 end)
 
 T.test("search is not focused on open, only right after slash", function()

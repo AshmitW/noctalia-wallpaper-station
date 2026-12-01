@@ -18,7 +18,9 @@ function M.chip(label, active, onClick, opts)
 end
 
 -- screen: "browse" | "rotation" | "status"; onScreen(name) switches screens.
-function M.tabs(model, screen, onScreen)
+-- middle: nodes placed between the tab chips and Rotation/Status (the search field on the
+-- browse screen), so tabs and search share one header row like Noctalia's own panels.
+function M.tabs(model, screen, onScreen, middle)
   local row = {}
   for _, tab in ipairs({ "local", "wallhaven", "favorites", "picks", "history" }) do
     table.insert(row, M.chip(tr("tab." .. tab), screen == "browse" and model.query.tab == tab, function()
@@ -26,7 +28,13 @@ function M.tabs(model, screen, onScreen)
       model.setTab(tab)
     end, { key = "tab-" .. tab }))
   end
-  table.insert(row, ui.spacer({ flexGrow = 1 }))
+  if middle and #middle > 0 then
+    for _, node in ipairs(middle) do
+      table.insert(row, node)
+    end
+  else
+    table.insert(row, ui.spacer({ flexGrow = 1 }))
+  end
   table.insert(row, M.chip(tr("tab.rotation"), screen == "rotation", function()
     onScreen("rotation")
   end, { key = "tab-rotation", glyph = "refresh" }))
@@ -41,14 +49,20 @@ function M.search(model, opts)
   opts = opts or {}
   local remote = model.query.tab == "wallhaven"
   return ui.input({
-    key = "search-" .. (opts.focusKey or "0"),
+    -- The tab is in the key: the field is uncontrolled, so a new key shows that tab's text.
+    key = "search-" .. model.query.tab .. "-" .. (opts.focusKey or "0"),
     value = model.query.text,
     placeholder = remote and tr("search.wallhaven") or tr("search.local"),
     controlSize = "sm",
     focus = opts.focus == true,
     flexGrow = 1,
     onChange = function(text)
-      if not remote then
+      if opts.onTyping then
+        opts.onTyping(text)
+      end
+      if remote then
+        model.setDraft(text)
+      else
         model.setText(text)
       end
     end,
