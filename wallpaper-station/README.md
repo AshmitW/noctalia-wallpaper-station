@@ -16,7 +16,7 @@ One place for your wallpapers: browse your folders and Wallhaven, rotate through
 - Wallhaven search with purity, category, toplist, ratio and color filters, saved searches and collections.
 - Weighted rotation over folders, saved searches, collections and hand-picked wallpapers, with Local, Wallhaven and Mixed presets.
 - Per-monitor wallpapers matched to each monitor's shape, with the theme colors taken from the monitor you choose.
-- GIFs play through awww and are pre-scaled per monitor; rotation pauses while a window is fullscreen (GIFs can pause too, off by default).
+- GIFs play through awww and are pre-scaled per monitor; rotation pauses while a window is fullscreen, and a GIF can freeze on the monitor that shows the fullscreen window while the others keep animating (off by default).
 - Video to GIF converter with size and memory estimates, and crop to monitor.
 - Status screen with a self-test.
 
@@ -39,11 +39,11 @@ Click the bar widget (`ashmitw/wallpaper-station:widget`) or toggle the panel:
 noctalia msg panel-toggle ashmitw/wallpaper-station:grid
 ```
 
-The control center tile pauses rotation on click and cycles presets on right click; with rotation off it reads "Rotation off" and a click opens the Rotation screen. Noctalia shows at most 6 control center shortcuts, so add the tile in place of a default one. Changing any plugin setting makes Noctalia close the open grid panel. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to rotation, Ctrl+K keeps, `x` hides, `c` crops, `/` searches and `.` opens the actions (arrows or `jk` and Enter pick one). The crop box starts as the largest monitor-shaped box that fits the image; drag to move it and scroll or use the slider to zoom in.
+The control center tile pauses rotation on click and cycles presets on right click; with rotation off it reads "Rotation off" and a click opens the Rotation screen. Noctalia shows at most 6 control center shortcuts, so add the tile in place of a default one. Changing any plugin setting makes Noctalia close the open grid panel. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to rotation, Ctrl+K keeps, `x` hides ("Never show"; hidden items move to a Hidden tab, where `x` or Show again brings them back), `c` crops, `/` searches and `.` opens the actions (arrows or `jk` and Enter pick one). The crop box starts as the largest monitor-shaped box that fits the image; drag to move it and scroll or use the slider to zoom in.
 
 ## Settings
 
-Each setting is described on the plugin's settings page. Rotation sources, weights and presets are edited in the Rotation screen. Turn on Dry run for a first test: rotation and Apply then only log what they would do.
+Each setting is described on the plugin's settings page. Rotation sources, weights and presets are edited in the Rotation screen. Folders added there can be removed there (trash button); folders from the Library folders setting are removed in settings (the gear button opens them). Turn on Dry run for a first test: rotation and Apply then only log what they would do.
 
 ## IPC
 
@@ -51,9 +51,9 @@ Each setting is described on the plugin's settings page. Rotation sources, weigh
 noctalia msg plugin ashmitw/wallpaper-station:core all <verb> [payload]
 ```
 
-Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>` (quote paths with spaces; unquoted ones are joined back, but runs of spaces collapse), `rescan`, `clear-cache`, `save-cached`, `selftest`, `restore` (show Noctalia's wallpaper on every monitor and stop awww; a wallpaper still in the plugin's cache is first copied to the save folder, so Noctalia does not point at a file the cache may delete).
+Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never` (hides the current wallpaper; the notification offers Show again), `unhide <path|wallhaven:id|all>`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>` (quote paths with spaces; unquoted ones are joined back, but runs of spaces collapse), `rescan`, `clear-cache`, `save-cached`, `selftest`, `restore` (show Noctalia's wallpaper on every monitor and stop awww; a wallpaper still in the plugin's cache is first copied to the save folder, so Noctalia does not point at a file the cache may delete).
 
-Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard. With a tab, `open` closes the layout only when that tab is already showing, and otherwise switches to it, so a key bound to `open grid wallhaven` opens and closes the Wallhaven tab like Noctalia's own Super+Shift+W.
+The deck, strip and gallery open with an empty search field and keep their own search text; in the empty field `.` or `>` and `,` or `<` browse. Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard. With a tab, `open` closes the layout only when that tab is already showing, and otherwise switches to it, so a key bound to `open grid wallhaven` opens and closes the Wallhaven tab like Noctalia's own Super+Shift+W.
 
 ## Keybinds
 
