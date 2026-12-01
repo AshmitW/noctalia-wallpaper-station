@@ -96,6 +96,29 @@ function M.parseTarget(target)
   return nil, "path must be absolute, start with ~/ or be wallhaven:<id>"
 end
 
+-- `noctalia msg` joins its arguments, so an unquoted path with spaces arrives as several
+-- tokens. When the first token starts a path, the tokens are joined back into one path;
+-- `keepOutput` leaves a trailing connector name out of it (for `apply <path> [output]`).
+local function joinPath(tokens, keepOutput)
+  local first = tokens[1]
+  if #tokens < 2 or type(first) ~= "string" or not (util.startsWith(first, "~/") or util.isAbsolute(first)) then
+    return tokens
+  end
+  local last = #tokens
+  -- Connector names look like DP-6, HDMI-A-1 or eDP-1; "file.jpg" must stay in the path.
+  if keepOutput and string.match(tokens[last], "^%a[%w%-]*%-%d+$") then
+    last = last - 1
+  end
+  if last < 2 then
+    return tokens
+  end
+  local out = { table.concat(tokens, " ", 1, last) }
+  if last < #tokens then
+    table.insert(out, tokens[#tokens])
+  end
+  return out
+end
+
 M.verbs = {
   open = function(tokens)
     if #tokens > 2 then
@@ -131,6 +154,7 @@ M.verbs = {
   never = outputOnly,
   ["open-source"] = outputOnly,
   apply = function(tokens)
+    tokens = joinPath(tokens, true)
     if #tokens < 1 or #tokens > 2 then
       return nil, "usage: apply <path|wallhaven:id> [output]"
     end
@@ -146,6 +170,7 @@ M.verbs = {
     return target
   end,
   convert = function(tokens)
+    tokens = joinPath(tokens, false)
     if #tokens ~= 1 then
       return nil, "usage: convert <file>"
     end

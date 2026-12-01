@@ -75,6 +75,15 @@ T.test("ipc: apply targets", function()
   T.eq(ipc.parse("convert", "wallhaven:abc"), nil)
 end)
 
+T.test("ipc: unquoted paths with spaces are joined back together", function()
+  T.eq(ipc.parse("convert", "/home/u/Pictures/MP4 Wallpapers/x.mp4").args.path, "/home/u/Pictures/MP4 Wallpapers/x.mp4")
+  T.eq(ipc.parse("apply", "/home/u/My Pics/a b.jpg").args, { kind = "file", path = "/home/u/My Pics/a b.jpg" })
+  T.eq(ipc.parse("apply", "/home/u/My Pics/a b.jpg HDMI-A-1").args, { kind = "file", path = "/home/u/My Pics/a b.jpg", output = "HDMI-A-1" })
+  T.eq(ipc.parse("apply", "/home/u/x/my file.jpg").args.path, "/home/u/x/my file.jpg", "file.jpg is not a monitor")
+  T.eq(ipc.parse("apply", "wallhaven:e7jj6r DP-5").args.output, "DP-5")
+  T.eq(ipc.parse("apply", "wallhaven:e7jj6r DP-5 extra"), nil)
+end)
+
 T.test("ipc: dispatch and command shape", function()
   local hit = nil
   ipc.dispatch({ next = function(args)

@@ -51,7 +51,7 @@ Each setting is described on the plugin's settings page. Rotation sources, weigh
 noctalia msg plugin ashmitw/wallpaper-station:core all <verb> [payload]
 ```
 
-Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>`, `rescan`, `clear-cache`, `save-cached`, `selftest`, `restore` (show Noctalia's wallpaper on every monitor and stop awww).
+Verbs: `open [grid|deck|strip|gallery] [tab]`, `close`, `next`, `prev`, `pause`, `resume`, `toggle-pause`, `preset local|wallhaven|mixed`, `cycle-preset`, `keep`, `favorite`, `never`, `open-source`, `apply <path|wallhaven:id> [output]`, `convert <file>` (quote paths with spaces; unquoted ones are joined back, but runs of spaces collapse), `rescan`, `clear-cache`, `save-cached`, `selftest`, `restore` (show Noctalia's wallpaper on every monitor and stop awww).
 
 Example keybinds: Super+W `open`, Super+Shift+W `open grid wallhaven`, Super+Alt+N `next`, Super+Alt+P `prev`, Super+Alt+K `keep`, Super+Alt+Space `toggle-pause`, Super+Alt+M `cycle-preset`. Calling `open` again closes the layout, which is also how to close the deck, strip and gallery from the keyboard.
 
