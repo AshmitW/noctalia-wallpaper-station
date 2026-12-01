@@ -366,7 +366,29 @@ function core.rescan(done)
       table.insert(folders, f)
     end
   end
-  library.scan({ folders = folders, recursive = cfg("recursive"), formats = cfg("formats") }, function(ok, err)
+  local params = { folders = folders, recursive = cfg("recursive"), formats = cfg("formats") }
+  local signature = noctalia.json.encode(params)
+  if library.scanning then
+    -- Not a failure. The running scan already covers these folders unless the settings
+    -- changed since it started; then one more scan follows it.
+    if signature ~= core.scanSignature then
+      core.rescanAfter = done or true
+      noctalia.notify(util.tr("notify.scan_running_title"), util.tr("notify.scan_queued"))
+    else
+      noctalia.notify(util.tr("notify.scan_running_title"), util.tr("notify.scan_running"))
+      if done then
+        done(true)
+      end
+    end
+    return
+  end
+  core.scanSignature = signature
+  library.scan(params, function(ok, err)
+    if core.rescanAfter ~= nil then
+      local after = core.rescanAfter
+      core.rescanAfter = nil
+      core.rescan(type(after) == "function" and after or nil)
+    end
     if ok then
       state.data.lastRescanMs = util.nowMs()
       state.markDirty()

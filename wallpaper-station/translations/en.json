@@ -660,7 +660,10 @@
     "no_such_monitor": "There is no monitor called {name}.",
     "converting_title": "Converting to GIF",
     "preparing_title": "Preparing the next wallpaper",
-    "preparing_body": "It is downloading or being picked; it will be shown as soon as it is ready."
+    "preparing_body": "It is downloading or being picked; it will be shown as soon as it is ready.",
+    "scan_running_title": "Already scanning",
+    "scan_running": "The library scan that is running covers this.",
+    "scan_queued": "The folders changed since it started, so it scans again when it ends."
   },
   "widget": {
     "current": "Current",

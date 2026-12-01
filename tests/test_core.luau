@@ -599,3 +599,23 @@ T.test("Q6: next on a monitor whose picture is still downloading says so, and sh
   T.ok(core.state.data.current["DP-6"] and core.state.data.current["DP-6"].id == "wallhaven:abc123", "applied once downloaded")
   T.eq(core.station.statusView().waiting, nil)
 end)
+
+T.test("Q7: rescan while a scan runs says Already scanning, not an error", function()
+  seedLibrary(4)
+  stub.dirs[LIB] = true
+  local env, core = boot({})
+  settle(env, 100)
+  core.rescan()
+  T.ok(core.library.scanning, "a scan is running")
+  local before = #stub.calls("notifyError")
+  env.onIpc("rescan", "")
+  local e = stub.calls("notifyError")
+  for i = before + 1, #e do
+    local c = e[i]
+    T.ok(c.a ~= "notify.scan_failed_title", "no failure notification: " .. tostring(c.b))
+  end
+  local n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.scan_running_title")
+  settle(env, 200)
+  T.ok(not core.library.scanning)
+end)
