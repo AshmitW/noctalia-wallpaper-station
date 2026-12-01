@@ -1,6 +1,7 @@
 --!nonstrict
 local theme = require("./theme.luau")
 local util = require("../util.luau")
+local uiTree = require("./tree.luau")
 local convert = require("../convert.luau")
 local dialogs = require("./dialogs.luau")
 
@@ -15,9 +16,16 @@ local function card(children, width)
   return dialogs.card(children, width or 760)
 end
 
+-- Two-column form: labels in a fixed column, so every control starts at the same x. (A
+-- label's own width prop is not applied by the host; a column's is.)
+M.LABEL_COL = 170
+M.CONTROL_W = 760 - 36 - M.LABEL_COL - 12
+
 local function field(label, control)
-  return ui.row({ gap = 10, align = "center" }, {
-    ui.label({ text = label, width = 140, fontSize = theme.font.small, color = theme.colors.muted }),
+  return ui.row({ gap = 12, align = "center" }, {
+    ui.column({ width = M.LABEL_COL }, {
+      ui.label({ text = label, fontSize = theme.font.body, color = theme.colors.muted, maxWidth = M.LABEL_COL, maxLines = 1 }),
+    }),
     control,
   })
 end
@@ -121,12 +129,12 @@ function M.converter(model, view, onClose)
   end
 
   local estRow = {
-    ui.label({ text = tr("convert.frames", { count = est.frames }), fontSize = theme.font.small }),
+    ui.label({ text = tr("convert.frames", { count = est.frames }), fontSize = theme.font.body }),
     ui.label({ text = est.measured and tr("convert.size_measured", { size = util.humanBytes(est.bytesLow), high = util.humanBytes(est.bytes) })
         or tr(sampling and "convert.size_sampling" or "convert.size_max", { high = util.humanBytes(est.bytes) }),
-      fontSize = theme.font.small, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
+      fontSize = theme.font.body, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
     ui.label({ text = est.monitors > 1 and tr("convert.ram_all", { mb = est.ramMb, all = est.ramAllMb }) or tr("convert.ram", { mb = est.ramMb }),
-      fontSize = theme.font.small, color = est.ramWarn and theme.colors.error or theme.colors.text }),
+      fontSize = theme.font.body, color = est.ramWarn and theme.colors.error or theme.colors.text }),
   }
   local children = {
     ui.label({ text = tr("convert.title"), fontSize = theme.font.title, fontWeight = "bold" }),
@@ -144,17 +152,17 @@ function M.converter(model, view, onClose)
       end }),
     }),
     ui.label({ text = infoText, fontSize = theme.font.small, color = theme.colors.muted }),
-    field(tr("convert.start", { s = string.format("%.1f", c.start) }), ui.slider({ key = "conv-start", min = 0, max = math.max(1, duration), step = 0.5, value = c.start, width = 360, controlSize = "sm",
+    field(tr("convert.start", { s = string.format("%.1f", c.start) }), ui.slider({ key = "conv-start", min = 0, max = math.max(1, duration), step = 0.5, value = c.start, width = M.CONTROL_W, controlSize = "sm",
       onChange = function(v)
         c.start = tonumber(v) or 0
         rerender()
       end })),
-    field(tr("convert.length", { s = string.format("%.1f", est.length) }), ui.slider({ key = "conv-len", min = 1, max = 30, step = 0.5, value = est.length, width = 360, controlSize = "sm",
+    field(tr("convert.length", { s = string.format("%.1f", est.length) }), ui.slider({ key = "conv-len", min = 1, max = 30, step = 0.5, value = est.length, width = M.CONTROL_W, controlSize = "sm",
       onChange = function(v)
         c.length = tonumber(v) or c.length
         rerender()
       end })),
-    field(tr("convert.fps", { fps = c.fps }), ui.slider({ key = "conv-fps", min = 5, max = 30, step = 1, value = c.fps, width = 360, controlSize = "sm",
+    field(tr("convert.fps", { fps = c.fps }), ui.slider({ key = "conv-fps", min = 5, max = 30, step = 1, value = c.fps, width = M.CONTROL_W, controlSize = "sm",
       onChange = function(v)
         c.fps = math.floor(tonumber(v) or c.fps)
         rerender()
@@ -170,7 +178,6 @@ function M.converter(model, view, onClose)
       onSubmit = function(t)
         c.customWidth = tonumber(t) or c.customWidth
         rerender()
-        rerender()
       end })))
   end
   table.insert(children, field(tr("convert.position"), select("conv-pos", POSITIONS, "convert.positions.", c.position, function(v)
@@ -182,7 +189,8 @@ function M.converter(model, view, onClose)
   table.insert(children, field(tr("convert.loop"), ui.toggle({ checked = c.loopSmooth, onChange = function(v)
     c.loopSmooth = v == "true"
   end })))
-  table.insert(children, ui.row({ gap = 16, align = "center" }, estRow))
+  -- Frames, file size and memory each on their own line under one heading.
+  table.insert(children, field(tr("convert.estimate"), ui.column({ gap = 4 }, estRow)))
   if est.suggestion and est.ramWarn then
     table.insert(children, ui.label({ text = tr("convert.suggest", { s = est.suggestion.length, fps = est.suggestion.fps }), fontSize = theme.font.small, color = theme.colors.error }))
   end
@@ -190,9 +198,9 @@ function M.converter(model, view, onClose)
   for _, j in ipairs(jobs) do
     if j.kind == "convert" then
       table.insert(children, ui.row({ key = "job-" .. j.id, gap = 8, align = "center" }, {
-        ui.label({ text = j.label or "", width = 220, maxLines = 1, fontSize = theme.font.small }),
+        uiTree.cell(220, { text = j.label or "", maxLines = 1, fontSize = theme.font.small }),
         ui.progress({ progress = j.progress or 0, flexGrow = 1, height = 6 }),
-        ui.label({ text = tr("job." .. tostring(j.state)), width = 80, fontSize = theme.font.small, color = j.state == "failed" and theme.colors.error or theme.colors.muted }),
+        uiTree.cell(80, { text = tr("job." .. tostring(j.state)), fontSize = theme.font.small, color = j.state == "failed" and theme.colors.error or theme.colors.muted }),
         (j.state == "running") and ui.button({ key = "b-media_view-2", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.stop"), onClick = function()
           model.send("convert-cancel", { id = j.id })
         end }) or ui.spacer({ width = 1 }),

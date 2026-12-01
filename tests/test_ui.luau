@@ -1231,3 +1231,22 @@ T.test("widget tooltip rows and the tile label stay short enough not to truncate
   T.eq(stub.tileLabel, "status.paused")
   T.ok(core ~= nil)
 end)
+
+T.test("labels never rely on their own width: fixed columns are containers", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  local bad = {}
+  for _, screen in ipairs({ "local", "rotation", "status" }) do
+    grid.onOpen(screen)
+    stub.flush()
+    for _, l in ipairs(stub.find(stub.lastTree, function(n) return n.type == "label" and n.props.width ~= nil end)) do
+      table.insert(bad, screen .. ": " .. tostring(l.props.text))
+    end
+  end
+  core.run({ verb = "convert", args = { path = "/home/test/clip.mp4" } })
+  for _, l in ipairs(stub.find(stub.lastTree, function(n) return n.type == "label" and n.props.width ~= nil end)) do
+    table.insert(bad, "converter: " .. tostring(l.props.text))
+  end
+  T.eq(bad, {})
+end)

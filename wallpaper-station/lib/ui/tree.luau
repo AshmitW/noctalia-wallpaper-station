@@ -24,6 +24,18 @@ function M.normalize(node)
   return node
 end
 
+-- The host sizes a label from its text and applies `width` only to containers, so a label's
+-- own width is ignored and the next control starts wherever the text ends. A fixed-width
+-- column around it makes a real column; maxWidth keeps long text inside it.
+function M.cell(width, props)
+  props.maxWidth = props.maxWidth or width
+  if props.maxLines == nil then
+    props.maxLines = 1
+  end
+  props.width = nil
+  return ui.column({ width = width }, { ui.label(props) })
+end
+
 -- A wrapping label inside a fixed-width card is measured before the card hands it a width,
 -- so it measures as one line and the card comes out shorter than its content (buttons hung
 -- below the welcome card). Giving every label in the card's column its inner width as

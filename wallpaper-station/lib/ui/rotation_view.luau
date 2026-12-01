@@ -2,6 +2,7 @@
 local theme = require("./theme.luau")
 local toolbar = require("./toolbar.luau")
 local util = require("../util.luau")
+local uiTree = require("./tree.luau")
 local sources = require("../sources.luau")
 
 local M = {}
@@ -83,7 +84,7 @@ function M.sourceRow(model, src, counts)
         fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
       }),
     }),
-    ui.label({ text = tostring(src.weight or 50), width = 28, fontSize = theme.font.small, color = theme.colors.muted }),
+    uiTree.cell(28, { text = tostring(src.weight or 50), fontSize = theme.font.small, color = theme.colors.muted }),
     -- Usable while the source is off too, so its share can be set before switching it on.
     ui.slider({ key = "w-" .. src.id, min = 1, max = 100, step = 1, value = src.weight or 50, width = 160, controlSize = "sm",
       onChange = function(v)

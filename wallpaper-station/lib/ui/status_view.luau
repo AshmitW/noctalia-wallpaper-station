@@ -1,6 +1,7 @@
 --!nonstrict
 local theme = require("./theme.luau")
 local util = require("../util.luau")
+local uiTree = require("./tree.luau")
 
 local M = {}
 local tr = util.tr
@@ -18,7 +19,7 @@ end
 
 local function kv(k, v, color)
   return ui.row({ gap = 8 }, {
-    ui.label({ text = k, width = 170, fontSize = theme.font.small, color = theme.colors.muted }),
+    uiTree.cell(170, { text = k, fontSize = theme.font.small, color = theme.colors.muted }),
     ui.label({ text = v, flexGrow = 1, fontSize = theme.font.small, color = color or theme.colors.text, maxLines = 3 }),
   })
 end
@@ -34,7 +35,7 @@ function M.render(model, view)
     local ok = found[tool] == true
     table.insert(depRows, ui.row({ gap = 8, align = "center" }, {
       ui.glyph({ name = ok and "circle-check" or "circle-x", size = 14, color = ok and theme.accent() or theme.colors.error }),
-      ui.label({ text = tool, width = 110, fontSize = theme.font.small }),
+      uiTree.cell(110, { text = tool, fontSize = theme.font.small }),
       ui.label({ text = ok and tr("status.found") or (hints[tool] and tr("status.install", { cmd = hints[tool] }) or tr("status.missing")),
         flexGrow = 1, fontSize = theme.font.small, color = ok and theme.colors.muted or theme.colors.error }),
     }))
@@ -90,7 +91,7 @@ function M.render(model, view)
         end
       end }) or ui.spacer({ width = 0 })
     table.insert(cacheRows, ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tr("cache." .. cat), width = 170, fontSize = theme.font.small, color = theme.colors.muted }),
+      uiTree.cell(170, { text = tr("cache." .. cat), fontSize = theme.font.small, color = theme.colors.muted }),
       ui.label({ text = util.humanBytes(totals[cat] or 0), flexGrow = 1, fontSize = theme.font.small }),
       cancel,
       ui.button({ key = "clear-" .. cat, text = view.confirmClear == cat and tr("action.confirm") or tr("action.clear"), controlSize = "sm",
@@ -173,7 +174,7 @@ function M.render(model, view)
       table.insert(selfRows, ui.row({ gap = 8 }, {
         ui.glyph({ name = c.ok and "circle-check" or (c.warn and "alert-triangle" or "circle-x"), size = 13,
           color = c.ok and theme.accent() or theme.colors.error }),
-        ui.label({ text = c.name, width = 170, fontSize = theme.font.small }),
+        uiTree.cell(170, { text = c.name, fontSize = theme.font.small }),
         ui.label({ text = c.detail or "", flexGrow = 1, fontSize = theme.font.small, color = theme.colors.muted, maxLines = 2 }),
       }))
     end

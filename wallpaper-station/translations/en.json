@@ -705,7 +705,8 @@
     "size_measured": "About {size}, at most {high} (measured on a 1 s sample)",
     "size_sampling": "May reach {high} (measuring a sample…)",
     "size_max": "May reach {high} (busy footage; most clips are far smaller)",
-    "need_path": "Enter a video file path first"
+    "need_path": "Enter a video file path first",
+    "estimate": "Estimate"
   },
   "crop": {
     "title": "Crop {name} for {output} ({w}x{h})",

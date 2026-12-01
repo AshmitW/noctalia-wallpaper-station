@@ -2,6 +2,7 @@
 local theme = require("./theme.luau")
 local card = require("./card.luau")
 local util = require("../util.luau")
+local uiTree = require("./tree.luau")
 local outputsLib = require("../outputs.luau")
 
 local M = {}
@@ -11,7 +12,7 @@ local tr = util.tr
 
 local function row(label, value)
   return ui.row({ gap = 8 }, {
-    ui.label({ text = label, fontSize = theme.font.small, color = theme.colors.muted, width = 78 }),
+    uiTree.cell(90, { text = label, fontSize = theme.font.small, color = theme.colors.muted }),
     ui.label({ text = value, fontSize = theme.font.small, color = theme.colors.text, maxLines = 2, flexGrow = 1 }),
   })
 end
