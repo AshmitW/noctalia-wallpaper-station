@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.0
+
+- Convert works reliably: a command from the panel that gets lost on the way to the core is sent again, the core no longer floods the panels with unchanged updates, and every conversion step is logged and announced. `convert <file> start` converts from the command line.
+- A cache Clear takes every picture off screen, open or closed, before deleting the files, and thumbnails come back under new names.
+- A monitor turned portrait drops the landscape pictures already queued for it; `next <monitor>` changes only that monitor and says when it has to wait for a download.
+- The action menu has exactly one highlight, also with the pointer resting on it.
+- Wallhaven pictures are named `wallhaven-<id>` everywhere, including saved crops.
+- Clear filters empties the search field too.
+- Shift+Return and `c` act on the focused monitor; `focused` works as a monitor name in commands.
+- Sort by Color no longer gets stuck on Loading; pictures without a colour sort last. A list that fails offers Try again.
+- Rescan during a scan says Already scanning.
+- A disabled or unplugged monitor leaves the Rotation screen, also when Noctalia sends no output event.
+- Save this search, the converter and the crop dialog open over the dimmed screen.
+
 ## 0.12.0
 
 - Thumbnails can no longer be poisoned for a session: every image path is checked (present and not empty) when the view is built, a thumbnail deleted since it was shown falls back to the placeholder, views are refreshed after a cache Clear, and a closed panel or layer leaves no image paths for Noctalia to load again later.
