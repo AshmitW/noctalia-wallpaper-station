@@ -104,6 +104,14 @@ T.test("a portrait image never lands on a landscape output while landscape ones 
   end }).id, "portrait", "used when nothing else is left")
 end)
 
+T.test("saved searches are labelled by what they search", function()
+  T.eq(sources.describeSearch({ query = "mountain", sorting = "toplist", topRange = "1M", categories = "111" }), "mountain · whsort.toplist 1M")
+  T.eq(sources.describeSearch({ query = "", sorting = "date_added", categories = "010", ratios = "21x9" }), "whsort.date_added · category.anime · 21x9")
+  T.eq(sources.describeSearch({ sorting = "toplist", topRange = "1w", colors = "660000" }), "whsort.toplist 1w · #660000")
+  T.eq(sources.newSearch({ query = "", sorting = "toplist", topRange = "1M" }).name, "whsort.toplist 1M")
+  T.eq(sources.newSearch({ name = "Night skies", query = "stars" }).name, "Night skies")
+end)
+
 T.test("pickItem prefers better fit and honors exclude", function()
   local _, int = lcg(9)
   local cands = { { id = "p", fitv = 0 }, { id = "q", fitv = 2 }, { id = "r", fitv = 2 } }

@@ -2,6 +2,7 @@
 local theme = require("./theme.luau")
 local toolbar = require("./toolbar.luau")
 local util = require("../util.luau")
+local sources = require("../sources.luau")
 
 local M = {}
 local tr = util.tr
@@ -21,6 +22,10 @@ end
 local function sourceLabel(src)
   if src.kind == "folder" then
     return util.basename(src.path or "") .. "  ·  " .. (src.path or "")
+  end
+  -- Searches saved by 0.5.0 and earlier were all named "Wallhaven".
+  if src.kind == "wallhaven_search" and (src.name == nil or src.name == "Wallhaven") then
+    return sources.describeSearch(src.search)
   end
   return src.name or src.id
 end

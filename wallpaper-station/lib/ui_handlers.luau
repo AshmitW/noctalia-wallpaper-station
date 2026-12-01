@@ -36,7 +36,8 @@ end
 function M.searchFromState(name, text, wh)
   wh = type(wh) == "table" and wh or {}
   return {
-    name = util.trim(tostring(name or "")) ~= "" and util.trim(tostring(name)) or (util.trim(tostring(text or "")) ~= "" and text or "Wallhaven"),
+    -- Without a name, sources.newSearch describes the search instead.
+    name = util.trim(tostring(name or "")) ~= "" and util.trim(tostring(name)) or nil,
     query = tostring(text or ""),
     categories = wallhaven.validCategories(wh.categories),
     sorting = util.contains(wallhaven.SORTINGS, wh.sorting) and wh.sorting or "toplist",
@@ -208,6 +209,7 @@ function M.extend(core, h)
   end
   h["save-search"] = function(args)
     local search = M.searchFromState(args.name, args.query, args.wh)
+    search.name = search.name or sources.describeSearch(search)
     table.insert(data.savedSearches, search)
     if args.addSource ~= false then
       station.addSource(sources.newSearch(search))

@@ -16,10 +16,46 @@ function M.newFolder(path, recursive)
   return { id = M.folderId(path), kind = "folder", path = path, recursive = recursive ~= false, enabled = true, weight = 50 }
 end
 
+local CATEGORY_NAMES = { "general", "anime", "people" }
+
+-- A readable label for a saved search, so several can be told apart: "mountain · Toplist 1M",
+-- "Latest · Anime · 21x9" or "Toplist 1M · #660000".
+function M.describeSearch(search)
+  search = search or {}
+  local parts = {}
+  local q = util.trim(tostring(search.query or ""))
+  if q ~= "" then
+    table.insert(parts, q)
+  end
+  local sort = util.tr("whsort." .. tostring(search.sorting or "toplist"))
+  if (search.sorting or "toplist") == "toplist" and search.topRange then
+    sort = sort .. " " .. tostring(search.topRange)
+  end
+  table.insert(parts, sort)
+  local cats = tostring(search.categories or "111")
+  if cats ~= "111" and #cats == 3 then
+    local names = {}
+    for i = 1, 3 do
+      if string.sub(cats, i, i) == "1" then
+        table.insert(names, util.tr("category." .. CATEGORY_NAMES[i]))
+      end
+    end
+    table.insert(parts, table.concat(names, ", "))
+  end
+  if search.ratios and search.ratios ~= "" then
+    table.insert(parts, search.ratios)
+  end
+  if search.colors and search.colors ~= "" then
+    table.insert(parts, "#" .. search.colors)
+  end
+  return table.concat(parts, " · ")
+end
+
 function M.newSearch(search)
+  local hasName = search.name ~= nil and search.name ~= "" and search.name ~= "Wallhaven"
   return {
     id = "search:" .. util.hash((search.name or "") .. "|" .. (search.query or "") .. "|" .. tostring(util.nowMs())),
-    kind = "wallhaven_search", name = search.name or search.query or "Search", search = search,
+    kind = "wallhaven_search", name = hasName and search.name or M.describeSearch(search), search = search,
     enabled = true, weight = 50,
   }
 end
