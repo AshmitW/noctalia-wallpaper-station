@@ -83,19 +83,10 @@ function M.render(model, view)
     table.insert(cacheRows, kv(tr("cache.other"), util.humanBytes(totals.other)))
   end
   for _, cat in ipairs(CACHE_CATS) do
-    local cancel = view.confirmClear == cat and ui.button({ key = "clear-no-" .. cat, text = tr("action.cancel"), controlSize = "sm", variant = "ghost",
-      onClick = function()
-        view.confirmClear = nil
-        if view.rerender then
-          view.rerender()
-        end
-      end }) or ui.spacer({ width = 0 })
-    table.insert(cacheRows, ui.row({ gap = 8, align = "center" }, {
-      uiTree.cell(170, { text = tr("cache." .. cat), fontSize = theme.font.small, color = theme.colors.muted }),
-      ui.label({ text = util.humanBytes(totals[cat] or 0), flexGrow = 1, fontSize = theme.font.small }),
-      cancel,
-      ui.button({ key = "clear-" .. cat, text = view.confirmClear == cat and tr("action.confirm") or tr("action.clear"), controlSize = "sm",
-        variant = view.confirmClear == cat and "destructive" or "ghost",
+    -- Name, size, then the outlined Clear right beside them (Confirm and Cancel while armed).
+    local buttons = {
+      ui.button({ key = "clear-" .. cat, text = view.confirmClear == cat and tr("action.confirm") or tr("action.clear"), glyph = "trash", controlSize = "sm",
+        variant = view.confirmClear == cat and "destructive" or "outline",
         onClick = function()
           if view.confirmClear == cat then
             view.confirmClear = nil
@@ -107,6 +98,20 @@ function M.render(model, view)
             view.rerender()
           end
         end }),
+    }
+    if view.confirmClear == cat then
+      table.insert(buttons, ui.button({ key = "clear-no-" .. cat, text = tr("action.cancel"), controlSize = "sm", variant = "ghost",
+        onClick = function()
+          view.confirmClear = nil
+          if view.rerender then
+            view.rerender()
+          end
+        end }))
+    end
+    table.insert(cacheRows, ui.row({ key = "cache-" .. cat, gap = 8, align = "center" }, {
+      uiTree.cell(240, { text = tr("cache." .. cat), fontSize = theme.font.body, color = theme.colors.muted }),
+      uiTree.cell(90, { text = util.humanBytes(totals[cat] or 0), fontSize = theme.font.body }),
+      ui.row({ gap = 6 }, buttons),
     }))
   end
   table.insert(cacheRows, ui.row({ gap = 6 }, {
