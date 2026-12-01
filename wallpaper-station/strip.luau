@@ -22,35 +22,39 @@ local st = { selected = 1, start = 1 }
 local model
 local render
 
+local followOpen
 model = modelLib.new("strip:" .. OUTPUT, function(key)
+  if key == "open_request" and followOpen then
+    followOpen()
+  end
   if key == "reset" then
     st.selected, st.start = 1, 1
   end
   render()
 end)
+followOpen = common.openFollower(model, "strip")
+
+-- Cards fill the row beside the side column exactly: as many as fit at 16:9, then widened
+-- to share the leftover space, so none is clipped and no gap is left at the end.
+local FRAME = 4
 
 local function geometry()
   local W = common.screenSize(model, OUTPUT, 1920, 1080)
   local imgH = HEIGHT - PAD * 2 - 8
-  local cardW = math.floor(imgH * 16 / 9)
-  local fit = math.floor((W - SIDE_W - PAD * 3 + GAP) / (cardW + GAP))
-  -- One card short of the computed fit: the side column can end up wider than SIDE_W, and
-  -- the card that no longer fits is clipped, which hid the selection when it was last.
-  local visible = math.max(1, fit > 2 and fit - 1 or fit)
-  return W, cardW, imgH, visible
+  local rowW = W - PAD * 3 - SIDE_W
+  local minW = math.floor(imgH * 16 / 9)
+  local visible = math.max(1, math.floor((rowW + GAP) / (minW + GAP)))
+  local cardW = math.floor((rowW - GAP * (visible - 1)) / visible)
+  return W, cardW, imgH, visible, rowW
 end
 
 local function selectedCard()
   return model.cardAt(st.selected)
 end
 
--- Moves the visible run of cards so it contains the selection.
+-- Keeps the selection in the middle of the visible run, except near either end of the list.
 local function follow(visible)
-  if st.selected < st.start then
-    st.start = st.selected
-  elseif st.selected >= st.start + visible then
-    st.start = st.selected - visible + 1
-  end
+  st.start = st.selected - math.floor((visible - 1) / 2)
   st.start = util.clamp(st.start, 1, math.max(1, model.total - visible + 1))
 end
 
@@ -81,7 +85,7 @@ local function guarded(fn)
 end
 
 render = guarded(function()
-  local W, cardW, imgH, visible = geometry()
+  local W, cardW, imgH, visible, rowW = geometry()
   -- Checked on every render, so the selection stays in view whatever moved it.
   follow(visible)
   local first, last = virtual.stripWindow(st.start - 1, visible, model.total, 0)
@@ -95,11 +99,13 @@ render = guarded(function()
       local c = model.cardAt(i)
       local index = i
       local sel = index == st.selected
+      -- The highlight is a frame around the image, not a border under it: an image the size
+      -- of its box covers the box's border.
       table.insert(cells, ui.column({
-        key = "s-" .. (c and c.id or tostring(i)), width = cardW, height = imgH, radius = theme.radius(10),
-        border = sel and theme.accent() or nil, borderWidth = sel and 3 or 0,
+        key = "s-" .. (c and c.id or tostring(i)), width = cardW, height = imgH, radius = theme.radius(12),
+        padding = FRAME, fill = sel and theme.accent() or nil,
       }, {
-        cardUi.picture(c, cardW, imgH, theme.radius(10), function()
+        cardUi.picture(c, cardW - FRAME * 2, imgH - FRAME * 2, theme.radius(9), function()
           if sel and c then
             model.apply(c)
           else
@@ -110,7 +116,7 @@ render = guarded(function()
     end
   end
   local c = selectedCard()
-  local side = ui.column({ width = SIDE_W, gap = 8 }, {
+  local side = ui.column({ width = SIDE_W, gap = 8, clip = true }, {
     ui.row({ gap = 6, align = "center" }, {
       common.search(model, selectedCard, SIDE_W - 40, function(dir)
         select(st.selected + dir)
@@ -140,7 +146,7 @@ render = guarded(function()
   })
   show(ui.row({ width = W, height = HEIGHT, padding = PAD, gap = PAD, align = "center", fill = theme.colors.surface .. "/0.94" }, {
     side,
-    ui.row({ gap = GAP, flexGrow = 1, align = "center", clip = true }, cells),
+    ui.row({ width = rowW, gap = GAP, align = "center", clip = true }, cells),
   }))
 end)
 

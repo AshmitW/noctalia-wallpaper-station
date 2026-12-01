@@ -173,10 +173,19 @@ T.test("the strip keeps the selected card in view while browsing", function()
   local _, strip = boot(40, "strip")
   for step = 1, 25 do
     layerSearch(stub.lastTree).props.onChange(".")
-    local selected = stub.find(stub.lastTree, function(n)
-      return n.props.borderWidth == 3
-    end)[1]
-    T.ok(selected ~= nil, "selected card rendered after " .. step .. " steps")
+    local cards = nodes(stub.lastTree, "s-" .. LIB)
+    local at
+    for i, c in ipairs(cards) do
+      if c.props.fill ~= nil then
+        at = i
+      end
+    end
+    T.ok(at ~= nil, "selected card framed after " .. step .. " steps")
+    -- Centred once the selection is past the first half of the run, until the list ends.
+    local sel = step + 1
+    if sel > #cards and sel <= 40 - #cards then
+      T.eq(at, math.floor((#cards - 1) / 2) + 1, "selection centred after " .. step .. " steps")
+    end
   end
   T.ok(strip ~= nil)
 end)
