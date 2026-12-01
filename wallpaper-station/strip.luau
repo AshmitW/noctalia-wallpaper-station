@@ -33,7 +33,10 @@ local function geometry()
   local W = common.screenSize(model, OUTPUT, 1920, 1080)
   local imgH = HEIGHT - PAD * 2 - 8
   local cardW = math.floor(imgH * 16 / 9)
-  local visible = math.max(1, math.floor((W - SIDE_W - PAD * 3 + GAP) / (cardW + GAP)))
+  local fit = math.floor((W - SIDE_W - PAD * 3 + GAP) / (cardW + GAP))
+  -- One card short of the computed fit: the side column can end up wider than SIDE_W, and
+  -- the card that no longer fits is clipped, which hid the selection when it was last.
+  local visible = math.max(1, fit > 2 and fit - 1 or fit)
   return W, cardW, imgH, visible
 end
 
@@ -41,18 +44,21 @@ local function selectedCard()
   return model.cardAt(st.selected)
 end
 
--- Keeps the selection inside the visible run of cards.
-local function select(i)
-  if model.total == 0 then
-    return
-  end
-  local _, _, _, visible = geometry()
-  st.selected = util.clamp(i, 1, model.total)
+-- Moves the visible run of cards so it contains the selection.
+local function follow(visible)
   if st.selected < st.start then
     st.start = st.selected
   elseif st.selected >= st.start + visible then
     st.start = st.selected - visible + 1
   end
+  st.start = util.clamp(st.start, 1, math.max(1, model.total - visible + 1))
+end
+
+local function select(i)
+  if model.total == 0 then
+    return
+  end
+  st.selected = util.clamp(i, 1, model.total)
   render()
 end
 
@@ -76,6 +82,8 @@ end
 
 render = guarded(function()
   local W, cardW, imgH, visible = geometry()
+  -- Checked on every render, so the selection stays in view whatever moved it.
+  follow(visible)
   local first, last = virtual.stripWindow(st.start - 1, visible, model.total, 0)
   model.request(math.max(0, first - 1 - visible), visible * 3)
   local cells = {}

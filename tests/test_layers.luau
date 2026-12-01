@@ -18,6 +18,10 @@ local function boot(n, layout)
   seed(n)
   stub.commands = { find = true, ffmpeg = true, ffprobe = true }
   local coreEnv = T.entry("core.luau")
+  -- Layout tests: let each query job finish in its first slice (test_budget covers slicing).
+  coreEnv.wallpaperStation.jobs.sliceSteps = math.huge
+  coreEnv.wallpaperStation.jobs.deferWithinMs = -1
+  coreEnv.wallpaperStation.jobs.drain()
   coreEnv.wallpaperStation.publishStatus()
   local env = T.entry(layout .. ".luau", stub.entryGlobals("layer"))
   return coreEnv.wallpaperStation, env
@@ -163,6 +167,18 @@ T.test("strip pages to keep the selection visible", function()
     end
   end
   T.ok(found, "selected card visible")
+end)
+
+T.test("the strip keeps the selected card in view while browsing", function()
+  local _, strip = boot(40, "strip")
+  for step = 1, 25 do
+    layerSearch(stub.lastTree).props.onChange(".")
+    local selected = stub.find(stub.lastTree, function(n)
+      return n.props.borderWidth == 3
+    end)[1]
+    T.ok(selected ~= nil, "selected card rendered after " .. step .. " steps")
+  end
+  T.ok(strip ~= nil)
 end)
 
 T.test("layer close button closes through core", function()
