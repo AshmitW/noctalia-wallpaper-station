@@ -712,4 +712,9 @@ function onClose()
   panel.setWantsSecondTicks(false)
   model.send("ui-closed", { layout = "grid" })
   model.persist()
+  -- Noctalia keeps a closed panel's last tree and can lay it out again later (an output
+  -- added, the plugin list changed), asking for its images again; by then a Clear or a
+  -- removed cache may have deleted them, and a failed path stays failed for the shell's
+  -- life. Leave an empty tree behind instead.
+  pcall(show, ui.column({ key = "closed", flexGrow = 1 }, {}))
 end

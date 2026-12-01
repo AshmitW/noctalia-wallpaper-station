@@ -265,6 +265,8 @@ end
 
 function onExit()
   model.send("ui-closed", { layout = "deck" })
+  -- No image paths left in a tree Noctalia may lay out again later (see grid onClose).
+  pcall(show, ui.column({ key = "closed", flexGrow = 1 }, {}))
 end
 
 requestAround()

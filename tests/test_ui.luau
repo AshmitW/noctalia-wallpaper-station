@@ -1479,3 +1479,14 @@ T.test("P1: after a cache Clear and an output change, no rendered image points a
   T.eq(missingImages(stub.lastTree), {}, "once thumbnails download again")
   T.ok(#stub.find(stub.lastTree, function(x) return x.type == "image" end) > 0, "and they show again")
 end)
+
+T.test("P1: a closed grid leaves no image paths in the tree Noctalia keeps", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  T.ok(#stub.find(stub.lastTree, function(n) return n.type == "image" end) > 0, "images while open")
+  grid.onClose()
+  T.eq(#stub.find(stub.lastTree, function(n) return n.type == "image" end), 0, "none after close")
+end)

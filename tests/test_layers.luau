@@ -249,3 +249,12 @@ T.test("the strip's side column fits its height: four rows, the hint is the sear
   T.eq(#side.children, 4)
   T.eq(layerSearch(stub.lastTree).props.placeholder, "layer.search_browse")
 end)
+
+T.test("P1: an exiting layer leaves no image paths behind", function()
+  for _, layout in ipairs({ "deck", "gallery", "strip" }) do
+    local _, env = boot(10, layout)
+    T.ok(#stub.find(stub.lastTree, function(n) return n.type == "image" end) > 0, layout .. " shows images")
+    env.onExit()
+    T.eq(#stub.find(stub.lastTree, function(n) return n.type == "image" end), 0, layout .. " leaves none")
+  end
+end)
