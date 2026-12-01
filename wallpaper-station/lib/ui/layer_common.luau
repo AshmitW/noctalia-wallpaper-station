@@ -75,7 +75,8 @@ function M.search(model, getSelected, width, onStep)
     -- A new key clears the field after a browse key and focuses it again.
     key = "layer-search-" .. searchSeq,
     value = model.query.text,
-    placeholder = model.query.tab == "wallhaven" and tr("search.wallhaven") or tr("search.local"),
+    -- The browse keys only work in an empty field, which is when the placeholder shows.
+    placeholder = tr("layer.search_browse"),
     controlSize = "sm",
     focus = true,
     width = width,

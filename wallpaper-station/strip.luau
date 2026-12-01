@@ -116,15 +116,16 @@ render = guarded(function()
     end
   end
   local c = selectedCard()
-  local side = ui.column({ width = SIDE_W, gap = 8, clip = true }, {
+  -- Four rows that fit the strip's height: search, buttons with the tab name, the card
+  -- name, the scrubber. The browse-key hint is the search placeholder.
+  local side = ui.column({ width = SIDE_W, gap = 6, clip = true, justify = "center" }, {
     ui.row({ gap = 6, align = "center" }, {
       common.search(model, selectedCard, SIDE_W - 40, function(dir)
         select(st.selected + dir)
       end),
       common.closeButton(model, "strip"),
     }),
-    ui.label({ text = c and c.name or "", fontSize = theme.font.small, maxLines = 1 }),
-    ui.row({ gap = 4 }, {
+    ui.row({ gap = 4, align = "center" }, {
       ui.button({ key = "b-strip-1", glyph = "chevron-left", variant = "ghost", controlSize = "sm", tooltip = tr("layer.prev_card"), onClick = function()
         select(st.selected - 1)
       end }),
@@ -140,7 +141,7 @@ render = guarded(function()
       -- Which tab the strip shows (the button above cycles it).
       ui.label({ key = "strip-tab", text = tr("tab." .. tostring(model.query.tab)), fontSize = theme.font.small, color = theme.colors.muted }),
     }),
-    ui.label({ text = tr("layer.strip_hint"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 2 }),
+    ui.label({ text = c and c.name or "", fontSize = theme.font.small, maxLines = 1, maxWidth = SIDE_W }),
     common.scrubber(model, st.selected, function(v)
       if v ~= st.selected then
         select(v)

@@ -240,3 +240,12 @@ T.test("deck: the preview closes from the keyboard, and favorite and pick show t
   T.eq(button("pin").props.variant, "secondary")
   T.ok(core ~= nil)
 end)
+
+T.test("the strip's side column fits its height: four rows, the hint is the search placeholder", function()
+  boot(10, "strip")
+  local side = stub.find(stub.lastTree, function(n)
+    return n.type == "column" and n.props.width == 260
+  end)[1]
+  T.eq(#side.children, 4)
+  T.eq(layerSearch(stub.lastTree).props.placeholder, "layer.search_browse")
+end)

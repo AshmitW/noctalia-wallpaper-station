@@ -665,12 +665,12 @@
     "scroll_value": "Next or previous"
   },
   "layer": {
-    "keys_hint": "Type to search · Enter applies · in an empty field: . or > next, , or < previous · Tab to × and Enter closes",
+    "keys_hint": "Enter applies · Tab to × and Enter closes",
     "next_tab": "Next tab",
     "prev_card": "Previous card",
     "next_card": "Next card",
     "peek_close": "Press Enter or type any key to close the preview",
-    "strip_hint": "Empty field: . next, , previous · Tab to × and Enter to close"
+    "search_browse": "Search · . next , previous"
   },
   "convert": {
     "title": "Convert video to GIF",
