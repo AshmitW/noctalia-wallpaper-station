@@ -186,7 +186,9 @@ render = guarded(function()
       common.hint(),
     }),
   }))
-  table.insert(header, toolbar.statusLine(model))
+  table.insert(header, toolbar.statusLine(model, function()
+    model.send("open", { layout = "grid", tab = "status" })
+  end))
   show(ui.column({ width = W, height = H, padding = PAD, gap = 12, fill = theme.colors.surface }, header))
 end)
 

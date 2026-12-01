@@ -222,3 +222,21 @@ T.test("a layer opens with an empty field even when the grid has search text, an
   T.eq(core.state.data.ui.query.texts["local"], "img01", "the grid's Local text is kept, not overwritten by the layer")
   T.eq(core.state.data.ui.query.texts.wallhaven, "lake")
 end)
+
+T.test("deck: the preview closes from the keyboard, and favorite and pick show their state", function()
+  local core = boot(5, "deck")
+  local function button(glyph)
+    return stub.find(stub.lastTree, function(n)
+      return n.type == "button" and n.props.glyph == glyph
+    end)[1]
+  end
+  button("maximize").props.onClick()
+  local field = stub.byKey(stub.lastTree, "peek-close")
+  T.ok(field ~= nil and field.props.focus == true, "a focused field takes the keyboard in the preview")
+  field.props.onSubmit("")
+  T.eq(stub.byKey(stub.lastTree, "peek-close"), nil, "Enter closes the preview")
+  button("pin").props.onClick()
+  T.eq(button("pin").props.tooltip, "action.unpick")
+  T.eq(button("pin").props.variant, "secondary")
+  T.ok(core ~= nil)
+end)

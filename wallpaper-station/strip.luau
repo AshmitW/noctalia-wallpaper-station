@@ -125,19 +125,22 @@ render = guarded(function()
     }),
     ui.label({ text = c and c.name or "", fontSize = theme.font.small, maxLines = 1 }),
     ui.row({ gap = 4 }, {
-      ui.button({ glyph = "chevron-left", variant = "ghost", controlSize = "sm", tooltip = tr("action.prev"), onClick = function()
+      ui.button({ glyph = "chevron-left", variant = "ghost", controlSize = "sm", tooltip = tr("layer.prev_card"), onClick = function()
         select(st.selected - 1)
       end }),
       ui.button({ glyph = "check", variant = "primary", controlSize = "sm", tooltip = tr("action.apply"), enabled = c ~= nil, onClick = function()
         model.apply(c)
       end }),
-      ui.button({ glyph = "chevron-right", variant = "ghost", controlSize = "sm", tooltip = tr("action.next"), onClick = function()
+      ui.button({ glyph = "chevron-right", variant = "ghost", controlSize = "sm", tooltip = tr("layer.next_card"), onClick = function()
         select(st.selected + 1)
       end }),
       ui.button({ glyph = "layout-grid", variant = "ghost", controlSize = "sm", tooltip = tr("layer.next_tab"), onClick = function()
         model.cycleTab(1)
       end }),
+      -- Which tab the strip shows (the button above cycles it).
+      ui.label({ key = "strip-tab", text = tr("tab." .. tostring(model.query.tab)), fontSize = theme.font.small, color = theme.colors.muted }),
     }),
+    ui.label({ text = tr("layer.strip_hint"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 2 }),
     common.scrubber(model, st.selected, function(v)
       if v ~= st.selected then
         select(v)

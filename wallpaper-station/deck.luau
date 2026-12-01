@@ -147,17 +147,19 @@ end
 local function actionsRow()
   local c = selectedCard()
   return ui.row({ gap = 8, justify = "center", align = "center" }, {
-    ui.button({ glyph = "chevron-left", variant = "ghost", tooltip = tr("action.prev"), onClick = function()
+    ui.button({ glyph = "chevron-left", variant = "ghost", tooltip = tr("layer.prev_card"), onClick = function()
       select(st.selected - 1)
     end }),
     ui.button({ text = tr("action.apply"), glyph = "check", variant = "primary", enabled = c ~= nil, onClick = function()
       model.apply(c)
     end }),
-    ui.button({ glyph = c and c.fav and "heart-filled" or "heart", variant = "ghost", tooltip = tr("action.favorite"), enabled = c ~= nil, onClick = function()
+    ui.button({ glyph = c and c.fav and "heart-filled" or "heart", variant = c and c.fav and "secondary" or "ghost",
+      tooltip = (c and c.fav) and tr("action.unfavorite") or tr("action.favorite"), enabled = c ~= nil, onClick = function()
       model.favorite(c)
       render()
     end }),
-    ui.button({ glyph = "pin", variant = "ghost", tooltip = tr("action.pick"), enabled = c ~= nil, onClick = function()
+    ui.button({ glyph = "pin", variant = c and c.pick and "secondary" or "ghost",
+      tooltip = (c and c.pick) and tr("action.unpick") or tr("action.pick"), enabled = c ~= nil, onClick = function()
       model.pick(c)
       render()
     end }),
@@ -165,7 +167,7 @@ local function actionsRow()
       st.peek = true
       render()
     end }),
-    ui.button({ glyph = "chevron-right", variant = "ghost", tooltip = tr("action.next"), onClick = function()
+    ui.button({ glyph = "chevron-right", variant = "ghost", tooltip = tr("layer.next_card"), onClick = function()
       select(st.selected + 1)
     end }),
   })
@@ -199,7 +201,17 @@ render = guarded(function()
         st.peek = false
         render()
       end }, {
-      ui.image({ key = "peek", path = c.path or c.thumb, width = W, height = H, fit = "contain" }),
+      ui.image({ key = "peek", path = c.path or c.thumb, width = W, height = H - 48, fit = "contain" }),
+      -- Layers get no key events: this focused field is the keyboard way out of the preview.
+      ui.input({ key = "peek-close", value = "", placeholder = tr("layer.peek_close"), focus = true, width = 360, controlSize = "sm",
+        onChange = function()
+          st.peek = false
+          render()
+        end,
+        onSubmit = function()
+          st.peek = false
+          render()
+        end }),
     }))
     return
   end
