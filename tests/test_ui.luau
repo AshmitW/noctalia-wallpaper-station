@@ -200,6 +200,21 @@ T.test("a convert request sent before the grid opens shows the converter on open
   end), 0, "a handled request does not reopen the dialog")
 end)
 
+T.test("the preview image has its own key and loads the full image, not the grid thumbnail", function()
+  local core, grid = bootBoth(30, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  local tree = stub.lastTree
+  local pv = stub.find(tree, function(n)
+    return n.type == "image" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 7) == "pv-img-"
+  end)[1]
+  T.ok(pv ~= nil, "preview image present")
+  T.eq(pv.props.path, "/home/test/Pictures/Wallpapers/img001.jpg")
+  T.ok(stub.byKey(tree, "pv-frame").props.fill ~= nil, "placeholder fill behind it")
+end)
+
 T.test("scrolling moves the window and keeps total height", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true

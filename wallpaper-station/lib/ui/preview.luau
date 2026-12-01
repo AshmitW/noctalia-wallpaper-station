@@ -91,6 +91,22 @@ function M.menuItems(model, c)
 end
 
 -- width: pane width; onAction(id, output) optional override.
+-- The preview loads the full image when it is on disk instead of the grid's thumbnail, under
+-- its own key, so it does not share a texture with a grid card that scrolls out of the
+-- window (the preview turned black after scrolling). The fill shows while it loads.
+function M.picture(c, width, height)
+  local path = c.thumb
+  if c.path and not c.gif and noctalia.fileExists(c.path) then
+    path = c.path
+  end
+  if path == nil then
+    return card.picture(c, width, height, theme.radius(8))
+  end
+  return ui.column({ key = "pv-frame", width = width, height = height, radius = theme.radius(8), fill = c.color or theme.colors.raised }, {
+    ui.image({ key = "pv-img-" .. c.id, path = path, width = width, height = height, radius = theme.radius(8), fit = "cover" }),
+  })
+end
+
 function M.pane(model, c, opts)
   local width = opts.width
   local imgW = width - 24
@@ -104,7 +120,7 @@ function M.pane(model, c, opts)
   model.loadDetails(c)
   local details = model.details[c.id]
   local children = {
-    card.picture(c, imgW, imgH, theme.radius(8)),
+    M.picture(c, imgW, imgH),
     ui.label({ text = c.name or "", fontSize = theme.font.title, fontWeight = "bold", maxLines = 2 }),
   }
   if c.width and c.height then
