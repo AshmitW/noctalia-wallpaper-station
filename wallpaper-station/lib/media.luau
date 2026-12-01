@@ -577,7 +577,9 @@ function M.extend(core, h)
           return
         end
         noctalia.notify(tr("notify.crop_saved"), name)
-        core.station.applyItem(core.localRef(dest), c.output)
+        local ref = core.localRef(dest)
+        ref.width, ref.height = c.outW, c.outH
+        core.station.applyItem(ref, c.output)
         core.timers.after(3000, function()
           core.rescan()
         end, "rescan-after-keep")

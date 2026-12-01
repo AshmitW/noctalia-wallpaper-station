@@ -957,3 +957,29 @@ T.test("rotation folders: added ones can be removed, configured ones point to se
   end
   T.eq(#core.state.data.extraFolders, 0)
 end)
+
+T.test("History cards for files outside the library get a size and a thumbnail", function()
+  local core, grid, coreEnv = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  local crop = "/home/test/Pictures/Wallhaven/big-crop-2560x1440.png"
+  stub.fs[crop] = { content = "png" }
+  local ref = core.localRef(crop)
+  ref.width, ref.height = 2560, 1440
+  core.station.applyItem(ref, "DP-6")
+  stub.flush()
+  grid.onOpen("history")
+  stub.flush()
+  stub.advance(300)
+  coreEnv.update()
+  stub.flush()
+  local card = stub.state["result:grid"].items[1]
+  T.eq(card.path, crop)
+  T.eq({ card.width, card.height }, { 2560, 1440 })
+  local thumbRun = false
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "ffmpeg" and table.concat(e.a, " "):find(crop, 1, true) then
+      thumbRun = true
+    end
+  end
+  T.ok(thumbRun, "a thumbnail is made for it")
+end)

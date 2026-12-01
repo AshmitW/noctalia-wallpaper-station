@@ -612,6 +612,26 @@ function M.new(opts)
     return self.byPath[path]
   end
 
+  -- Files shown in History, Favorites or Picks that live outside the library folders (a
+  -- crop saved to the save folder, a kept download): tracked here so their cards still get
+  -- a thumbnail and a size. Not saved; the thumbnail file itself is reused next time.
+  self.extras = {}
+  function self.extraItem(path)
+    if type(path) ~= "string" or self.byPath[path] then
+      return self.byPath[path]
+    end
+    local it = self.extras[path]
+    if it == nil then
+      local info = noctalia.fileInfo(path)
+      if info == nil or info.isDir then
+        return nil
+      end
+      it = { path = path, mtime = info.mtime, size = info.size, gif = util.isGif(path) }
+      self.extras[path] = it
+    end
+    return it
+  end
+
   return self
 end
 

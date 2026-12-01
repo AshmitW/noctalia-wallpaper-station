@@ -142,8 +142,10 @@ function M.new(core)
     for _, c in ipairs(cards) do
       step(60)
       if c.kind == "local" then
-        local item = core.library.get(c.path)
+        local item = core.library.get(c.path) or core.library.extraItem(c.path)
         if item then
+          c.width = c.width or item.width
+          c.height = c.height or item.height
           if item.thumb and noctalia.fileExists(item.thumb) then
             c.thumb = item.thumb
           else
