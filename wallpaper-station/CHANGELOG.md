@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+- No more black flash when a monitor switches between a still and a GIF: awww draws the same still underneath while Noctalia fades in or out.
+- GIFs animate again after a fullscreen pause. awww 0.12.1 cannot resume, so the plugin restarts awww and redraws them; pausing GIFs while fullscreen is now off by default.
+- The grid fills the whole panel, starts at the top on open and on tab changes, and no longer shows blank areas on the Wallhaven tab.
+- Applying a still always shows Noctalia's wallpaper, including on a monitor another tool left hidden.
+- GIFs that already match a monitor are used as they are instead of being copied; copies replace the original without a second transition, and the cache is pruned after each copy.
+- Converter estimates: GIF size is shown as a range calibrated on real footage, and awww memory is estimated per monitor at the monitor's size.
+- The `convert` verb opens the converter dialog even when the grid was closed; `apply` and `convert` accept unquoted paths with spaces.
+- The self-test warns about other wallpaper tools (another awww namespace, swww, hyprpaper, swaybg, mpvpaper); the Status screen refreshes the awww check and shows when the self-test last ran.
+- Gallery columns no longer run under the preview; deck and gallery backdrops are opaque; the preview image no longer turns black after scrolling.
+- `next` with empty rotation queues applies a Wallhaven pick as soon as it downloads.
+- Debug logging records each apply, handover step, pause change and rotation decision.
+
 ## 0.4.1
 
 - Disabling the plugin no longer leaves monitors without a wallpaper; awww keeps drawing and the new `restore` verb hands back explicitly.
