@@ -17,12 +17,19 @@ local tr = util.tr
 local PANEL_W, PANEL_H = 1068, 728
 local PREVIEW_W = 300
 local GAP = 10
+-- The grid never gets taller than the panel, so rendering rows for the full panel height
+-- always fills the visible area whatever the header takes. Page keys use the grid's
+-- usual share of it.
+local VIEWPORT = PANEL_H
+local PAGE_VIEWPORT = PANEL_H - 200
+local CONVERT_REQUEST_MAX_AGE_MS = 10000
 
 local ui_ = {
   screen = "browse",
   selected = 1,
   scrollOffset = 0,
-  viewport = 520,
+  -- Bumped whenever the scroll container must start again at the top, so its key changes.
+  scrollSeq = 0,
   reveal = nil,
   revealSeq = 0,
   showPreview = true,
@@ -39,6 +46,25 @@ local model
 local function render() end
 
 local handledSeq = 0
+local handledConvertSeq = 0
+
+local function resetScroll()
+  ui_.scrollOffset = 0
+  ui_.scrollSeq = ui_.scrollSeq + 1
+end
+
+-- A request can arrive before the grid exists (the `convert` verb opens it), so this also
+-- runs on open; the age check keeps an old request from reopening the dialog later.
+local function handleConvertRequest()
+  local req = model and model.data.convert_request
+  if type(req) ~= "table" or (req.seq or 0) <= handledConvertSeq then
+    return
+  end
+  handledConvertSeq = req.seq or 0
+  if req.at == nil or noctalia.nowMs() - req.at <= CONVERT_REQUEST_MAX_AGE_MS then
+    ui_.dialog = "convert"
+  end
+end
 -- `open` from IPC or a layer can name a tab or the rotation/status screen.
 local function handleOpenRequest()
   local req = model and model.data.open_request
@@ -58,7 +84,7 @@ model = modelLib.new("grid", function(key)
   if key == "open_request" then
     handleOpenRequest()
   elseif key == "convert_request" then
-    ui_.dialog = "convert"
+    handleConvertRequest()
   elseif key == "crop" then
     local c = model.data.crop
     if type(c) == "table" and c.active then
@@ -66,6 +92,9 @@ model = modelLib.new("grid", function(key)
     elseif ui_.dialog == "crop" then
       ui_.dialog = nil
     end
+  end
+  if key == "reset" then
+    resetScroll()
   end
   if key == "result" or key == "reset" then
     ui_.selected = math.max(1, math.min(ui_.selected, math.max(1, model.total)))
@@ -101,7 +130,7 @@ end
 local function requestVisible()
   local cols, _, rowH = layout()
   local rows = virtual.rowCount(math.max(model.total, 1), cols)
-  local first, last = virtual.window(ui_.scrollOffset, ui_.viewport, rowH, math.max(rows, 1), 1)
+  local first, last = virtual.window(ui_.scrollOffset, VIEWPORT, rowH, math.max(rows, 1), 1)
   local a = (first - 1) * cols
   local count = (last - first + 2) * cols
   model.request(a, count)
@@ -122,8 +151,8 @@ local function select(i, viaKeyboard)
     local cols, _, rowH = layout()
     local selRow = math.floor((ui_.selected - 1) / cols) + 1
     local top = (selRow - 1) * rowH
-    if top < ui_.scrollOffset or top + rowH > ui_.scrollOffset + ui_.viewport then
-      ui_.scrollOffset = math.max(0, top - math.floor(ui_.viewport / 2))
+    if top < ui_.scrollOffset or top + rowH > ui_.scrollOffset + PAGE_VIEWPORT then
+      ui_.scrollOffset = math.max(0, top - math.floor(PAGE_VIEWPORT / 2))
     end
     reveal()
   end
@@ -219,24 +248,20 @@ local function gridNode()
     }))
   end
   return ui.scroll({
-    key = "grid-scroll",
+    key = "grid-scroll-" .. ui_.scrollSeq,
     flexGrow = 1,
     gap = 0,
     revealKey = ui_.reveal,
     onScroll = function(offset, maxOffset)
       local off = tonumber(offset) or 0
       local max = tonumber(maxOffset) or 0
-      local content = rows * rowH
-      if max > 0 and content > max then
-        ui_.viewport = content - max
-      end
-      local oldFirst = virtual.window(ui_.scrollOffset, ui_.viewport, rowH, rows, 1)
+      local oldFirst, oldLast = virtual.window(ui_.scrollOffset, VIEWPORT, rowH, rows, 1)
       ui_.scrollOffset = off
-      local newFirst = virtual.window(off, ui_.viewport, rowH, rows, 1)
+      local newFirst, newLast = virtual.window(off, VIEWPORT, rowH, rows, 1)
       if model.query.tab == "wallhaven" and model.hasMore and max > 0 and off >= max - rowH then
         model.request(model.total, cols * 2, true)
       end
-      if newFirst ~= oldFirst then
+      if newFirst ~= oldFirst or newLast ~= oldLast then
         render()
       end
     end,
@@ -398,7 +423,7 @@ function onKey(chord, pressed)
   local dir = KEYMAP[chord]
   if dir then
     local cols, _, rowH = layout()
-    local pageRows = math.max(1, math.floor(ui_.viewport / rowH))
+    local pageRows = math.max(1, math.floor(PAGE_VIEWPORT / rowH))
     select(virtual.move(ui_.selected, dir, cols, model.total, pageRows), true)
     return
   end
@@ -439,7 +464,10 @@ function onOpen(context)
   ui_.open = true
   ui_.peek = false
   ui_.menu = false
+  -- The host builds a new scroll container at offset 0 on every open.
+  resetScroll()
   handleOpenRequest()
+  handleConvertRequest()
   if type(context) == "string" then
     if util.contains(modelLib.TABS, context) then
       ui_.screen = "browse"

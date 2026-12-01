@@ -104,6 +104,12 @@ local function bootBoth(n, config)
   return coreEnv.wallpaperStation, grid, coreEnv
 end
 
+local function gridScroll(tree)
+  return stub.find(tree, function(n)
+    return n.props and type(n.props.key) == "string" and string.match(n.props.key, "^grid%-scroll%-%d+$") ~= nil
+  end)[1]
+end
+
 local function countRows(tree)
   return #stub.find(tree, function(n)
     return n.props.key and string.match(n.props.key, "^row%-%d+$") ~= nil
@@ -130,12 +136,76 @@ T.test("grid renders only the visible window of a large library", function()
   T.ok(below.props.height > 10000, "spacer stands in for the rest")
 end)
 
+T.test("the first render fills the whole panel height with rows", function()
+  local core, grid = bootBoth(48, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  local tree = stub.lastTree
+  T.eq(stub.byKey(tree, "sp-above").props.height, 0)
+  local rowH = stub.byKey(tree, "row-1").props.height
+  local rows = countRows(tree)
+  T.ok(rows * rowH >= 728, "rows cover the panel: " .. rows .. " x " .. rowH)
+  for r = 1, rows do
+    T.ok(stub.byKey(tree, "row-" .. r) ~= nil, "row " .. r .. " built")
+  end
+end)
+
+T.test("reopening or switching tabs starts the grid at the top again", function()
+  local core, grid = bootBoth(400, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  local scroll = gridScroll(stub.lastTree)
+  local rowH = stub.byKey(stub.lastTree, "row-1").props.height
+  scroll.props.onScroll(tostring(rowH * 60), tostring(rowH * 400))
+  stub.flush()
+  T.ok(stub.byKey(stub.lastTree, "sp-above").props.height > 0)
+  local firstKey = gridScroll(stub.lastTree).props.key
+  grid.onClose()
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "sp-above").props.height, 0, "no stale offset after reopen")
+  T.ok(stub.byKey(stub.lastTree, "row-1") ~= nil)
+  T.ok(gridScroll(stub.lastTree).props.key ~= firstKey, "a fresh scroll container")
+  gridScroll(stub.lastTree).props.onScroll(tostring(rowH * 60), tostring(rowH * 400))
+  stub.flush()
+  grid.onKey("Tab", true)
+  stub.flush()
+  grid.onKey("shift+ISO_Left_Tab", true)
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "sp-above").props.height, 0, "no stale offset after a tab switch")
+end)
+
+T.test("a convert request sent before the grid opens shows the converter on open", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  stub.fs["/home/test/Videos/clip.mp4"] = { content = "v" }
+  core.run({ verb = "convert", args = { path = "/home/test/Videos/clip.mp4" } })
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(#stub.find(stub.lastTree, function(n)
+    return n.type == "slider" and n.props.key == "conv-len"
+  end), 1, "converter dialog shown")
+  grid.onClose()
+  stub.advance(20000)
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(#stub.find(stub.lastTree, function(n)
+    return n.type == "slider" and n.props.key == "conv-len"
+  end), 0, "a handled request does not reopen the dialog")
+end)
+
 T.test("scrolling moves the window and keeps total height", function()
   local core, grid = bootBoth(400, {})
   core.state.data.ui.firstRunDone = true
   core.publishStatus()
   grid.onOpen(nil)
-  local scroll = stub.byKey(stub.lastTree, "grid-scroll")
+  local scroll = gridScroll(stub.lastTree)
   local function total(tree)
     local a = stub.byKey(tree, "sp-above").props.height
     local b = stub.byKey(tree, "sp-below").props.height
@@ -256,7 +326,7 @@ T.test("End jumps to the last item without rendering everything in between", fun
   grid.onKey("End", true)
   local tree = stub.lastTree
   T.ok(countRows(tree) <= 8, "rows rendered: " .. countRows(tree))
-  local scroll = stub.byKey(tree, "grid-scroll")
+  local scroll = gridScroll(tree)
   T.ok(scroll.props.revealKey ~= nil and stub.byKey(tree, scroll.props.revealKey) ~= nil, "reveal target is rendered")
 end)
 
