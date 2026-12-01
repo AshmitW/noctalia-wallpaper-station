@@ -1401,3 +1401,59 @@ T.test("N8: converter sliders fill their column, dropdowns share one width, and 
   local cardNode = stub.find(stub.lastTree, function(n) return n.type == "column" and n.props.width == 760 end)[1]
   T.eq(cardNode.props.align, "stretch")
 end)
+
+-- Every image node in a rendered tree must point at a file that exists and is not empty:
+-- Noctalia remembers a failed path for the life of the shell (report 8, P1).
+local function missingImages(tree)
+  local bad = {}
+  for _, n in ipairs(stub.find(tree, function(x) return x.type == "image" end)) do
+    local f = stub.fs[n.props.path]
+    if f == nil or (f.content or "") == "" then
+      table.insert(bad, tostring(n.props.path))
+    end
+  end
+  return bad
+end
+
+T.test("P1: after a cache Clear and an output change, no rendered image points at a missing file", function()
+  local core, grid, coreEnv = bootBoth(3, { min_resolution = "", ratios = "" })
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = T.fixture("wallhaven/search_toplist.json") }
+  end
+  local function tick(n)
+    for _ = 1, n do
+      stub.flush()
+      stub.advance(250)
+      coreEnv.update()
+      grid.update()
+    end
+  end
+  grid.onOpen("wallhaven")
+  tick(12)
+  T.ok(#stub.find(stub.lastTree, function(x) return x.type == "image" end) > 0, "thumbnails shown")
+  T.eq(missingImages(stub.lastTree), {})
+  -- Clear: the files go, the cards that showed them stay in the panel's memory.
+  local cacheRoot = core.cacheDir()
+  for path in pairs(stub.fs) do
+    if string.sub(path, 1, #cacheRoot) == cacheRoot then
+      stub.fs[path] = nil
+    end
+  end
+  core.run({ verb = "clear-cache", args = { category = "wallhaven" } })
+  grid.update()
+  T.eq(missingImages(stub.lastTree), {}, "right after the Clear")
+  -- A monitor is added: every surface is rebuilt and the grid renders again.
+  table.insert(stub.outputsList, { name = "WSTEST", description = "", width = 1920, height = 1080, x = 4480, y = 0, scale = 2, focused = false })
+  coreEnv.onOutputsChanged()
+  grid.update()
+  T.eq(missingImages(stub.lastTree), {}, "after the output change")
+  grid.onOpen("local")
+  tick(4)
+  T.eq(missingImages(stub.lastTree), {}, "on Local")
+  grid.onOpen("wallhaven")
+  tick(12)
+  T.eq(missingImages(stub.lastTree), {}, "once thumbnails download again")
+  T.ok(#stub.find(stub.lastTree, function(x) return x.type == "image" end) > 0, "and they show again")
+end)

@@ -113,7 +113,7 @@ end
 -- window (the preview turned black after scrolling). The fill shows while it loads.
 function M.picture(c, width, height)
   local path = card.thumbOf(c)
-  if c.path and not c.gif and noctalia.fileExists(c.path) then
+  if c.path and not c.gif and card.ready(c.path) then
     path = c.path
   end
   if path == nil then

@@ -222,6 +222,8 @@ function M.build(core)
   end
   h["clear-cache"] = function(args)
     core.cache.clear(args.category, core.protectedPaths(), function(n)
+      -- Cards published before the Clear point at deleted files: publish them again.
+      refreshViews()
       noctalia.notify(util.tr("notify.cache_cleared"), util.tr("notify.files_removed", { count = n }))
     end)
   end

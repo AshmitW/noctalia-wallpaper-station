@@ -44,6 +44,8 @@ end
 -- field) and their text is never saved over the grid's.
 function M.new(sender, onChange, opts)
   opts = opts or {}
+  -- UI entries log through the same debug switch as the core.
+  util.configureLog(noctalia.getConfig("debug_logging"), nil)
   local self = {
     sender = sender,
     send = ipc.newSender(sender),

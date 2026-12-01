@@ -39,15 +39,29 @@ function M.thumbOf(card)
   if card == nil then
     return nil
   end
-  if card.thumb then
-    return card.thumb
+  local path = M.ready(card.thumb) or M.ready(card.thumbWant)
+  -- A thumbnail deleted since it was published (a cache Clear) falls back to the placeholder.
+  card.thumb = path
+  return path
+end
+
+-- The only way an image path reaches ui.image: present and non-empty now, at render time.
+-- Noctalia remembers a path that failed to load for the life of the shell, so a path that
+-- is not ready yet must never be handed over, not even once.
+function M.ready(path)
+  if path == nil then
+    return nil
   end
-  if card.thumbWant and util.fileReady(card.thumbWant) then
-    card.thumb = card.thumbWant
-    return card.thumb
+  if util.fileReady(path) then
+    return path
+  end
+  if not M.skipped[path] then
+    M.skipped[path] = true
+    util.debug("render: not showing " .. tostring(path) .. " yet (missing or empty)")
   end
   return nil
 end
+M.skipped = {}
 
 -- An image (or a placeholder while the thumbnail is being made) for a card.
 function M.picture(card, width, height, radius, onClick, tooltip)

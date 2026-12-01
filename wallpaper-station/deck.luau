@@ -194,14 +194,15 @@ end
 render = guarded(function()
   local W, H, centerW, sideW = geometry()
   local c = selectedCard()
-  local backdropPath = c and (c.thumb or c.path)
+  local backdropPath = c and (cardUi.thumbOf(c) or cardUi.ready(c.path))
   if st.peek and c then
     show(ui.column({ width = W, height = H, fill = "#000000", align = "center", justify = "center",
       onClick = function()
         st.peek = false
         render()
       end }, {
-      ui.image({ key = "peek", path = c.path or c.thumb, width = W, height = H - 48, fit = "contain" }),
+      (cardUi.ready(c.path) or cardUi.thumbOf(c)) and ui.image({ key = "peek", path = cardUi.ready(c.path) or cardUi.thumbOf(c), width = W, height = H - 48, fit = "contain" })
+        or ui.box({ key = "peek", width = W, height = H - 48, fill = "scrim" }),
       -- Layers get no key events: this focused field is the keyboard way out of the preview.
       ui.input({ key = "peek-close", value = "", placeholder = tr("layer.peek_close"), focus = true, width = 360, controlSize = "sm",
         onChange = function()

@@ -388,7 +388,7 @@ end
 
 local function peekNode()
   local c = selectedCard()
-  local path = c and (c.path or c.thumb)
+  local path = c and (cardUi.ready(c.path) or cardUi.thumbOf(c))
   return ui.column({ flexGrow = 1, fill = theme.colors.scrim .. "/0.85", radius = theme.radius(12), align = "center", justify = "center", padding = 12, gap = 8,
     onClick = function()
       ui_.peek = false
