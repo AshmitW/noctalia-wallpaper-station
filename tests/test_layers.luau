@@ -23,6 +23,12 @@ local function boot(n, layout)
   return coreEnv.wallpaperStation, env
 end
 
+local function layerSearch(tree)
+  return stub.find(tree, function(n)
+    return n.type == "input" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 13) == "layer-search-"
+  end)[1]
+end
+
 local function nodes(tree, prefix)
   return stub.find(tree, function(n)
     return n.props.key and string.sub(n.props.key, 1, #prefix) == prefix
@@ -38,7 +44,7 @@ T.test("deck shows a few cards with coverflow transforms and the selection on to
   T.ok(string.find(last.props.key, "img001", 1, true) ~= nil, "selected painted last")
   local side = cards[#cards - 1]
   T.ok(side.props.rotation ~= 0 and side.props.scale ~= nil, "side card transformed")
-  T.ok(stub.byKey(tree, "layer-search").props.focus == true, "search takes focus")
+  T.ok(layerSearch(tree).props.focus == true, "search takes focus")
 end)
 
 T.test("deck navigation animates with frame ticks that stop when settled", function()
@@ -65,8 +71,37 @@ T.test("deck: clicking the center card applies, Enter in search applies", functi
   end)[1]
   img.props.onClick()
   T.eq(#stub.calls("setWallpaper"), 2)
-  stub.byKey(stub.lastTree, "layer-search").props.onSubmit("")
+  layerSearch(stub.lastTree).props.onSubmit("")
   T.eq(#stub.calls("setWallpaper"), 4)
+end)
+
+T.test("typing . or , into the empty layer search browses and clears the field", function()
+  for _, layout in ipairs({ "deck", "gallery", "strip" }) do
+    local _, env = boot(12, layout)
+    local before = layerSearch(stub.lastTree).props.key
+    layerSearch(stub.lastTree).props.onChange(".")
+    if env.onFrameTick then
+      for _ = 1, 60 do
+        env.onFrameTick(16)
+      end
+    end
+    local tree = stub.lastTree
+    T.ok(layerSearch(tree).props.key ~= before, layout .. ": a fresh, empty, focused field")
+    T.eq(layerSearch(tree).props.focus, true)
+    layerSearch(tree).props.onChange(",")
+    layerSearch(stub.lastTree).props.onChange(",")
+    T.ok(layerSearch(stub.lastTree) ~= nil)
+  end
+  local _, deck = boot(12, "deck")
+  layerSearch(stub.lastTree).props.onChange(".")
+  layerSearch(stub.lastTree).props.onChange(".")
+  for _ = 1, 120 do
+    deck.onFrameTick(16)
+  end
+  local center = stub.find(stub.lastTree, function(n)
+    return n.props.borderWidth == 3
+  end)[1]
+  T.ok(string.find(center.props.key, "img003", 1, true) ~= nil, "two steps right selects the third card: " .. tostring(center.props.key))
 end)
 
 T.test("deck backdrop sits under the content", function()

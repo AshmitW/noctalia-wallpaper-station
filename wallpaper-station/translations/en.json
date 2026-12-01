@@ -605,7 +605,7 @@
     "next": "Next change"
   },
   "layer": {
-    "keys_hint": "Type to search · Enter applies · Tab moves focus · arrows on the slider browse",
+    "keys_hint": "Type to search · Enter applies · . or > next, , or < previous",
     "next_tab": "Next tab"
   },
   "convert": {

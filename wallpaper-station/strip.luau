@@ -104,7 +104,9 @@ render = guarded(function()
   local c = selectedCard()
   local side = ui.column({ width = SIDE_W, gap = 8 }, {
     ui.row({ gap = 6, align = "center" }, {
-      common.search(model, selectedCard, SIDE_W - 40),
+      common.search(model, selectedCard, SIDE_W - 40, function(dir)
+        select(st.selected + dir)
+      end),
       common.closeButton(model, "strip"),
     }),
     ui.label({ text = c and c.name or "", fontSize = theme.font.small, maxLines = 1 }),

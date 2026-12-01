@@ -203,7 +203,9 @@ render = guarded(function()
     ui.row({ gap = 10, align = "center", padding = 16 }, {
       common.tabChips(model),
       ui.spacer({ flexGrow = 1 }),
-      common.search(model, selectedCard, 320),
+      common.search(model, selectedCard, 320, function(dir)
+        select(st.selected + dir)
+      end),
       common.closeButton(model, "deck"),
     }),
     ui.spacer({ flexGrow = 1 }),

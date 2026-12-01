@@ -46,17 +46,29 @@ function M.tabChips(model, compact)
   return ui.row({ gap = compact and 4 or 6, align = "center" }, row)
 end
 
+-- Layers get no key events (capture_keys and onKey are panel-only), and the search field
+-- owns the keyboard. So typing one of these into the empty field browses instead.
+M.STEP_KEYS = { ["."] = 1, [">"] = 1, [","] = -1, ["<"] = -1 }
+local searchSeq = 0
+
 -- Search field that owns keyboard focus when the layer appears. Enter applies the selection
--- when the text did not change, otherwise it runs the search.
-function M.search(model, getSelected, width)
+-- when the text did not change, otherwise it runs the search. onStep(dir) browses.
+function M.search(model, getSelected, width, onStep)
   return ui.input({
-    key = "layer-search",
+    -- A new key clears the field after a browse key and focuses it again.
+    key = "layer-search-" .. searchSeq,
     value = model.query.text,
     placeholder = model.query.tab == "wallhaven" and tr("search.wallhaven") or tr("search.local"),
     controlSize = "sm",
     focus = true,
     width = width,
     onChange = function(text)
+      local dir = M.STEP_KEYS[text]
+      if dir ~= nil and onStep ~= nil and (model.query.text or "") == "" then
+        searchSeq = searchSeq + 1
+        onStep(dir)
+        return
+      end
       if model.query.tab ~= "wallhaven" then
         model.setText(text)
       end

@@ -157,7 +157,9 @@ render = guarded(function()
         model.send("open", { layout = "grid", tab = "status" })
       end }),
       ui.spacer({ flexGrow = 1 }),
-      common.search(model, selectedCard, 360),
+      common.search(model, selectedCard, 360, function(dir)
+        select(st.selected + dir)
+      end),
       common.closeButton(model, "gallery"),
     }),
   }
