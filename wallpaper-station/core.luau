@@ -70,7 +70,17 @@ local function rendererMode()
   return deps.effectiveRenderer(cfg("renderer"), core.features)
 end
 
+-- Every UI entry watches these keys and renders on each change, and each change is one
+-- event in that entry's bounded queue. While background work runs the status is published
+-- every tick, mostly unchanged: identical values are not published again, so UI queues stay
+-- short and a click is never stuck (or dropped) behind a flood of no-op updates.
+local published = {}
 local function publish(key, value)
+  local text = noctalia.json.encode(value)
+  if text ~= nil and published[key] == text then
+    return
+  end
+  published[key] = text
   noctalia.state.set(key, value)
 end
 
@@ -457,10 +467,30 @@ function onIpc(event, payload)
   runParsed(parsed)
 end
 
+-- Ids of the commands that asked for it, per sender, last few: UI entries re-send anything
+-- not listed in time (see ipc.newChannel).
+local acks = {}
+function core.ackCommand(sender, id)
+  local list = acks[sender] or {}
+  table.insert(list, id)
+  while #list > 16 do
+    table.remove(list, 1)
+  end
+  acks[sender] = list
+  noctalia.state.set("cmd_ack", acks)
+end
+
 local seenCommands, seenOrder = {}, {}
 noctalia.state.watch("cmd", function(cmd)
   local parsed = ipc.parseCommand(cmd)
-  if parsed == nil or parsed.id == nil or seenCommands[parsed.id] then
+  if parsed == nil or parsed.id == nil then
+    return
+  end
+  if seenCommands[parsed.id] then
+    -- A re-send of a command that already ran: its acknowledgement was missed.
+    if type(cmd) == "table" and cmd.ack == true and type(parsed.sender) == "string" then
+      core.ackCommand(parsed.sender, parsed.id)
+    end
     return
   end
   seenCommands[parsed.id] = true
@@ -469,6 +499,9 @@ noctalia.state.watch("cmd", function(cmd)
     seenCommands[table.remove(seenOrder, 1)] = nil
   end
   runParsed(parsed)
+  if type(cmd) == "table" and cmd.ack == true and type(parsed.sender) == "string" then
+    core.ackCommand(parsed.sender, parsed.id)
+  end
 end)
 
 function onChangeNotificationAction(id, refId)

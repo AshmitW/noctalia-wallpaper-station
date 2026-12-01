@@ -655,7 +655,8 @@
     "restored_body": "Noctalia draws the wallpaper on every monitor again; awww is stopped.",
     "collection_added_title": "Collection added to rotation",
     "collection_exists_title": "This collection is already in rotation",
-    "no_such_monitor": "There is no monitor called {name}."
+    "no_such_monitor": "There is no monitor called {name}.",
+    "converting_title": "Converting to GIF"
   },
   "widget": {
     "current": "Current",

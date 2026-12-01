@@ -48,7 +48,7 @@ function M.new(sender, onChange, opts)
   util.configureLog(noctalia.getConfig("debug_logging"), nil)
   local self = {
     sender = sender,
-    send = ipc.newSender(sender),
+    channel = ipc.newChannel(sender),
     data = {},
     query = defaultQuery(),
     cards = {},
@@ -61,11 +61,26 @@ function M.new(sender, onChange, opts)
     details = {},
   }
 
+  self.send = self.channel.send
+
+  -- Unconfirmed commands are re-sent from any event the entry gets (and from tick()).
+  function self.tick()
+    self.channel.retry()
+  end
+
   local function changed(key)
+    self.channel.retry()
     if onChange then
       onChange(key)
     end
   end
+
+  -- Acknowledgements update nothing on screen, so they do not render.
+  noctalia.state.watch("cmd_ack", function(v)
+    if type(v) == "table" then
+      self.channel.acked(v[sender])
+    end
+  end)
 
   for _, k in ipairs(M.KEYS) do
     self.data[k] = noctalia.state.get(k)

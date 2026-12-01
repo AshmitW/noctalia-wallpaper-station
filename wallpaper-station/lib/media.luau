@@ -270,6 +270,10 @@ function M.extend(core, h)
   end
 
   h.convert = function(args)
+    if args.start then
+      h["convert-start"]({ path = args.path })
+      return
+    end
     core.openConverter(util.expand(args.path))
   end
 
@@ -312,13 +316,17 @@ function M.extend(core, h)
     end, 15000)
   end
 
+  -- Every step says what happened: a conversion that silently did not start was a bug the
+  -- tester could not see into (report 9, Q1).
   h["convert-start"] = function(args)
+    util.log("wallpaper-station: convert-start " .. tostring(args.path))
     if not feature("converter") then
+      core.notifyError(tr("notify.convert_failed"), tr("reason.no_ffmpeg"))
       return
     end
     local input = util.expand(util.trim(tostring(args.path or "")))
     if not util.isAbsolute(input) or not noctalia.fileExists(input) then
-      core.notifyError(tr("notify.convert_failed"), tostring(args.path))
+      core.notifyError(tr("notify.convert_failed"), tr("notify.file_missing", { name = tostring(args.path) }))
       return
     end
     local length = util.clamp(tonumber(args.length) or cfg("convert_default_seconds") or 6, 0.5, 60)
@@ -328,9 +336,11 @@ function M.extend(core, h)
     local folder = util.expand(cfg("convert_output_folder") or "~/Pictures/Wallpapers/GIFs")
     local targets = convert.targets(mode, core.outputsList(), args.customWidth or cfg("convert_custom_width"))
     local stem = util.stem(input)
+    noctalia.notify(tr("notify.converting_title"), util.basename(input))
     for _, t in ipairs(targets) do
       local suffix = #targets > 1 and string.format("-%dx%d", t.width, t.height) or ""
       local out = uniquePath(folder, stem, suffix)
+      util.log("wallpaper-station: converting " .. input .. " -> " .. out)
       runner.start({
         kind = "convert", label = util.basename(out), output = out, duration = length, dir = tmpDir("convert-tmp"),
         argvFor = function(part, progress)

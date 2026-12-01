@@ -670,6 +670,7 @@ end
 local CACHE_REFRESH_MS = 10000
 
 function update()
+  model.tick()
   if ui_.open then
     model.send("ui-alive", { layout = "grid", view = currentView() })
     if ui_.screen == "status" and noctalia.nowMs() - (ui_.cacheRefreshAt or 0) > CACHE_REFRESH_MS then

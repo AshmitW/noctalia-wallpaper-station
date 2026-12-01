@@ -171,16 +171,23 @@ M.verbs = {
     target.output = out
     return target
   end,
+  -- convert <file> [start]: opens the converter on it, or with "start" converts right away
+  -- with the default settings.
   convert = function(tokens)
+    local now = false
+    if #tokens >= 2 and tokens[#tokens] == "start" then
+      now = true
+      table.remove(tokens)
+    end
     tokens = joinPath(tokens, false)
     if #tokens ~= 1 then
-      return nil, "usage: convert <file>"
+      return nil, "usage: convert <file> [start]"
     end
     local target, err = M.parseTarget(tokens[1])
     if target == nil or target.kind ~= "file" then
       return nil, err or "convert needs a file path"
     end
-    return { path = target.path }
+    return { path = target.path, start = now or nil }
   end,
   unhide = function(tokens)
     if #tokens == 1 and tokens[1] == "all" then
@@ -237,14 +244,62 @@ function M.dispatch(handlers, parsed)
   return true
 end
 
--- Command sender used by UI entries. Ids only need to be unique per sender.
-function M.newSender(name)
+-- Commands from UI entries travel through one state key, so one can be lost on the way (an
+-- entry's event queue is bounded, and a later write replaces the value). Commands a person
+-- triggered ask for an acknowledgement; the core publishes the ids it ran, and anything not
+-- acknowledged in time is sent again (the core ignores an id it has already run). Chatter
+-- that repeats anyway (heartbeats, queries, state saves) is not tracked.
+M.UNTRACKED = {
+  ["ui-alive"] = true, ["ui-opened"] = true, ["ui-closed"] = true, ["ui-state"] = true, query = true, details = true,
+  ["cache-refresh"] = true, ["selftest-refresh"] = true, ["convert-request-done"] = true, ["crop-move"] = true,
+}
+M.RESEND_MS = 1500
+M.RESEND_TRIES = 3
+
+function M.newChannel(name)
   local seq = 0
   local base = tostring(util.nowMs())
-  return function(verb, args)
-    seq = seq + 1
-    noctalia.state.set("cmd", { id = name .. ":" .. base .. ":" .. seq, sender = name, verb = verb, args = args or {} })
+  local self = { pending = {} }
+  local function write(cmd)
+    noctalia.state.set("cmd", cmd)
   end
+  function self.send(verb, args)
+    seq = seq + 1
+    local cmd = { id = name .. ":" .. base .. ":" .. seq, sender = name, verb = verb, args = args or {} }
+    if not M.UNTRACKED[verb] then
+      cmd.ack = true
+      self.pending[cmd.id] = { cmd = cmd, at = util.nowMs(), tries = 1 }
+    end
+    write(cmd)
+  end
+  -- ids: the ids the core reports as run for this sender.
+  function self.acked(ids)
+    for _, id in ipairs(ids or {}) do
+      self.pending[id] = nil
+    end
+  end
+  function self.retry()
+    local now = util.nowMs()
+    for id, p in pairs(self.pending) do
+      if now - p.at >= M.RESEND_MS then
+        if p.tries >= M.RESEND_TRIES then
+          util.log("wallpaper-station: command " .. tostring(p.cmd.verb) .. " from " .. name .. " was not confirmed by the core")
+          self.pending[id] = nil
+        else
+          p.tries = p.tries + 1
+          p.at = now
+          util.debug("ui: sending " .. tostring(p.cmd.verb) .. " again (try " .. p.tries .. ")")
+          write(p.cmd)
+        end
+      end
+    end
+  end
+  return self
+end
+
+-- Command sender used by UI entries. Ids only need to be unique per sender.
+function M.newSender(name)
+  return M.newChannel(name).send
 end
 
 return M

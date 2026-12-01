@@ -1490,3 +1490,92 @@ T.test("P1: a closed grid leaves no image paths in the tree Noctalia keeps", fun
   grid.onClose()
   T.eq(#stub.find(stub.lastTree, function(n) return n.type == "image" end), 0, "none after close")
 end)
+
+T.test("Q1: the converter's Convert button starts a job through the core", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  stub.commands.ffprobe = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.fs["/home/test/Videos/clip.mp4"] = { content = "v" }
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "ffprobe" then
+      return { exitCode = 0, stdout = '{"streams":[{"width":1280,"height":720,"r_frame_rate":"30/1"}],"format":{"duration":"3.0"}}', stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  core.run({ verb = "convert", args = { path = "/home/test/Videos/clip.mp4" } })
+  stub.flush()
+  stub.flush()
+  local start = stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.text == "action.start" end)[1]
+  T.ok(start ~= nil and start.props.enabled ~= false, "Convert is enabled")
+  -- What the host does with a command: it must survive a JSON round trip.
+  local realSet = noctalia.state.set
+  local sent
+  noctalia.state.set = function(k, v)
+    if k == "cmd" then
+      sent = v
+      v = noctalia.json.decode(noctalia.json.encode(v))
+    end
+    return realSet(k, v)
+  end
+  start.props.onClick()
+  noctalia.state.set = realSet
+  T.ok(sent ~= nil and sent.verb == "convert-start", "the command was sent")
+  local jobs = 0
+  for _ in pairs(core.media.runner.jobs) do
+    jobs = jobs + 1
+  end
+  T.ok(jobs > 0, "a conversion job started")
+end)
+
+T.test("Q1: a UI command lost on the way is sent again and runs once", function()
+  local core, grid, coreEnv = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  -- Drop the next command write, as a full event queue would.
+  local realSet = noctalia.state.set
+  local dropped = 0
+  noctalia.state.set = function(k, v)
+    if k == "cmd" and v.verb == "pick-item" and dropped == 0 then
+      dropped = 1
+      return
+    end
+    return realSet(k, v)
+  end
+  grid.onKey("p", true)
+  T.eq(dropped, 1)
+  T.eq(#core.state.data.picks, 0, "lost")
+  stub.advance(1600)
+  grid.update()
+  noctalia.state.set = realSet
+  T.eq(#core.state.data.picks, 1, "re-sent and run")
+  stub.advance(1600)
+  grid.update()
+  stub.advance(1600)
+  grid.update()
+  T.eq(#core.state.data.picks, 1, "acknowledged: not re-sent again")
+  T.ok(coreEnv ~= nil)
+end)
+
+T.test("Q1: convert <file> start converts right away with the defaults, and says so", function()
+  local core, _, coreEnv = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.refreshDeps()
+  stub.fs["/home/test/Videos/clip.mp4"] = { content = "v" }
+  coreEnv.onIpc("convert", "/home/test/Videos/clip.mp4 start")
+  local jobs = 0
+  for _ in pairs(core.media.runner.jobs) do
+    jobs = jobs + 1
+  end
+  T.ok(jobs > 0, "a job started")
+  local n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.converting_title")
+  coreEnv.onIpc("convert", "/home/test/Videos/missing.mp4 start")
+  local e = stub.calls("notifyError")
+  T.eq(e[#e].a, "notify.convert_failed", "a missing file says so")
+end)
