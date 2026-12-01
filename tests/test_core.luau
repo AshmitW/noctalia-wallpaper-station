@@ -491,3 +491,24 @@ T.test("the freeze setting passes only the fullscreen outputs to the renderer", 
   core.compositor.setState({ any = true, perOutput = { ["DP-6"] = true } })
   T.eq(core.renderer.freezeWanted, {}, "setting off: nothing freezes")
 end)
+
+T.test("Up next gets a head for every monitor before a second entry for any", function()
+  seedLibrary(12)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor", prefetch_count = 2 })
+  settle(env, 100)
+  core.station.queues = {}
+  local order = {}
+  local realPrepare = core.station.prepare
+  core.station.prepare = function(slot, entry)
+    table.insert(order, slot)
+    return realPrepare(slot, entry)
+  end
+  core.station.refill()
+  local function count(slot)
+    return #(core.station.queues[slot] or {})
+  end
+  settle(env, 300)
+  T.eq(#order, 4)
+  T.ok(order[1] ~= order[2], "the first two picks go to different monitors: " .. table.concat(order, ","))
+  T.eq({ count("DP-5"), count("DP-6") }, { 2, 2 })
+end)

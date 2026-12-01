@@ -314,7 +314,28 @@ function M.new(ctx)
     end
   end
 
+  -- A pick can finish the candidate job synchronously, whose callback refills again: that
+  -- nested refill would work on queues the outer one is still filling. It runs after it.
+  local refilling, refillAgain = false, false
+
   function self.refill()
+    if refilling then
+      refillAgain = true
+      return
+    end
+    refilling = true
+    local ok, err = pcall(self.refillNow)
+    refilling = false
+    if refillAgain then
+      refillAgain = false
+      ctx.timers.after(0, self.refill, "refill")
+    end
+    if not ok then
+      error(err, 0)
+    end
+  end
+
+  function self.refillNow()
     if not cfg("rotation_enabled") then
       return
     end
@@ -327,7 +348,8 @@ function M.new(ctx)
         chosen[ref.id] = true
       end
     end
-    for _, slot in ipairs(self.slots()) do
+    local slots = self.slots()
+    for _, slot in ipairs(slots) do
       self.queues[slot] = self.queues[slot] or {}
       local q = self.queues[slot]
       -- Failed picks (a deleted file, a download that failed) do not count toward the target,
@@ -340,26 +362,34 @@ function M.new(ctx)
       for id in pairs(rotation.queueIds(q)) do
         chosen[id] = true
       end
-      local need = rotation.queueNeeds(q, target)
-      for _ = 1, need do
-        -- A pick costs a few thousand Luau steps; the rest of the refill follows next tick.
-        picks = picks + 1
-        if picks > M.PICKS_PER_CALL then
-          ctx.timers.after(0, self.refill, "refill")
-          self.publishQueue()
-          return
-        end
-        local item, why = self.pickFor(slot, chosen)
-        if item == nil then
-          if why == "pending" then
-            -- onCandidatesReady refills once the lists exist.
+    end
+    -- Breadth first: every output gets its next wallpaper before any gets a second one, so
+    -- Up next shows a head per monitor even while the refill is spread over several ticks.
+    local exhausted = {}
+    for depth = 1, target do
+      for _, slot in ipairs(slots) do
+        local q = self.queues[slot]
+        if not exhausted[slot] and rotation.queueNeeds(q, depth) > 0 then
+          -- A pick costs a few thousand Luau steps; the rest of the refill follows next tick.
+          picks = picks + 1
+          if picks > M.PICKS_PER_CALL then
+            ctx.timers.after(0, self.refill, "refill")
             self.publishQueue()
             return
           end
-          break
+          local item, why = self.pickFor(slot, chosen)
+          if item == nil then
+            if why == "pending" then
+              -- onCandidatesReady refills once the lists exist.
+              self.publishQueue()
+              return
+            end
+            exhausted[slot] = true
+          else
+            chosen[item.id] = true
+            self.prepare(slot, rotation.queuePush(q, item))
+          end
         end
-        chosen[item.id] = true
-        self.prepare(slot, rotation.queuePush(q, item))
       end
     end
     self.publishQueue()
