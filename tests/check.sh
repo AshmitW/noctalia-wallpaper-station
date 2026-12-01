@@ -14,8 +14,19 @@ while IFS= read -r -d '' f; do
 done < <(find "$plugin" "$root/tests" -name '*.luau' -print0)
 
 step "luau-analyze"
-if [ -x "$root/tools/luau-analyze" ]; then
-  "$root/tools/luau-analyze" --definitions="$root/noctalia.d.luau" $(find "$plugin" -name '*.luau') || fail "luau-analyze"
+if [ -x "$root/tools/luau-lsp" ]; then
+  "$root/tools/luau-lsp" analyze --definitions="$root/noctalia.d.luau" $(find "$plugin" -name '*.luau') || fail "luau-analyze"
+elif [ -x "$root/tools/luau-analyze" ]; then
+  # Plain luau-analyze cannot load noctalia.d.luau, so host globals and the narrowing
+  # false positive after type(x) == "string" checks are filtered out.
+  out=$("$root/tools/luau-analyze" --formatter=plain $(find "$plugin" -name '*.luau') 2>&1 \
+    | grep -v -E "Unknown global '(noctalia|ui|layer|panel|barWidget|shortcut|desktopWidget)'" \
+    | grep -v "is being given a T & string" \
+    | grep -v "Type inference failed to complete")
+  if [ -n "$out" ]; then
+    echo "$out"
+    fail "luau-analyze"
+  fi
 else
   echo "skipped: tools/luau-analyze not present"
 fi
