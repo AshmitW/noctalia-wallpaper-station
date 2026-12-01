@@ -263,7 +263,7 @@ function M.statusLine(model, onFix, onDismiss)
     table.insert(parts, ui.glyph({ name = "alert-triangle", size = 13, color = theme.colors.error }))
     table.insert(parts, ui.label({ text = tostring(err), fontSize = theme.font.small, color = theme.colors.error, maxLines = 1, maxWidth = 360 }))
     if onFix then
-      table.insert(parts, ui.button({ text = tr("action.details"), controlSize = "sm", variant = "ghost", onClick = onFix }))
+      table.insert(parts, ui.button({ key = "b-toolbar-1", text = tr("action.details"), controlSize = "sm", variant = "ghost", onClick = onFix }))
     end
     table.insert(parts, ui.button({ key = "dismiss-error", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"),
       onClick = onDismiss or function()

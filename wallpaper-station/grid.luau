@@ -428,7 +428,7 @@ local function menuNode()
         end }))
     end
   end
-  table.insert(buttons, ui.button({ text = tr("action.cancel"), variant = "outline", onClick = function()
+  table.insert(buttons, ui.button({ key = "b-grid-1", text = tr("action.cancel"), variant = "outline", onClick = function()
     ui_.menu = false
     render()
   end }))

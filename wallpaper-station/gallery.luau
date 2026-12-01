@@ -155,10 +155,10 @@ render = guarded(function()
   local header = {
     ui.row({ gap = 10, align = "center" }, {
       common.tabChips(model),
-      ui.button({ text = tr("tab.rotation"), glyph = "refresh", controlSize = "sm", variant = "outline", onClick = function()
+      ui.button({ key = "b-gallery-1", text = tr("tab.rotation"), glyph = "refresh", controlSize = "sm", variant = "outline", onClick = function()
         model.send("open", { layout = "grid", tab = "rotation" })
       end }),
-      ui.button({ text = tr("tab.status"), glyph = "info-circle", controlSize = "sm", variant = "outline", onClick = function()
+      ui.button({ key = "b-gallery-2", text = tr("tab.status"), glyph = "info-circle", controlSize = "sm", variant = "outline", onClick = function()
         model.send("open", { layout = "grid", tab = "status" })
       end }),
       ui.spacer({ flexGrow = 1 }),

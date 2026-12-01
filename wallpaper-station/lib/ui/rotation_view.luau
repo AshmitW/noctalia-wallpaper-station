@@ -127,7 +127,7 @@ function M.queueList(model)
       table.insert(rows, ui.row({ key = "q-" .. slot .. i, gap = 8, align = "center" }, {
         ui.label({ text = util.basename(e.path or e.id or ""), flexGrow = 1, maxLines = 1, fontSize = theme.font.body }),
         ui.label({ text = tr("queue." .. tostring(e.state)), fontSize = theme.font.small, color = e.state == "failed" and theme.colors.error or theme.colors.muted }),
-        ui.button({ text = tr("action.skip"), controlSize = "sm", variant = "ghost", tooltip = tr("rotation.skip_tip"), onClick = function()
+        ui.button({ key = "b-rotation_view-1", text = tr("action.skip"), controlSize = "sm", variant = "ghost", tooltip = tr("rotation.skip_tip"), onClick = function()
           model.send("skip-queued", { slot = slot, id = e.id })
         end }),
       }))
@@ -167,7 +167,7 @@ function M.render(model, view)
     enabled = st.canPrev ~= false, tooltip = st.canPrev == false and tr("notify.no_prev_body") or nil, onClick = function()
     model.send("prev", {})
   end }))
-  table.insert(presets, ui.button({ text = tr("action.next"), glyph = "player-skip-forward", controlSize = "sm", variant = "primary", onClick = function()
+  table.insert(presets, ui.button({ key = "b-rotation_view-2", text = tr("action.next"), glyph = "player-skip-forward", controlSize = "sm", variant = "primary", onClick = function()
     model.send("next", {})
   end }))
 
@@ -176,7 +176,7 @@ function M.render(model, view)
   if not st.enabled then
     table.insert(top, ui.row({ gap = 8, align = "center", padding = 8, radius = theme.radius(8), fill = theme.colors.errorBox }, {
       ui.label({ text = tr("rotation.disabled_hint"), color = theme.colors.onErrorBox, flexGrow = 1, fontSize = theme.font.small }),
-      ui.button({ text = tr("action.open_settings"), controlSize = "sm", onClick = function()
+      ui.button({ key = "b-rotation_view-3", text = tr("action.open_settings"), controlSize = "sm", onClick = function()
         noctalia.openSettings()
       end }),
     }))
@@ -224,15 +224,15 @@ function M.render(model, view)
       onSubmit = function(t)
         addFolder(t)
       end }),
-    ui.button({ text = tr("rotation.add_folder"), glyph = "folder-plus", controlSize = "sm", onClick = function()
+    ui.button({ key = "b-rotation_view-4", text = tr("rotation.add_folder"), glyph = "folder-plus", controlSize = "sm", onClick = function()
       addFolder(view.addFolderText or "")
     end }),
-    ui.button({ text = tr("rotation.add_search"), glyph = "search", controlSize = "sm", tooltip = tr("rotation.add_search_tip"), onClick = function()
+    ui.button({ key = "b-rotation_view-5", text = tr("rotation.add_search"), glyph = "search", controlSize = "sm", tooltip = tr("rotation.add_search_tip"), onClick = function()
       -- The Wallhaven tab's own text, whichever tab is showing now.
     local text = model.query.tab == "wallhaven" and model.searchText() or ((model.query.texts or {}).wallhaven or "")
     model.send("source-add", { kind = "search", query = text, wh = model.query.wh })
     end }),
-    ui.button({ text = tr("rotation.add_collection"), glyph = "bookmarks", controlSize = "sm",
+    ui.button({ key = "b-rotation_view-6", text = tr("rotation.add_collection"), glyph = "bookmarks", controlSize = "sm",
       enabled = model.feature("collections").ok, tooltip = (not model.feature("collections").ok) and tr(model.feature("collections").reason or "") or nil,
       onClick = function()
         view.showCollections = not view.showCollections
@@ -252,7 +252,7 @@ function M.render(model, view)
       for _, c in ipairs(cols.list) do
         table.insert(srcRows, ui.row({ key = "col-" .. c.id, gap = 8, align = "center" }, {
           ui.label({ text = c.label .. "  (" .. tostring(c.count) .. ")", flexGrow = 1, fontSize = theme.font.small }),
-          ui.button({ text = tr("action.add"), controlSize = "sm", onClick = function()
+          ui.button({ key = "b-rotation_view-7", text = tr("action.add"), controlSize = "sm", onClick = function()
             model.send("source-add", { kind = "collection", id = c.id, label = c.label })
           end }),
         }))
@@ -279,7 +279,7 @@ function M.render(model, view)
   local cfgRows = {
     ui.label({ text = summary, fontSize = theme.font.body, color = theme.colors.muted, maxLines = 3 }),
     ui.row({ gap = 6 }, {
-      ui.button({ text = tr("action.open_settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
+      ui.button({ key = "b-rotation_view-8", text = tr("action.open_settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
         noctalia.openSettings()
       end }),
     }),

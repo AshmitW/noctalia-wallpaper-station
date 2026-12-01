@@ -105,13 +105,13 @@ function M.render(model, view)
     }))
   end
   table.insert(cacheRows, ui.row({ gap = 6 }, {
-    ui.button({ text = tr("action.save_cached"), glyph = "download", controlSize = "sm", variant = "outline", onClick = function()
+    ui.button({ key = "b-status_view-1", text = tr("action.save_cached"), glyph = "download", controlSize = "sm", variant = "outline", onClick = function()
       model.send("save-cached", {})
     end }),
-    ui.button({ text = tr("action.open_cache"), glyph = "folder", controlSize = "sm", variant = "outline", onClick = function()
+    ui.button({ key = "b-status_view-2", text = tr("action.open_cache"), glyph = "folder", controlSize = "sm", variant = "outline", onClick = function()
       model.send("open-cache", {})
     end }),
-    ui.button({ text = tr("action.rescan"), glyph = "refresh", controlSize = "sm", variant = "outline", onClick = function()
+    ui.button({ key = "b-status_view-3", text = tr("action.rescan"), glyph = "refresh", controlSize = "sm", variant = "outline", onClick = function()
       model.send("rescan", {})
     end }),
   }))
@@ -146,10 +146,10 @@ function M.render(model, view)
 
   local selfRows = {
     ui.row({ gap = 6 }, {
-      ui.button({ text = tr("action.selftest"), glyph = "stethoscope", controlSize = "sm", variant = "primary", onClick = function()
+      ui.button({ key = "b-status_view-4", text = tr("action.selftest"), glyph = "stethoscope", controlSize = "sm", variant = "primary", onClick = function()
         model.send("selftest", {})
       end }),
-      ui.button({ text = tr("action.convert"), glyph = "movie", controlSize = "sm", variant = "outline",
+      ui.button({ key = "b-status_view-5", text = tr("action.convert"), glyph = "movie", controlSize = "sm", variant = "outline",
         enabled = model.feature("converter").ok, tooltip = (not model.feature("converter").ok) and tr(model.feature("converter").reason or "") or nil,
         onClick = function()
           if view.openConverter then

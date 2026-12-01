@@ -1159,3 +1159,27 @@ T.test("dialog cards size to their content: every label in them has a wrap width
   T.eq(cardLabelsFit(stub.lastTree, 460), {}, "save this search")
   grid.onKey("Escape", true)
 end)
+
+T.test("every button in the grid, dialogs and screens has a stable key", function()
+  local core, grid = bootBoth(3, {})
+  core.publishStatus()
+  local missing = {}
+  local function scan(where)
+    for _, b in ipairs(stub.find(stub.lastTree, function(n) return n.type == "button" end)) do
+      if b.props.key == nil then
+        table.insert(missing, where .. ": " .. tostring(b.props.text or b.props.glyph))
+      end
+    end
+  end
+  grid.onOpen(nil)
+  stub.flush()
+  scan("welcome")
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  for _, screen in ipairs({ "local", "wallhaven", "rotation", "status" }) do
+    grid.onOpen(screen)
+    stub.flush()
+    scan(screen)
+  end
+  T.eq(missing, {})
+end)

@@ -46,11 +46,11 @@ function M.firstRun(model)
     ui.label({ text = tr("firstrun.key"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }),
     ui.row({ gap = 6, align = "center" }, presetRow),
     ui.row({ gap = 8 }, {
-      ui.button({ text = tr("action.open_settings"), glyph = "settings", variant = "outline", onClick = function()
+      ui.button({ key = "b-dialogs-1", text = tr("action.open_settings"), glyph = "settings", variant = "outline", onClick = function()
         noctalia.openSettings()
       end }),
       ui.spacer({ flexGrow = 1 }),
-      ui.button({ text = tr("firstrun.done"), variant = "primary", onClick = function()
+      ui.button({ key = "b-dialogs-2", text = tr("firstrun.done"), variant = "primary", onClick = function()
         model.send("first-run-done", {})
       end }),
     }),
@@ -71,8 +71,8 @@ function M.saveSearch(model, state, onClose)
       end }),
     ui.row({ gap = 8 }, {
       ui.spacer({ flexGrow = 1 }),
-      ui.button({ text = tr("action.cancel"), variant = "ghost", onClick = onClose }),
-      ui.button({ text = tr("save_search.add_to_rotation"), variant = "primary", onClick = function()
+      ui.button({ key = "b-dialogs-3", text = tr("action.cancel"), variant = "ghost", onClick = onClose }),
+      ui.button({ key = "b-dialogs-4", text = tr("save_search.add_to_rotation"), variant = "primary", onClick = function()
         local text = model.searchText()
         model.send("save-search", { name = state.name ~= "" and state.name or nil, query = text, wh = model.query.wh })
         onClose()
@@ -104,13 +104,13 @@ function M.empty(kind, onAction, opts)
   end
   local button = nil
   if opts.actionLabel and onAction then
-    button = ui.button({ text = opts.actionLabel, variant = "outline", onClick = onAction })
+    button = ui.button({ key = "b-dialogs-5", text = opts.actionLabel, variant = "outline", onClick = onAction })
   elseif kind == "no_folders" or kind == "no_key" or kind == "auth" then
-    button = ui.button({ text = tr("action.open_settings"), variant = "primary", onClick = function()
+    button = ui.button({ key = "b-dialogs-6", text = tr("action.open_settings"), variant = "primary", onClick = function()
       noctalia.openSettings()
     end })
   elseif onAction then
-    button = ui.button({ text = tr("empty.action." .. tostring(kind)), variant = "outline", onClick = onAction })
+    button = ui.button({ key = "b-dialogs-7", text = tr("empty.action." .. tostring(kind)), variant = "outline", onClick = onAction })
   end
   local children = {
     ui.glyph({ name = (kind == "offline" or kind == "network") and "wifi-off" or "photo-off", size = 36, color = theme.colors.muted }),

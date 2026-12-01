@@ -139,7 +139,7 @@ function M.converter(model, view, onClose)
           c.path = t
           model.send("convert-probe", { path = t })
         end }),
-      ui.button({ text = tr("convert.probe"), controlSize = "sm", variant = "outline", onClick = function()
+      ui.button({ key = "b-media_view-1", text = tr("convert.probe"), controlSize = "sm", variant = "outline", onClick = function()
         model.send("convert-probe", { path = c.path })
       end }),
     }),
@@ -193,7 +193,7 @@ function M.converter(model, view, onClose)
         ui.label({ text = j.label or "", width = 220, maxLines = 1, fontSize = theme.font.small }),
         ui.progress({ progress = j.progress or 0, flexGrow = 1, height = 6 }),
         ui.label({ text = tr("job." .. tostring(j.state)), width = 80, fontSize = theme.font.small, color = j.state == "failed" and theme.colors.error or theme.colors.muted }),
-        (j.state == "running") and ui.button({ glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.stop"), onClick = function()
+        (j.state == "running") and ui.button({ key = "b-media_view-2", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.stop"), onClick = function()
           model.send("convert-cancel", { id = j.id })
         end }) or ui.spacer({ width = 1 }),
       }))
@@ -201,8 +201,8 @@ function M.converter(model, view, onClose)
   end
   table.insert(children, ui.row({ gap = 8 }, {
     ui.spacer({ flexGrow = 1 }),
-    ui.button({ text = tr("action.close"), variant = "ghost", onClick = onClose }),
-    ui.button({ text = tr("action.start"), glyph = "movie", variant = "primary", enabled = c.path ~= "" and model.feature("converter").ok,
+    ui.button({ key = "b-media_view-3", text = tr("action.close"), variant = "ghost", onClick = onClose }),
+    ui.button({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", variant = "primary", enabled = c.path ~= "" and model.feature("converter").ok,
       tooltip = (not model.feature("converter").ok) and tr(model.feature("converter").reason or "reason.no_ffmpeg")
         or (c.path == "" and tr("convert.need_path") or nil), onClick = function()
       local args = util.copy(c)
@@ -235,11 +235,11 @@ function M.crop(model, view, onClose)
     ui.row({ width = width, gap = 8, align = "center" }, {
       ui.label({ text = tr("crop.title", { name = c.name or "", output = model.outputLabel(c.output or ""), w = c.outW or 0, h = c.outH or 0 }),
         fontSize = theme.font.title, fontWeight = "bold", maxLines = 1, flexGrow = 1 }),
-      ui.button({ text = tr("action.cancel"), variant = "ghost", controlSize = "sm", onClick = function()
+      ui.button({ key = "b-media_view-5", text = tr("action.cancel"), variant = "ghost", controlSize = "sm", onClick = function()
         model.send("crop-cancel", {})
         onClose()
       end }),
-      ui.button({ text = tr("action.apply_crop"), glyph = "crop", variant = "primary", controlSize = "sm", onClick = function()
+      ui.button({ key = "b-media_view-6", text = tr("action.apply_crop"), glyph = "crop", variant = "primary", controlSize = "sm", onClick = function()
         model.send("crop-apply", {})
         onClose()
       end }),

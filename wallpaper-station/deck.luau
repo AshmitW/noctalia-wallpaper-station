@@ -147,27 +147,27 @@ end
 local function actionsRow()
   local c = selectedCard()
   return ui.row({ gap = 8, justify = "center", align = "center" }, {
-    ui.button({ glyph = "chevron-left", variant = "ghost", tooltip = tr("layer.prev_card"), onClick = function()
+    ui.button({ key = "b-deck-1", glyph = "chevron-left", variant = "ghost", tooltip = tr("layer.prev_card"), onClick = function()
       select(st.selected - 1)
     end }),
-    ui.button({ text = tr("action.apply"), glyph = "check", variant = "primary", enabled = c ~= nil, onClick = function()
+    ui.button({ key = "b-deck-2", text = tr("action.apply"), glyph = "check", variant = "primary", enabled = c ~= nil, onClick = function()
       model.apply(c)
     end }),
-    ui.button({ glyph = c and c.fav and "heart-filled" or "heart", variant = c and c.fav and "secondary" or "ghost",
+    ui.button({ key = "b-deck-3", glyph = c and c.fav and "heart-filled" or "heart", variant = c and c.fav and "secondary" or "ghost",
       tooltip = (c and c.fav) and tr("action.unfavorite") or tr("action.favorite"), enabled = c ~= nil, onClick = function()
       model.favorite(c)
       render()
     end }),
-    ui.button({ glyph = "pin", variant = c and c.pick and "secondary" or "ghost",
+    ui.button({ key = "b-deck-4", glyph = "pin", variant = c and c.pick and "secondary" or "ghost",
       tooltip = (c and c.pick) and tr("action.unpick") or tr("action.pick"), enabled = c ~= nil, onClick = function()
       model.pick(c)
       render()
     end }),
-    ui.button({ glyph = "maximize", variant = "ghost", tooltip = tr("action.peek"), enabled = c ~= nil, onClick = function()
+    ui.button({ key = "b-deck-5", glyph = "maximize", variant = "ghost", tooltip = tr("action.peek"), enabled = c ~= nil, onClick = function()
       st.peek = true
       render()
     end }),
-    ui.button({ glyph = "chevron-right", variant = "ghost", tooltip = tr("layer.next_card"), onClick = function()
+    ui.button({ key = "b-deck-6", glyph = "chevron-right", variant = "ghost", tooltip = tr("layer.next_card"), onClick = function()
       select(st.selected + 1)
     end }),
   })

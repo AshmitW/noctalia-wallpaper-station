@@ -125,16 +125,16 @@ render = guarded(function()
     }),
     ui.label({ text = c and c.name or "", fontSize = theme.font.small, maxLines = 1 }),
     ui.row({ gap = 4 }, {
-      ui.button({ glyph = "chevron-left", variant = "ghost", controlSize = "sm", tooltip = tr("layer.prev_card"), onClick = function()
+      ui.button({ key = "b-strip-1", glyph = "chevron-left", variant = "ghost", controlSize = "sm", tooltip = tr("layer.prev_card"), onClick = function()
         select(st.selected - 1)
       end }),
-      ui.button({ glyph = "check", variant = "primary", controlSize = "sm", tooltip = tr("action.apply"), enabled = c ~= nil, onClick = function()
+      ui.button({ key = "b-strip-2", glyph = "check", variant = "primary", controlSize = "sm", tooltip = tr("action.apply"), enabled = c ~= nil, onClick = function()
         model.apply(c)
       end }),
-      ui.button({ glyph = "chevron-right", variant = "ghost", controlSize = "sm", tooltip = tr("layer.next_card"), onClick = function()
+      ui.button({ key = "b-strip-3", glyph = "chevron-right", variant = "ghost", controlSize = "sm", tooltip = tr("layer.next_card"), onClick = function()
         select(st.selected + 1)
       end }),
-      ui.button({ glyph = "layout-grid", variant = "ghost", controlSize = "sm", tooltip = tr("layer.next_tab"), onClick = function()
+      ui.button({ key = "b-strip-4", glyph = "layout-grid", variant = "ghost", controlSize = "sm", tooltip = tr("layer.next_tab"), onClick = function()
         model.cycleTab(1)
       end }),
       -- Which tab the strip shows (the button above cycles it).
