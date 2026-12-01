@@ -209,6 +209,11 @@ local station = stationLib.new({
   fetchItem = function(ref, cb)
     remote.fetchItem(ref, cb)
   end,
+  onQueueChanged = function(queues)
+    if core.sweepPrefetchCopies then
+      core.sweepPrefetchCopies(queues)
+    end
+  end,
   prepareGif = function(path, cb, output)
     if core.prepareGifAll then
       core.prepareGifAll(path, cb, output)

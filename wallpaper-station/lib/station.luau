@@ -396,6 +396,9 @@ function M.new(ctx)
       view[slot] = list
     end
     ctx.publish("queue", view)
+    if ctx.onQueueChanged then
+      ctx.onQueueChanged(self.queues)
+    end
   end
 
   -- Records a change: current per output, history, no-repeat memory, last-used times.

@@ -151,9 +151,11 @@ local LIB = "/home/test/Pictures/Wallpapers"
 local function boot(config)
   stub.commands = { find = true, ffmpeg = true, ffprobe = true, awww = true, ["awww-daemon"] = true, python3 = true }
   stub.fs[LIB .. "/anim.gif"] = { content = "gif" }
+  stub.fs[LIB .. "/small.gif"] = { content = "gif" }
   stub.fs[LIB .. "/tall.jpg"] = { content = "jpg" }
   stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = {
-    { path = LIB .. "/anim.gif", mtime = 1, size = 10, gif = true, width = 640, height = 360 },
+    { path = LIB .. "/anim.gif", mtime = 1, size = 10, gif = true, width = 3840, height = 2160 },
+    { path = LIB .. "/small.gif", mtime = 1, size = 10, gif = true, width = 960, height = 540 },
     { path = LIB .. "/tall.jpg", mtime = 1, size = 10, width = 1080, height = 1920 },
   } }) }
   stub.dirs[LIB] = true
@@ -257,7 +259,7 @@ T.test("a gif of unknown size gets no copy, and per-monitor prefetch scales for 
   end)
   T.eq(next(core.media.runner.jobs), nil, "no copy before the size is known")
   T.ok(done)
-  item.width, item.height = 640, 360
+  item.width, item.height = 3840, 2160
   core.prepareGifAll(LIB .. "/anim.gif", function() end, "DP-6")
   local outs = {}
   for _, j in pairs(core.media.runner.jobs) do
@@ -265,6 +267,33 @@ T.test("a gif of unknown size gets no copy, and per-monitor prefetch scales for 
   end
   T.eq(#outs, 1, "one copy, for the queued output")
   T.ok(string.find(outs[1], "-2560x1440.gif", 1, true) ~= nil, outs[1])
+end)
+
+T.test("a gif smaller than the monitor gets no upscaled copy", function()
+  local env, core, shown = boot({})
+  env.onIpc("apply", LIB .. "/small.gif DP-6")
+  settle(env, 2000)
+  T.eq(shown["DP-6"], LIB .. "/small.gif")
+  core.prepareGifAll(LIB .. "/small.gif", function() end)
+  T.eq(next(core.media.runner.jobs), nil, "awww scales it; no copy for either monitor")
+end)
+
+T.test("a copy made for a queued gif is deleted when that entry leaves the queue unseen", function()
+  local env, core = boot({})
+  core.prepareGifAll(LIB .. "/anim.gif", function() end, "DP-6")
+  local job
+  for _, j in pairs(core.media.runner.jobs) do
+    job = j
+  end
+  stub.fs[job.partFile] = { content = "scaled" }
+  stub.fs[job.progressFile] = { content = "progress=end\n" }
+  settle(env, 2000)
+  local dest = job.output
+  T.ok(stub.fs[dest] ~= nil, "copy made")
+  core.sweepPrefetchCopies({ ["DP-6"] = { { path = LIB .. "/anim.gif", item = { path = LIB .. "/anim.gif" } } } })
+  T.ok(stub.fs[dest] ~= nil, "kept while still queued")
+  core.sweepPrefetchCopies({ ["DP-6"] = {} })
+  T.eq(stub.fs[dest], nil, "deleted once dropped")
 end)
 
 T.test("converter start writes into the output folder and notifies with actions", function()

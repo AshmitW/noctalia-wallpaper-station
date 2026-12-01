@@ -75,15 +75,49 @@ function M.extend(core, h)
     return cfg("optimize_gifs") == true and feature("converter")
   end
 
-  -- Whether a copy for this output would be pointless: it already has that size, or its size
-  -- is not known yet (before the first scan), when a copy could just duplicate it on disk.
-  -- The scan fills the size in, so a later apply scales it if needed.
+  -- Whether a copy for this output would be pointless. Copies only ever shrink a GIF: one
+  -- that is not larger than the output in both directions is left to awww, which scales it
+  -- on load anyway, and an upscaled copy would only cost disk. An unknown size (before the
+  -- first scan) gets no copy either; a later apply makes one once the size is known.
   local function alreadyFits(file, o)
     local item = core.library and core.library.get(file)
     if item == nil or tonumber(item.width) == nil or tonumber(item.height) == nil then
       return true
     end
-    return item.width == o.width and item.height == o.height
+    if item.width == o.width and item.height == o.height then
+      return true
+    end
+    return item.width < o.width or item.height < o.height
+  end
+
+  -- Copies made ahead of time for a queued GIF. Once that entry leaves the queue without
+  -- being shown (skipped, preset changed, source removed), its copy is deleted.
+  local prefetchCopies = {}
+
+  function core.sweepPrefetchCopies(queues)
+    for dest, rec in pairs(prefetchCopies) do
+      local wanted = core.renderer.wanted and core.renderer.wanted[rec.output]
+      if wanted == rec.file or wanted == dest then
+        prefetchCopies[dest] = nil
+      elseif not scaling[dest] then
+        local queued = false
+        for slot, q in pairs(queues or {}) do
+          if slot == rec.output or slot == "*" then
+            for _, e in ipairs(q) do
+              if e.path == rec.file or (e.item and e.item.path == rec.file) then
+                queued = true
+              end
+            end
+          end
+        end
+        if not queued then
+          prefetchCopies[dest] = nil
+          if noctalia.fileExists(dest) then
+            noctalia.removeFile(dest)
+          end
+        end
+      end
+    end
   end
 
   -- Renderer hook: returns the prepared copy when it exists, otherwise starts it and shows the
@@ -141,6 +175,10 @@ function M.extend(core, h)
       if alreadyFits(file, o) then
         one()
       else
+        local dest = core.media.scaledPath(file, o.width, o.height)
+        if not noctalia.fileExists(dest) then
+          prefetchCopies[dest] = { file = file, output = o.name }
+        end
         startScale(file, o.width, o.height, one)
       end
     end
