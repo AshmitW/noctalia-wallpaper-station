@@ -49,7 +49,10 @@ function M.render(model, view)
     table.insert(rendRows, kv(name, by))
   end
   local awww = st.awww or {}
-  table.insert(rendRows, kv(tr("status.awww_daemon"), "wallpaper-station · " .. tostring(awww.daemon or "unknown") .. (awww.paused and ("  ·  " .. tr("status.gif_paused")) or "")))
+  -- "down" is the normal state while no GIF is shown (Hybrid stops awww then).
+  local daemon = awww.daemon == "down" and tr("status.awww_idle") or tostring(awww.daemon or "unknown")
+  local frozen = (awww.frozen and #awww.frozen > 0) and ("  ·  " .. tr("status.gif_frozen", { outputs = table.concat(awww.frozen, ", ") })) or ""
+  table.insert(rendRows, kv(tr("status.awww_daemon"), "wallpaper-station · " .. daemon .. frozen))
   if st.gifRamMb then
     table.insert(rendRows, kv(tr("status.ram_estimate"), string.format("%d MB", st.gifRamMb), st.gifRamWarn and theme.colors.error or nil))
   end

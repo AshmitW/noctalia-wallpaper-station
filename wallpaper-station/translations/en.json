@@ -116,8 +116,8 @@
       "description": "Warn when the estimated awww memory for a GIF exceeds this many megabytes. Default: 1500."
     },
     "pause_gifs_fullscreen": {
-      "label": "Pause GIFs while fullscreen",
-      "description": "Freeze GIF animation while a fullscreen window is active. awww cannot resume a paused GIF, so leaving fullscreen restarts awww and redraws the GIFs, which can flash briefly. Needs Hyprland. Default: off."
+      "label": "Freeze GIFs under fullscreen windows",
+      "description": "Stop a GIF from animating on a monitor while it shows a fullscreen window, to save CPU. Only that monitor freezes; the others keep animating. Leaving fullscreen starts that GIF again from its first frame. Needs Hyprland and ffmpeg. Default: off."
     },
     "rotation_enabled": {
       "label": "Rotation",
@@ -556,7 +556,6 @@
     "renderer_setting": "Renderer setting",
     "renderer_used": "Renderer in use",
     "awww_daemon": "awww namespace",
-    "gif_paused": "GIFs paused",
     "ram_estimate": "awww RAM estimate",
     "last_error": "Last error",
     "cache": "Cache",
@@ -578,7 +577,9 @@
     "general": "General",
     "missing_file": "The file no longer exists.",
     "nothing_available": "No wallpaper available from the enabled sources.",
-    "selftest_age": "last run {minutes} min ago"
+    "selftest_age": "last run {minutes} min ago",
+    "awww_idle": "idle (no GIF shown)",
+    "gif_frozen": "frozen while fullscreen: {outputs}"
   },
   "notify": {
     "changed_title": "Wallpaper changed",

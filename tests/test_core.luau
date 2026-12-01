@@ -466,7 +466,8 @@ T.test("selftest flags other wallpaper tools and the status screen refreshes the
   end
   T.eq(names["other wallpaper tools"].ok, false)
   T.eq(names["other wallpaper tools"].warn, true)
-  T.ok(string.find(names["awww namespace"].detail, "not running", 1, true) ~= nil)
+  T.eq(names["awww namespace"].detail, "idle (no GIF shown)", "not running is normal with no GIF")
+  T.eq(names["awww namespace"].warn, nil)
   awwwUp = true
   noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "selftest-refresh", args = {} })
   settle(env, 300)
@@ -476,4 +477,17 @@ T.test("selftest flags other wallpaper tools and the status screen refreshes the
     end
   end
   T.ok(core.selftestReport.refreshedAt ~= nil)
+end)
+
+T.test("the freeze setting passes only the fullscreen outputs to the renderer", function()
+  seedLibrary(3)
+  local env, core = boot({ pause_gifs_fullscreen = true })
+  settle(env, 100)
+  core.compositor.setState({ any = true, perOutput = { ["DP-6"] = true, ["DP-5"] = false } })
+  T.eq(core.renderer.freezeWanted, { ["DP-6"] = true })
+  core.compositor.setState({ any = false, perOutput = { ["DP-6"] = false, ["DP-5"] = false } })
+  T.eq(core.renderer.freezeWanted, {})
+  stub.config.pause_gifs_fullscreen = false
+  core.compositor.setState({ any = true, perOutput = { ["DP-6"] = true } })
+  T.eq(core.renderer.freezeWanted, {}, "setting off: nothing freezes")
 end)

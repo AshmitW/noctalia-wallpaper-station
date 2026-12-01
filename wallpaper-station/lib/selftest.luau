@@ -53,8 +53,11 @@ end
 local function awwwCheck(core, res)
   local state = core.renderer.daemon.state
   local up = res ~= nil and res.exitCode == 0
-  return { name = "awww namespace", ok = up or state ~= "ready", warn = (not up) or nil,
-    detail = up and "reachable" or ("not running (" .. tostring(state) .. ")") }
+  -- Not running is normal while no GIF is shown; only a daemon the renderer thinks is ready
+  -- but cannot be reached is a problem.
+  local idle = not up and state ~= "ready"
+  return { name = "awww namespace", ok = up or idle, warn = (not up and not idle) or nil,
+    detail = up and "reachable" or (idle and "idle (no GIF shown)" or ("not running (" .. tostring(state) .. ")")) }
 end
 
 -- Re-runs the cheap awww check in the last report, so the Status screen does not show a
