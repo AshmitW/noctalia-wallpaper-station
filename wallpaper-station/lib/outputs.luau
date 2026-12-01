@@ -5,6 +5,38 @@ local M = {}
 
 M.RATIO_TOLERANCE = 0.05
 
+-- Make and model from the compositor's description, for people to read and to show in
+-- screenshots: no serial number ("0x9510B47F"), no "(DP-5)" (the connector is shown on its
+-- own), and the long EDID vendor names shortened.
+M.VENDORS = {
+  ["Acer Technologies"] = "Acer", ["Microstep"] = "MSI", ["Micro-Star International"] = "MSI",
+  ["Dell Inc."] = "Dell", ["Samsung Electric Company"] = "Samsung", ["LG Electronics"] = "LG",
+  ["ASUSTek COMPUTER INC"] = "ASUS", ["Lenovo Group Limited"] = "Lenovo", ["Hewlett Packard"] = "HP",
+  ["BOE Technology Group Co., Ltd"] = "BOE", ["AU Optronics"] = "AUO", ["Chimei Innolux Corporation"] = "Innolux",
+}
+
+function M.modelName(description, connector)
+  local s = tostring(description or "")
+  if connector then
+    s = string.gsub(s, "%s*%(" .. string.gsub(connector, "%p", "%%%0") .. "%)%s*$", "")
+  end
+  s = string.gsub(s, "%s*%([%w_.:-]+%)%s*$", "")
+  local words = {}
+  for w in string.gmatch(s, "%S+") do
+    -- Serial numbers: 0x-prefixed hex, or long runs of digits.
+    if not (string.match(w, "^0[xX]%x+$") or string.match(w, "^%d%d%d%d%d%d+$")) then
+      table.insert(words, w)
+    end
+  end
+  s = table.concat(words, " ")
+  for long, short in pairs(M.VENDORS) do
+    if util.startsWith(s, long .. " ") or s == long then
+      s = short .. string.sub(s, #long + 1)
+    end
+  end
+  return s
+end
+
 -- API 56 has no pixelWidth/pixelHeight, so pixel size is the logical size times the
 -- integer wl_output scale.
 function M.normalize(raw)
@@ -17,6 +49,7 @@ function M.normalize(raw)
       table.insert(list, {
         name = o.name,
         description = o.description or "",
+        model = M.modelName(o.description, o.name),
         width = w,
         height = h,
         logicalWidth = tonumber(o.width) or 0,

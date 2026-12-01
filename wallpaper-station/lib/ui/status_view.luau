@@ -50,7 +50,7 @@ function M.render(model, view)
   -- connector for people who want them.
   for _, o in ipairs(model.outputs()) do
     local by = (st.drawnBy or {})[o.name] or "?"
-    local desc = (o.description and o.description ~= "") and (o.description .. " · ") or ""
+    local desc = (o.model and o.model ~= "") and (o.model .. " · ") or ""
     table.insert(rendRows, kv(o.label or o.name, by .. "  ·  " .. desc .. o.name .. " · " .. o.width .. "x" .. o.height))
   end
   table.insert(rendRows, ui.row({ gap = 6 }, {

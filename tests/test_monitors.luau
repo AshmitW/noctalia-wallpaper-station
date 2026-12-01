@@ -228,3 +228,10 @@ T.test("N3: a portrait monitor's queue gets portrait images, with GIFs in the li
     T.ok(cur and string.find(cur.path or "", "/tall-", 1, true) ~= nil, "round " .. round .. ": portrait monitor shows " .. tostring(cur and cur.path))
   end
 end)
+
+T.test("N6: monitor model names drop the serial and the repeated connector", function()
+  T.eq(outputs.modelName("Acer Technologies VG240Y P 0x9510B47F (DP-5)", "DP-5"), "Acer VG240Y P")
+  T.eq(outputs.modelName("Microstep MAG 271QPX E2  (DP-6)", "DP-6"), "MSI MAG 271QPX E2")
+  T.eq(outputs.modelName("Dell Inc. DELL U2720Q 1234567 (HDMI-A-1)", "HDMI-A-1"), "Dell DELL U2720Q")
+  T.eq(outputs.modelName("", "X-1"), "")
+end)

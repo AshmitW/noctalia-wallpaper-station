@@ -337,7 +337,7 @@ function M.extend(core, h)
   h.identify = function()
     local list = {}
     for _, o in ipairs(core.outputsList()) do
-      local desc = (o.description ~= "" and (o.description .. " · ") or "") .. o.name .. " · " .. o.width .. "x" .. o.height
+      local desc = ((o.model or "") ~= "" and (o.model .. " · ") or "") .. o.name .. " · " .. o.width .. "x" .. o.height
       list[o.name] = { label = o.label or o.name, detail = desc }
     end
     core.identifySeq = (core.identifySeq or 0) + 1
