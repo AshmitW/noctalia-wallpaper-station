@@ -461,7 +461,8 @@
     "gif-scaled": "Prepared GIFs and still frames",
     "crops-tmp": "Crop temp files",
     "convert-tmp": "Converter temp files",
-    "other": "Other files"
+    "other": "Other files",
+    "retired": "Cleared, removed when Noctalia restarts"
   },
   "empty": {
     "no_folders": "No folders yet. Add a library folder in settings.",
@@ -611,7 +612,7 @@
     "conflict_body": "Turn off Noctalia's wallpaper automation to let Wallpaper Station rotate.",
     "conflict_howto": "Open Noctalia Settings → Wallpaper → Automation and switch it off.",
     "cache_cleared": "Cache cleared",
-    "files_removed": "{count} files removed",
+    "files_removed": "{count} files removed. Pictures Noctalia has shown are deleted when it restarts.",
     "saved_cached": "Saving cached wallpapers",
     "files_saved": "{count} files copied to the save folder",
     "folder_invalid": "Not a folder",

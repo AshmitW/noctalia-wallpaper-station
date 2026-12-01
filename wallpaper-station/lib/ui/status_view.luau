@@ -82,6 +82,10 @@ function M.render(model, view)
   local usage = model.data.cache_usage or {}
   local totals = usage.totals or {}
   local cacheRows = { kv(tr("status.cache_total"), util.humanBytes(usage.total or 0) .. " / " .. tostring(noctalia.getConfig("cache_max_mb")) .. " MB") }
+  -- Cleared pictures Noctalia may still reload: on disk until it restarts (cache.luau).
+  if (totals.retired or 0) > 0 then
+    table.insert(cacheRows, kv(tr("cache.retired"), util.humanBytes(totals.retired)))
+  end
   -- Files outside the known folders, so the rows add up to the total.
   if (totals.other or 0) > 0 then
     table.insert(cacheRows, kv(tr("cache.other"), util.humanBytes(totals.other)))

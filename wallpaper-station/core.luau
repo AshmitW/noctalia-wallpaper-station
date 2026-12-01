@@ -705,6 +705,7 @@ function onConfigChanged()
   end
   if changed.cache_dir then
     cache.ensureDirs()
+    cache.sweepRetired()
   end
   if core.onConfigChanged then
     core.onConfigChanged(changed)
@@ -741,6 +742,11 @@ end
 noctalia.setUpdateInterval(SLOW_MS)
 cache.ensureDirs()
 cache.cleanup()
+cache.startRetired(function(n)
+  if n > 0 then
+    util.debug("cache: deleted " .. n .. " files retired in an earlier Noctalia session")
+  end
+end)
 station.start()
 compositor.start()
 renderer.reconcile(core.configuredWallpapers())

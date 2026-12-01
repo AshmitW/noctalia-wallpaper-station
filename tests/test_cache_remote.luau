@@ -203,3 +203,80 @@ T.test("Q2: a Wallhaven download is shown and saved as wallhaven-<id>, without t
   T.eq(util.stem(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/full/9oe8yd-F1Pv8hJK.jpg")), "wallhaven-9oe8yd")
   T.eq(util.displayName("/home/test/Pictures/my-photo-2024.jpg"), "my-photo-2024.jpg", "local names are untouched")
 end)
+
+T.test("R3: Clear retires image files instead of deleting them, and a new shell deletes them", function()
+  local root = "/home/test/.cache/wallpaper-station"
+  local shell = "100:5000"
+  local function listing()
+    local lines = {}
+    for path, f in pairs(stub.fs) do
+      if string.sub(path, 1, #root + 1) == root .. "/" then
+        table.insert(lines, "1\t" .. #(f.content or "") .. "\t" .. path)
+      end
+    end
+    return table.concat(lines, "\n") .. "\n"
+  end
+  stub.onRun = function(argv)
+    if argv[1] == "find" and argv[5] == "-printf" then
+      return { exitCode = 0, stdout = listing(), stderr = "" }
+    end
+    if argv[1] == "sh" and argv[2] == "-c" and string.find(argv[3], "/proc/$PPID/stat", 1, true) then
+      return { exitCode = 0, stdout = shell .. "\n", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local function newCache()
+    return cache.new({ root = function() return root end, timers = timers })
+  end
+  local thumb = root .. "/thumbs/a-old.webp"
+  local full = root .. "/wallhaven/full/abc123-old.jpg"
+  local tmp = root .. "/convert-tmp/x.part2"
+  stub.fs[thumb] = { content = "thumb" }
+  stub.fs[full] = { content = "fullimage" }
+  stub.fs[tmp] = { content = "t" }
+  local c = newCache()
+  c.startRetired()
+  stub.flush()
+  local n
+  local retiredCalled = false
+  c.clear(nil, {}, function(count)
+    n = count
+  end, function()
+    retiredCalled = true
+  end)
+  for _ = 1, 5 do
+    stub.flush()
+    timers.tick()
+  end
+  T.eq(n, 3)
+  T.ok(retiredCalled)
+  T.ok(stub.fs[thumb] ~= nil and stub.fs[full] ~= nil, "image files stay on disk, at the same path")
+  T.eq(stub.fs[tmp], nil, "temp files go at once")
+  c.refresh()
+  stub.flush()
+  T.eq(c.total, c.totals.other, "retired files are not counted as cache (only the epoch file is left)")
+  T.eq(c.totals.retired, #"thumb" + #"fullimage")
+  -- Plugin reloaded in the same shell: still kept.
+  local again = newCache()
+  again.startRetired()
+  stub.flush()
+  for _ = 1, 3 do timers.tick() end
+  T.ok(stub.fs[thumb] ~= nil, "same shell: kept")
+  -- Noctalia restarted: a new shell id, so they go.
+  shell = "200:9000"
+  local fresh = newCache()
+  local swept
+  fresh.startRetired(function(k)
+    swept = k
+  end)
+  for _ = 1, 5 do
+    stub.flush()
+    timers.tick()
+  end
+  T.eq(swept, 2)
+  T.eq(stub.fs[thumb], nil)
+  T.eq(stub.fs[full], nil)
+end)

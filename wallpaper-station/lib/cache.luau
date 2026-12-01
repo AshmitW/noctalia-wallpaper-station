@@ -5,6 +5,15 @@ local M = {}
 
 M.CATEGORIES = { "thumbs", "wallhaven", "gif-scaled", "crops-tmp", "convert-tmp" }
 M.DELETE_BATCH = 25
+M.RETIRED_FILE = "retired.json"
+-- Without a known shell identity, retired files go after this long instead.
+M.RETIRED_MAX_AGE_MS = 24 * 3600 * 1000
+
+-- Prints "<pid>:<start time>" of the process that spawned it: the Noctalia shell. It
+-- changes when the shell restarts, which is when Noctalia's texture cache is empty again.
+function M.shellIdArgv()
+  return { "sh", "-c", "s=$(cat /proc/$PPID/stat 2>/dev/null) || exit 1; s=${s##*) }; set -- $s; echo \"$PPID:${20}\"" }
+end
 
 function M.listArgv(root)
   return { "find", root, "-type", "f", "-printf", "%A@\t%s\t%p\n" }
@@ -36,20 +45,27 @@ function M.categoryOf(root, path)
   return "other"
 end
 
-function M.parseListing(stdout, root)
+-- retired: paths a Clear has retired (see self.clear). They are listed as category
+-- "retired", outside the total and out of reach of the LRU prune.
+function M.parseListing(stdout, root, retired)
   local files, totals, total = {}, {}, 0
   for _, c in ipairs(M.CATEGORIES) do
     totals[c] = 0
   end
   totals.other = 0
+  totals.retired = 0
   for line in string.gmatch(stdout or "", "[^\n]+") do
     local atime, size, path = string.match(line, "^([%d%.]+)\t(%d+)\t(/.+)$")
-    if path then
-      local cat = M.categoryOf(root, path) or "other"
+    if path and not util.endsWith(path, "/" .. M.RETIRED_FILE) then
       local bytes = tonumber(size) or 0
-      table.insert(files, { path = path, size = bytes, atime = math.floor((tonumber(atime) or 0) * 1000), category = cat })
-      totals[cat] = (totals[cat] or 0) + bytes
-      total = total + bytes
+      if retired and retired[path] then
+        totals.retired = totals.retired + bytes
+      else
+        local cat = M.categoryOf(root, path) or "other"
+        table.insert(files, { path = path, size = bytes, atime = math.floor((tonumber(atime) or 0) * 1000), category = cat })
+        totals[cat] = (totals[cat] or 0) + bytes
+        total = total + bytes
+      end
     end
   end
   return files, totals, total
@@ -202,7 +218,7 @@ function M.new(opts)
         return
       end
       M.checkEpoch(root())
-      self.files, self.totals, self.total = M.parseListing(res.stdout, root())
+      self.files, self.totals, self.total = M.parseListing(res.stdout, root(), self.retiredSet())
       self.lastRefreshMs = util.nowMs()
       if opts.onChange then
         opts.onChange()
@@ -261,39 +277,108 @@ function M.new(opts)
     end)
   end
 
-  -- Image files must not vanish while a UI tree still names them: Noctalia may load a tree
-  -- again later (an output change) and then remembers the failure for good. So the epoch is
-  -- renewed and onRetire (the UIs drop and re-query their cards) runs first, and the files
-  -- go RETIRE_MS later.
-  M.RETIRE_MS = 1000
+  -- Retired files: image files a Clear took out of use but left on disk. Noctalia keeps up
+  -- to 128 textures it has shown in memory, also once nothing shows them, and decodes them
+  -- from their paths again whenever the palette changes; a deleted file then logs "failed to
+  -- decode image" (report 10, R3). So a Clear renames nothing and deletes no image file: it
+  -- renews the epoch (new names for everything from now on), lets the UIs drop their cards
+  -- (onRetire), and records the old files here. They are deleted on the first start in a new
+  -- shell, when that texture cache is empty again (sweepRetired), and meanwhile shown in
+  -- Status as waiting for removal, not as cache.
+  local retired, retiredRoot = nil, nil
+  local function retiredPath()
+    return util.joinPath(root(), M.RETIRED_FILE)
+  end
+  local function loadRetired()
+    if retired == nil or retiredRoot ~= root() then
+      retiredRoot = root()
+      local text = noctalia.fileExists(retiredPath()) and noctalia.readFile(retiredPath()) or nil
+      local ok, data = pcall(function()
+        return text and noctalia.json.decode(text) or nil
+      end)
+      retired = (ok and type(data) == "table" and type(data.paths) == "table") and data or { paths = {} }
+    end
+    return retired
+  end
+  local function saveRetired()
+    noctalia.writeFile(retiredPath(), noctalia.json.encode(retired))
+  end
+  function self.retiredSet()
+    local set = {}
+    for _, path in ipairs(loadRetired().paths) do
+      set[path] = true
+    end
+    return set
+  end
+  self.shellId = nil
+
+  -- Deletes the retired files once this is a different shell from the one that retired them
+  -- (or, with no shell identity, once they are old).
+  function self.sweepRetired(done)
+    local r = loadRetired()
+    local stale = #r.paths > 0 and (
+      (self.shellId ~= nil and r.shell ~= nil and r.shell ~= self.shellId)
+      or ((self.shellId == nil or r.shell == nil) and util.nowMs() - (tonumber(r.at) or 0) > M.RETIRED_MAX_AGE_MS))
+    if not stale then
+      if done then
+        done(0)
+      end
+      return
+    end
+    local paths = r.paths
+    retired = { paths = {} }
+    saveRetired()
+    deleteInBatches(paths, function()
+      self.refresh()
+      if done then
+        done(#paths)
+      end
+    end)
+  end
+
+  -- Learns the shell's identity, then sweeps.
+  function self.startRetired(done)
+    util.run(M.shellIdArgv(), function(res)
+      local id = res ~= nil and res.exitCode == 0 and util.trim(res.stdout or "") or ""
+      self.shellId = string.match(id, "^%d+:%d+$") and id or nil
+      self.sweepRetired(done)
+    end, 10000)
+  end
+
+  local IMAGE_CATEGORIES = { thumbs = true, wallhaven = true, ["gif-scaled"] = true }
+
+  -- done(n) gets the number of files taken out: deleted, or retired for image categories.
   function self.clear(category, protected, done, onRetire)
     self.refresh(function()
-      local paths = {}
+      local images, others = {}, {}
       for _, f in ipairs(self.files) do
         if f.category ~= "other" and (category == nil or f.category == category) and not (protected and protected[f.path]) then
-          table.insert(paths, f.path)
+          table.insert(IMAGE_CATEGORIES[f.category] and images or others, f.path)
         end
       end
-      local images = category == nil or category == "thumbs" or category == "wallhaven" or category == "gif-scaled"
-      if images then
+      local imageClear = category == nil or IMAGE_CATEGORIES[category] == true
+      if imageClear then
         M.renewEpoch(root())
+        local r = loadRetired()
+        if r.shell ~= nil and self.shellId ~= nil and r.shell ~= self.shellId then
+          -- Left from an earlier shell and not swept yet: those can go now.
+          table.move(r.paths, 1, #r.paths, #others + 1, others)
+          r.paths = {}
+        end
+        r.shell = self.shellId or r.shell
+        r.at = util.nowMs()
+        table.move(images, 1, #images, #r.paths + 1, r.paths)
+        saveRetired()
         if onRetire then
           onRetire()
         end
       end
-      local function delete()
-        deleteInBatches(paths, function()
-          self.refresh()
-          if done then
-            done(#paths)
-          end
-        end)
-      end
-      if images then
-        opts.timers.after(M.RETIRE_MS, delete, "cache-retire")
-      else
-        delete()
-      end
+      deleteInBatches(others, function()
+        self.refresh()
+        if done then
+          done(#images + #others)
+        end
+      end)
     end)
   end
 
