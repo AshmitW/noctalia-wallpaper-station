@@ -12,7 +12,6 @@ function M.defaultState()
       paused = false,
       preset = "local",
       nextChangeMs = 0,
-      lastChangeMs = 0,
       sources = {},
       conflictNotifiedMs = 0,
     },
