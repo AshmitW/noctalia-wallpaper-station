@@ -30,6 +30,7 @@ local ui_ = {
   scrollOffset = 0,
   -- Bumped whenever the scroll container must start again at the top, so its key changes.
   scrollSeq = 0,
+  lastScreen = "",
   reveal = nil,
   revealSeq = 0,
   showPreview = true,
@@ -488,7 +489,7 @@ end
 
 function onClose()
   ui_.open = false
-  ui_.lastScreen = nil
+  ui_.lastScreen = ""
   if ui_.dialog == "crop" then
     model.send("crop-cancel", {})
   end

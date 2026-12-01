@@ -336,19 +336,19 @@ function M.new(ctx)
           -- scope change): apply the remote pick as soon as it is downloaded instead of
           -- leaving this change to the next tick.
           rotation.queuePush(q, item)
-          local entry = q[#q]
+          local pending = q[#q]
           waitingRemote = true
-          entry.onReady = function()
+          pending.onReady = function()
             for i, e in ipairs(q) do
-              if e == entry then
+              if e == pending then
                 table.remove(q, i)
                 break
               end
             end
             local later = {}
-            entry.item.path = entry.path or entry.item.path
-            assign(slot, entry.item, later)
-            util.debug("station: applying " .. tostring(entry.item.id) .. " once downloaded")
+            pending.item.path = pending.path or pending.item.path
+            assign(slot, pending.item, later)
+            util.debug("station: applying " .. tostring(pending.item.id) .. " once downloaded")
             applyAssignments(later, function(ok)
               self.publish()
               done(ok)
@@ -356,7 +356,7 @@ function M.new(ctx)
             self.refill()
             self.publish()
           end
-          self.prepare(slot, entry)
+          self.prepare(slot, pending)
         end
       end
       if ref ~= nil then
