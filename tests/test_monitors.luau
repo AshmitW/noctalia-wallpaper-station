@@ -110,21 +110,31 @@ T.test("one monitor: no per-monitor buttons, menu entries, headings, scope wordi
 end)
 
 for _, count in ipairs({ 3, 4 }) do
-  T.test(count .. " monitors: per-monitor buttons wrap two to a row with friendly names, and Up next is grouped in screen order", function()
+  T.test(count .. " monitors: Apply-to stays one row with friendly names, and Up next is grouped in screen order", function()
     local core, grid, coreEnv = boot(count, { rotation_enabled = true, scope = "per-monitor" })
     local tree = stub.lastTree
     local group = stub.byKey(tree, "pa-apply-to")
     T.ok(group ~= nil, "Apply to group")
-    local rows = stub.find(group, function(n) return n.type == "row" end)
-    local buttons = buttonsUnder(tree, "pa-apply-to")
-    T.eq(#buttons, count)
-    for _, r in ipairs(rows) do
-      local inRow = stub.find(r, function(n) return n.type == "button" and string.match(tostring(n.props.key), "^pa%-apply%-") ~= nil end)
-      T.ok(#inRow <= 2, "at most two monitor buttons per row")
-    end
-    for _, b in ipairs(buttons) do
-      T.ok(string.find(b.props.text, "monitor.", 1, true) == 1, "friendly name, not a connector: " .. tostring(b.props.text))
-      T.ok(#b.props.text <= 20, "short enough not to truncate: " .. b.props.text)
+    if count <= 3 then
+      local buttons = buttonsUnder(tree, "pa-apply-to")
+      T.eq(#buttons, count, "one button per monitor")
+      local row = stub.byKey(tree, "pa-apply-row")
+      T.eq(#stub.find(row, function(n) return n.type == "button" end), count, "all on one row")
+      for _, b in ipairs(buttons) do
+        T.eq(b.props.width, buttons[1].props.width, "equal widths")
+        T.ok(string.find(b.props.text, "monitor.", 1, true) == 1, "friendly name, not a connector: " .. tostring(b.props.text))
+      end
+    else
+      local sel = stub.byKey(tree, "pa-apply-select")
+      T.ok(sel ~= nil, "four or more: a monitor dropdown")
+      T.eq(#sel.props.options, count)
+      for _, o in ipairs(sel.props.options) do
+        T.ok(string.find(o, "monitor.", 1, true) == 1, "friendly name: " .. o)
+      end
+      sel.props.onChange("3")
+      stub.byKey(tree, "pa-apply-chosen").props.onClick()
+      local sets = stub.calls("setWallpaper")
+      T.eq(sets[#sets].a, "HEADLESS-LONG-CONNECTOR-NAME-7", "the chosen monitor gets it")
     end
     -- Actions come before the per-monitor fit lines, so more monitors never push them down.
     local order = {}

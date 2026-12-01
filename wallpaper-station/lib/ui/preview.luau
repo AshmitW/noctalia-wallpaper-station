@@ -126,24 +126,55 @@ end
 
 -- "Apply to" and one button per monitor, two per row so three or four monitors wrap
 -- instead of truncating; set apart from Apply so the buttons do not read as one block.
-function M.applyTo(model, c, a)
-  local rows = {}
-  local current = nil
-  for i, o in ipairs(model.outputs()) do
-    if (i - 1) % 2 == 0 then
-      current = {}
-      table.insert(rows, ui.row({ gap = 6 }, current))
-    end
-    local tip = (o.description and o.description ~= "") and (o.description .. " · " .. o.name) or o.name
-    table.insert(current, ui.button({
-      key = "pa-apply-" .. o.name, text = o.label or o.name, controlSize = "sm", variant = "outline", flexGrow = 1,
-      enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or tip,
-      onClick = function()
-        M.runAction(model, c, "apply", o.name)
-      end,
-    }))
+-- Up to three monitors: one row of equal-width buttons. Four or more would push the actions
+-- out of view, so they become a monitor dropdown with one Apply button on a single row.
+M.APPLY_ROW_MAX = 3
+M.applyTarget = nil
+
+function M.applyTo(model, c, a, innerWidth)
+  local outs = model.outputs()
+  local n = #outs
+  local function tipFor(o)
+    local desc = o.model or o.description
+    return (desc and desc ~= "") and (desc .. " · " .. o.name) or o.name
   end
-  local children = {
+  local row
+  if n <= M.APPLY_ROW_MAX then
+    local bw = math.floor(((innerWidth or 236) - 6 * (n - 1)) / n)
+    local buttons = {}
+    for _, o in ipairs(outs) do
+      table.insert(buttons, ui.button({
+        key = "pa-apply-" .. o.name, text = o.label or o.name, controlSize = "sm", variant = "outline", width = bw,
+        enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or tipFor(o),
+        onClick = function()
+          M.runAction(model, c, "apply", o.name)
+        end,
+      }))
+    end
+    row = ui.row({ key = "pa-apply-row", gap = 6 }, buttons)
+  else
+    local names, labels, chosen = {}, {}, 1
+    for i, o in ipairs(outs) do
+      names[i] = o.name
+      labels[i] = o.label or o.name
+      if o.name == M.applyTarget then
+        chosen = i
+      end
+    end
+    M.applyTarget = names[chosen]
+    row = ui.row({ key = "pa-apply-row", gap = 6, align = "center" }, {
+      ui.select({ key = "pa-apply-select", options = labels, selectedIndex = chosen - 1, controlSize = "sm", flexGrow = 1,
+        onChange = function(i)
+          M.applyTarget = names[(tonumber(i) or 0) + 1]
+        end }),
+      ui.button({ key = "pa-apply-chosen", text = tr("action.apply"), glyph = "check", controlSize = "sm", variant = "outline",
+        enabled = a.enabled ~= false, tooltip = a.enabled == false and a.reason or nil,
+        onClick = function()
+          M.runAction(model, c, "apply", M.applyTarget or names[1])
+        end }),
+    })
+  end
+  return ui.column({ key = "pa-apply-to", gap = 6, paddingV = 6 }, {
     ui.row({ gap = 6, align = "center" }, {
       ui.label({ text = tr("preview.apply_to"), fontSize = theme.font.small, color = theme.colors.muted, flexGrow = 1 }),
       ui.button({ key = "pa-identify", glyph = "device-desktop", controlSize = "sm", variant = "ghost", tooltip = tr("action.identify_tip"),
@@ -151,11 +182,8 @@ function M.applyTo(model, c, a)
           model.send("identify", {})
         end }),
     }),
-  }
-  for _, r in ipairs(rows) do
-    table.insert(children, r)
-  end
-  return ui.column({ key = "pa-apply-to", gap = 6, paddingV = 6 }, children)
+    row,
+  })
 end
 
 function M.pane(model, c, opts)
@@ -216,7 +244,7 @@ function M.pane(model, c, opts)
       end,
     }))
     if a.id == "apply" and #model.outputs() > 1 then
-      table.insert(buttons, M.applyTo(model, c, a))
+      table.insert(buttons, M.applyTo(model, c, a, imgW))
     end
   end
   table.insert(children, ui.separator({}))
