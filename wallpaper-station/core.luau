@@ -145,6 +145,9 @@ local library = libraryLib.new({
   canThumb = function()
     return core.features.thumbnails ~= nil and core.features.thumbnails.ok
   end,
+  canSize = function()
+    return core.found ~= nil and core.found.python3 == true
+  end,
   onChange = function()
     core.libraryChanged = true
   end,

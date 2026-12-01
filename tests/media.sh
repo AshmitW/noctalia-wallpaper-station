@@ -44,6 +44,40 @@ for src in "still.png" "portrait -name.jpg" "anim.gif"; do
   fi
 done
 
+# Header sizes (scripts/sizes.py) against ffprobe, plus a JPEG turned a quarter turn by EXIF.
+sizes_dir="$work/sizes"
+mkdir -p "$sizes_dir"
+: > "$sizes_dir/list"
+for spec in png:1080x1920 jpg:2560x1440 webp:640x360 gif:320x240 bmp:300x500; do
+  ext=${spec%%:*}
+  dim=${spec#*:}
+  f="$sizes_dir/s.$ext"
+  ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=$dim" -frames:v 1 "$f" && printf '%s\n' "$f" >> "$sizes_dir/list"
+done
+ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1600x900" -frames:v 1 "$sizes_dir/rot.jpg"
+# An APP1 Exif block with Orientation 6 (rotate 90), right after the JPEG's SOI marker.
+python3 -I - "$sizes_dir/rot.jpg" <<'PY'
+import struct, sys
+path = sys.argv[1]
+data = open(path, "rb").read()
+tiff = b"II*\x00" + struct.pack("<I", 8) + struct.pack("<H", 1) + struct.pack("<HHIHH", 0x0112, 3, 1, 6, 0) + struct.pack("<I", 0)
+body = b"Exif\x00\x00" + tiff
+open(path, "wb").write(data[:2] + b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body + data[2:])
+PY
+printf '%s\n' "$sizes_dir/rot.jpg" >> "$sizes_dir/list"
+printf '%s\n' "$sizes_dir/missing.png" >> "$sizes_dir/list"
+python3 -I "$root/wallpaper-station/scripts/sizes.py" "$sizes_dir/list" > "$sizes_dir/out"
+while IFS=$'\t' read -r w h f; do
+  case "$f" in
+    *missing.png) [ "$w" = "-" ] && ok "sizes: missing file is -" || bad "sizes: missing file got $w" ;;
+    *rot.jpg) [ "${w}x${h}" = "900x1600" ] && ok "sizes: EXIF quarter turn" || bad "sizes: EXIF rotation got ${w}x${h}" ;;
+    *)
+      want=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "$f")
+      [ "${w}x${h}" = "$want" ] && ok "sizes ${f##*.} $want" || bad "sizes ${f##*.} got ${w}x${h} want $want"
+      ;;
+  esac
+done < "$sizes_dir/out"
+
 if [ -f "$root/wallpaper-station/lib/convert.luau" ]; then
   # shellcheck source=/dev/null
   source "$root/tests/media_convert.sh"

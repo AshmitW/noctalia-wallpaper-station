@@ -287,6 +287,10 @@ function M.new(opts)
     thumbSize = opts.thumbSize or 400,
     jobs = opts.jobs,
     canThumb = opts.canThumb,
+    canSize = opts.canSize,
+    -- The size pass (see startSizing): running, and the paths it could not read this session.
+    sizing = false,
+    sizeTried = {},
     version = 0,
     -- Changes only when the item list changes (load, scan) or when the periodic index save
     -- folds in new colors and sizes; thumbnail progress alone does not invalidate queries.
@@ -358,6 +362,7 @@ function M.new(opts)
       self.itemsVersion = self.itemsVersion + 1
       self.warmSearch()
       touch()
+      self.startSizing()
     end)
   end
 
@@ -436,6 +441,7 @@ function M.new(opts)
         self.listVersion = self.listVersion + 1
         self.itemsVersion = self.itemsVersion + 1
         self.warmSearch()
+        self.startSizing()
       else
         self.scanError = tostring(err)
       end
@@ -512,8 +518,10 @@ function M.new(opts)
         noctalia.renameFile(tmp, dest)
         local info = M.parseFfmpegInfo(res.stderr)
         item.thumb = dest
-        item.width = info.width or item.width
-        item.height = info.height or item.height
+        -- A size from the header pass wins: it follows EXIF rotation, ffmpeg's does not.
+        if tonumber(item.width) == nil or tonumber(item.height) == nil then
+          item.width, item.height = info.width, info.height
+        end
         item.color = info.color or item.color
       else
         item.thumbFailed = true
@@ -564,11 +572,94 @@ function M.new(opts)
     pumpThumbs()
   end
 
+  -- Sizes for the whole library, read from file headers (scripts/sizes.py) in batches after
+  -- every load and scan, independent of thumbnails: rotation needs them to give a portrait
+  -- monitor portrait pictures, and the lazy thumbnail pass alone measured a few percent of a
+  -- large library. Sizes are kept in the index; a thumbnail Clear does not touch them.
+  M.SIZE_BATCH = 400
+
+  local function finishSized(path)
+    local waiters = self.sizeWaiters[path]
+    self.sizeWaiters[path] = nil
+    for _, cb in ipairs(waiters or {}) do
+      cb()
+    end
+  end
+
+  local function needsSize(it)
+    return (tonumber(it.width) == nil or tonumber(it.height) == nil) and not self.sizeTried[it.path]
+  end
+
+  function self.startSizing()
+    if self.sizing or (self.canSize ~= nil and not self.canSize()) then
+      return
+    end
+    local batch = {}
+    for _, it in ipairs(self.items) do
+      if needsSize(it) then
+        table.insert(batch, it.path)
+        if #batch >= M.SIZE_BATCH then
+          break
+        end
+      end
+    end
+    if #batch == 0 then
+      return
+    end
+    self.sizing = true
+    touch()
+    noctalia.mkdirAll(self.cacheDir())
+    local list = util.joinPath(self.cacheDir(), "sizes-list.txt")
+    noctalia.writeFile(list, table.concat(batch, "\n") .. "\n")
+    local argv = { "python3", util.joinPath(noctalia.pluginDir() or ".", "scripts/sizes.py"), list }
+    util.run(argv, function(res)
+      local text = res ~= nil and res.exitCode == 0 and res.stdout or ""
+      background("library-sizes", function()
+        local n = 0
+        for line in string.gmatch(text, "[^\n]+") do
+          n = n + 1
+          if n % 16 == 0 then
+            step(16 * 10)
+          end
+          local w, h, path = string.match(line, "^([%d%-]+)\t([%d%-]+)\t(.+)$")
+          local it = path and self.byPath[path]
+          if it and tonumber(w) and tonumber(h) then
+            it.width, it.height = tonumber(w), tonumber(h)
+          end
+        end
+        -- Unreadable (or a failed run): not asked again this session; the thumbnail pass
+        -- can still measure those.
+        for _, path in ipairs(batch) do
+          self.sizeTried[path] = true
+        end
+      end, function()
+        self.sizing = false
+        self.dirtyIndex = true
+        self.listVersion = self.listVersion + 1
+        for _, path in ipairs(batch) do
+          finishSized(path)
+        end
+        touch()
+        if #batch >= M.SIZE_BATCH then
+          self.timers.after(0, self.startSizing, "library-sizes")
+        else
+          self.flushIndex(true)
+        end
+      end)
+    end, 120000)
+  end
+
   -- Calls cb once the item's size is known: the thumbnail pass reads it. Calls it right away
   -- when the size is known or cannot be measured (no ffmpeg, a file ffmpeg cannot read).
   function self.measure(item, cb)
     if tonumber(item.width) ~= nil and tonumber(item.height) ~= nil then
       cb()
+      return
+    end
+    -- The size pass reads headers far faster than a thumbnail is made: wait for it.
+    if self.sizing and needsSize(item) then
+      self.sizeWaiters[item.path] = self.sizeWaiters[item.path] or {}
+      table.insert(self.sizeWaiters[item.path], cb)
       return
     end
     -- Already queued behind background work: move it to the front.

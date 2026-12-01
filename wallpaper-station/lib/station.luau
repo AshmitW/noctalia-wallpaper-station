@@ -268,6 +268,20 @@ function M.new(ctx)
       local b = byShape and byShape[s.id]
       return b ~= nil and #b[which] > 0
     end
+    -- No picture of this shape is known yet, but the library is still reading sizes: wait
+    -- for it rather than settle for the wrong shape (the size pass takes seconds).
+    if byShape and shape ~= "landscape" and ctx.library and ctx.library.sizing then
+      local any = false
+      for _, s in ipairs(data.rotation.sources) do
+        if sourceUsable(s) and hasShape(s, shape) then
+          any = true
+          break
+        end
+      end
+      if not any then
+        return nil, "pending"
+      end
+    end
     local src = nil
     if byShape then
       src = rotation.pickSource(data.rotation.sources, function(s)
@@ -1097,6 +1111,9 @@ function M.new(ctx)
       return
     end
     if self.deferred ~= nil then
+      -- Waiting for lists (or sizes): start a rebuild when they changed, which runs the
+      -- deferred change once it is done.
+      self.candidates()
       return
     end
     local rot = data.rotation
