@@ -228,7 +228,7 @@ function M.extend(core, h)
     if ref and ref.path and noctalia.fileExists(ref.path) then
       noctalia.revealPath(ref.path)
     elseif ref then
-      core.notifyError(util.tr("action.reveal"), util.tr("notify.file_missing", { name = util.basename(ref.path or ref.id) }))
+      core.notifyError(util.tr("action.reveal"), util.tr("notify.file_missing", { name = util.displayName(ref.path or ref.id) }))
     end
   end
   h["open-source-item"] = function(args)

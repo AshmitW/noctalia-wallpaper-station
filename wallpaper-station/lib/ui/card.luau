@@ -93,7 +93,7 @@ function M.card(card, opts)
     M.picture(card, width - M.PADDING * 2, imgH, math.max(0, radius - 4), opts.onClick, opts.tooltip),
   }
   if not opts.compact then
-    local row = { ui.label({ text = card.name or util.basename(card.path or card.id), fontSize = theme.font.small, color = theme.colors.text, maxLines = 1, flexGrow = 1 }) }
+    local row = { ui.label({ text = card.name or util.displayName(card.path or card.id), fontSize = theme.font.small, color = theme.colors.text, maxLines = 1, flexGrow = 1 }) }
     for _, b in ipairs(M.badges(card, opts.showGif)) do
       table.insert(row, b)
     end

@@ -446,7 +446,7 @@ function M.extend(core, h)
     end
     noctalia.state.set("crop", {
       active = true, seq = crop.seq, socket = crop.socket, width = M.CROP_W, height = M.CROP_H,
-      output = crop.output, name = util.basename(crop.path), cx = crop.cx, cy = crop.cy, outW = crop.outW, outH = crop.outH,
+      output = crop.output, name = util.displayName(crop.path), cx = crop.cx, cy = crop.cy, outW = crop.outW, outH = crop.outH,
       size = crop.size, minSize = crop.minSize,
     })
   end
@@ -580,7 +580,7 @@ function M.extend(core, h)
       if folder == "" then
         folder = util.dirname(c.path)
       end
-      local name = string.format("%s-crop-%dx%d.png", util.stem(c.path), c.outW, c.outH)
+      local name = string.format("%s-crop-%dx%d.png", util.stem(util.displayName(c.path)), c.outW, c.outH)
       core.cache.copyTo(tmp, folder, name, function(dest)
         noctalia.removeFile(tmp)
         if dest == nil then

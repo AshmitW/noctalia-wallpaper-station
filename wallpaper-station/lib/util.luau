@@ -81,6 +81,16 @@ function M.extension(path)
   return string.lower(ext)
 end
 
+-- The name a person reads or saves: a Wallhaven download in the cache carries a cache token
+-- in its file name ("3qgg83-8eo7hoqw.jpg"), shown as "wallhaven-3qgg83.jpg".
+function M.displayName(path)
+  local id, ext = string.match(path or "", "/wallhaven/%a+/(%w+)%-%w+%.(%w+)$")
+  if id ~= nil and string.find(path, "/wallpaper-station/", 1, true) then
+    return "wallhaven-" .. id .. "." .. ext
+  end
+  return M.basename(path)
+end
+
 function M.stem(path)
   local base = M.basename(path)
   return string.match(base, "^(.*)%.[%w]+$") or base

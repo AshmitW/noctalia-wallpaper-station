@@ -43,7 +43,7 @@ function M.build(core)
     end
     if ref.kind == "local" then
       if not opts.quiet then
-        noctalia.notify(util.tr("notify.keep_local_title"), util.basename(ref.path))
+        noctalia.notify(util.tr("notify.keep_local_title"), util.displayName(ref.path))
       end
       done(true, ref.path)
       return
@@ -58,7 +58,7 @@ function M.build(core)
     end
     core.cache.copyTo(ref.path, folder, cacheLib.keptName(ref), function(dest, existed)
       if dest == nil then
-        core.notifyError(util.tr("notify.keep_failed"), util.basename(ref.path))
+        core.notifyError(util.tr("notify.keep_failed"), util.displayName(ref.path))
         done(false)
         return
       end
@@ -178,7 +178,7 @@ function M.build(core)
       save()
       refreshViews()
       -- Over IPC this is the only sign of which way the toggle went.
-      noctalia.notify(util.tr(data.favorites[ref.id] and "notify.favorited_title" or "notify.unfavorited_title"), util.basename(ref.path or ref.id))
+      noctalia.notify(util.tr(data.favorites[ref.id] and "notify.favorited_title" or "notify.unfavorited_title"), util.displayName(ref.path or ref.id))
     end
   end
   h.never = function(args)
@@ -188,7 +188,7 @@ function M.build(core)
       refreshViews()
       station.next(args.output)
       -- Over IPC nothing on screen shows what happened, so say it and offer the way back.
-      noctalia.notify(util.tr("notify.hidden_title"), util.basename(ref.path or ref.id), {
+      noctalia.notify(util.tr("notify.hidden_title"), util.displayName(ref.path or ref.id), {
         actions = { { id = "unhide", label = util.tr("action.unhide") } },
         onAction = "onChangeNotificationAction",
         context = ref.id,

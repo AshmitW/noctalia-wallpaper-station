@@ -819,7 +819,7 @@ function M.new(ctx)
     if ref == nil then
       return
     end
-    local body = util.basename(ref.path or ref.id)
+    local body = util.displayName(ref.path or ref.id)
     if ref.width and ref.height then
       body = body .. " · " .. ref.width .. "x" .. ref.height
     end

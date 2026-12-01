@@ -196,3 +196,10 @@ T.test("a thumbnail download refused by the host's request limit is retried, not
   T.ok(got ~= nil, "the thumbnail arrived after the host accepted the retry")
   T.ok(stub.fs[got] ~= nil)
 end)
+
+T.test("Q2: a Wallhaven download is shown and saved as wallhaven-<id>, without the cache token", function()
+  T.eq(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/full/3qgg83-8eo7hoqw.jpg"), "wallhaven-3qgg83.jpg")
+  T.eq(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/thumbs/gwvl27-WJ5xu0e9.png"), "wallhaven-gwvl27.png")
+  T.eq(util.stem(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/full/9oe8yd-F1Pv8hJK.jpg")), "wallhaven-9oe8yd")
+  T.eq(util.displayName("/home/test/Pictures/my-photo-2024.jpg"), "my-photo-2024.jpg", "local names are untouched")
+end)

@@ -133,7 +133,7 @@ function M.queueList(model)
     end
     for i, e in ipairs(queue[slot]) do
       table.insert(rows, ui.row({ key = "q-" .. slot .. i, gap = 8, align = "center" }, {
-        ui.label({ text = util.basename(e.path or e.id or ""), flexGrow = 1, maxLines = 1, fontSize = theme.font.body }),
+        ui.label({ text = util.displayName(e.path or e.id or ""), flexGrow = 1, maxLines = 1, fontSize = theme.font.body }),
         ui.label({ text = tr("queue." .. tostring(e.state)), fontSize = theme.font.small, color = e.state == "failed" and theme.colors.error or theme.colors.muted }),
         ui.button({ key = "b-rotation_view-1", text = tr("action.skip"), controlSize = "sm", variant = "ghost", tooltip = tr("rotation.skip_tip"), onClick = function()
           model.send("skip-queued", { slot = slot, id = e.id })
