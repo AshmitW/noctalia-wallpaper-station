@@ -1072,6 +1072,7 @@ end)
 T.test("on Wallhaven the ribbon color shows as selected and a second click clears it", function()
   local core, grid = bootBoth(3, {})
   core.state.data.ui.firstRunDone = true
+  core.publishStatus()
   grid.onOpen("wallhaven")
   stub.flush()
   stub.byKey(stub.lastTree, "hue-3").props.onClick()
