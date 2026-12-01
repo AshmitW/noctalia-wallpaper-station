@@ -159,6 +159,7 @@ function M.new(core)
           c.thumb = tp
         else
           c.thumb = nil
+          c.thumbWant = tp
           core.remote.fetchThumb(c, function(path)
             if path then
               scheduleRepublish(sender)

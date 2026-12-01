@@ -32,9 +32,26 @@ function M.badges(card, showGif)
   return out
 end
 
+-- The card's thumbnail path: the one the core found, or the one it is downloading
+-- (`thumbWant`) once that file exists. Checked on every render (the grid re-renders each
+-- second), so a thumbnail shows even if the core's republish for it is lost.
+function M.thumbOf(card)
+  if card == nil then
+    return nil
+  end
+  if card.thumb then
+    return card.thumb
+  end
+  if card.thumbWant and noctalia.fileExists(card.thumbWant) then
+    card.thumb = card.thumbWant
+    return card.thumb
+  end
+  return nil
+end
+
 -- An image (or a placeholder while the thumbnail is being made) for a card.
 function M.picture(card, width, height, radius, onClick, tooltip)
-  if card and card.thumb then
+  if M.thumbOf(card) then
     return ui.image({
       key = "img-" .. card.id, path = card.thumb, width = width, height = height, radius = radius,
       fit = "cover", onClick = onClick, tooltip = tooltip,

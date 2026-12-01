@@ -108,7 +108,7 @@ end
 -- its own key, so it does not share a texture with a grid card that scrolls out of the
 -- window (the preview turned black after scrolling). The fill shows while it loads.
 function M.picture(c, width, height)
-  local path = c.thumb
+  local path = card.thumbOf(c)
   if c.path and not c.gif and noctalia.fileExists(c.path) then
     path = c.path
   end

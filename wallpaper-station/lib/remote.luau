@@ -5,15 +5,19 @@ local cacheLib = require("./cache.luau")
 
 local M = {}
 
-M.THUMB_SLOTS = 5
+-- Noctalia allows a plugin 8 HTTP requests and downloads at once (kMaxAsyncHttpPerHost);
+-- these pools plus the API client stay under that, and a refused download is retried.
+M.THUMB_SLOTS = 4
 M.FULL_SLOTS = 2
+M.RETRY_MS = 400
 M.POOL_LOW_WATER = 8
 M.POOL_MAX = 96
 
 -- A tiny download pool: noctalia.download into `<dest>.part`, renamed on success.
-local function newPool(slots)
-  local pool = { slots = slots, running = 0, queue = {}, waiters = {} }
-  local function pump()
+local function newPool(slots, timers)
+  local pool = { slots = slots, running = 0, queue = {}, waiters = {}, retrying = false }
+  local pump
+  pump = function()
     while pool.running < pool.slots and #pool.queue > 0 do
       local job = table.remove(pool.queue, 1)
       pool.running = pool.running + 1
@@ -35,6 +39,20 @@ local function newPool(slots)
       end)
       if not accepted then
         pool.running = pool.running - 1
+        -- The host is at its limit of concurrent requests: try again shortly instead of
+        -- failing (a failed thumbnail stayed blank until something else rebuilt the card).
+        job.refusals = (job.refusals or 0) + 1
+        if timers ~= nil and job.refusals <= 50 then
+          table.insert(pool.queue, 1, job)
+          if not pool.retrying then
+            pool.retrying = true
+            timers.after(M.RETRY_MS, function()
+              pool.retrying = false
+              pump()
+            end, "download-retry")
+          end
+          return
+        end
         local waiters = pool.waiters[job.dest] or {}
         pool.waiters[job.dest] = nil
         for _, w in ipairs(waiters) do
@@ -76,8 +94,8 @@ function M.new(opts)
     poolPages = {},
     fetching = {},
     poolErrors = {},
-    thumbs = newPool(M.THUMB_SLOTS),
-    full = newPool(M.FULL_SLOTS),
+    thumbs = newPool(M.THUMB_SLOTS, opts.timers),
+    full = newPool(M.FULL_SLOTS, opts.timers),
   }
   local client = opts.client
   local cache = opts.cache

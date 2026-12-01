@@ -1083,3 +1083,45 @@ T.test("on Wallhaven the ribbon color shows as selected and a second click clear
   stub.flush()
   T.eq(core.state.data.ui.query.wh.colors, nil, "a second click clears it")
 end)
+
+T.test("Wallhaven cards get their thumbnail once it is downloaded", function()
+  local core, grid, coreEnv = bootBoth(3, { min_resolution = "", ratios = "" })
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = T.fixture("wallhaven/search_toplist.json") }
+  end
+  -- Live timing: query jobs are sliced over ticks and downloads finish one at a time.
+  core.jobs.sliceSteps = 300
+  core.jobs.deferWithinMs = 6
+  grid.onOpen("wallhaven")
+  local function tick(n)
+    for _ = 1, n or 1 do
+      stub.flush(1)
+      stub.advance(50)
+      coreEnv.update()
+      grid.update()
+    end
+  end
+  tick(400)
+  local r = stub.state["result:grid"]
+  T.ok(r.total > 0, "results arrived")
+  local missing = {}
+  for _, c in ipairs(r.items) do
+    if c.thumb == nil then
+      table.insert(missing, c.whId)
+    end
+  end
+  T.eq(missing, {}, "every card carries its downloaded thumbnail")
+end)
+
+T.test("a Wallhaven card shows its thumbnail as soon as the file exists, even without a republish", function()
+  local card = T.plugin("lib/ui/card.luau")
+  local c = { id = "wallhaven:abc", kind = "wallhaven", name = "x", thumbWant = "/c/wallhaven/thumbs/abc.jpg" }
+  local node = card.picture(c, 100, 56, 4)
+  T.ok(node.type ~= "image", "placeholder while it downloads")
+  stub.fs["/c/wallhaven/thumbs/abc.jpg"] = { content = "jpg" }
+  node = card.picture(c, 100, 56, 4)
+  T.eq(node.type, "image")
+  T.eq(node.props.path, "/c/wallhaven/thumbs/abc.jpg")
+end)

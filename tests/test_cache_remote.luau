@@ -158,3 +158,41 @@ T.test("files outside the plugin's own cache folders are never pruned", function
   T.eq(victims[1].path, "/home/u/Pictures/thumbs/a.webp")
   T.eq(total, 910)
 end)
+
+T.test("a thumbnail download refused by the host's request limit is retried, not dropped", function()
+  local st = store.new("/data")
+  st.load()
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local c = cache.new({ root = function()
+    return "/home/test/.cache/wallpaper-station"
+  end, timers = timers })
+  local r = remoteLib.new({
+    timers = timers, client = wallhaven.newClient({ getKey = function() return "" end }), cache = c, store = st,
+    cfg = function(k) return stub.defaults[k] end,
+    outputsList = function() return { { name = "DP-6", width = 2560, height = 1440 } } end,
+  })
+  local ref = wallhaven.parseSearch(T.fixture("wallhaven/search_toplist.json")).items[1]
+  local realDownload = noctalia.download
+  local refusals = 2
+  noctalia.download = function(url, dest, cb)
+    if refusals > 0 then
+      refusals = refusals - 1
+      return false
+    end
+    return realDownload(url, dest, cb)
+  end
+  local got
+  r.fetchThumb(ref, function(path)
+    got = path
+  end)
+  for _ = 1, 10 do
+    stub.flush()
+    stub.advance(500)
+    timers.tick()
+  end
+  noctalia.download = realDownload
+  T.ok(got ~= nil, "the thumbnail arrived after the host accepted the retry")
+  T.ok(stub.fs[got] ~= nil)
+end)

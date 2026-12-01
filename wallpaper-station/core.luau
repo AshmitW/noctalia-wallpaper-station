@@ -209,6 +209,7 @@ local client = wallhavenLib.newClient({
 })
 
 local remote = remoteLib.new({
+  timers = timers,
   client = client,
   cache = cache,
   store = state,
