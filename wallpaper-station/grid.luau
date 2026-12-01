@@ -231,11 +231,11 @@ end
 local function gridNode()
   if model.total == 0 then
     if model.loading or model.scanning then
-      return ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
+      return ui.column({ key = "grid-loading", width = gridWidth(), align = "center", justify = "center" }, {
         ui.label({ text = tr("status.loading"), color = theme.colors.muted }),
       })
     end
-    return dialogs.empty(model.empty or "no_results")
+    return ui.column({ key = "grid-empty", width = gridWidth() }, { dialogs.empty(model.empty or "no_results") })
   end
   local first, last, cols, rows = requestVisible()
   local _, cardW, rowH = layout()
@@ -274,9 +274,10 @@ local function gridNode()
       ui.label({ text = model.loading and tr("status.loading") or tr("status.scroll_more"), color = theme.colors.muted, fontSize = theme.font.small }),
     }))
   end
+  -- An explicit width: with flexGrow the grid took room from the preview pane.
   return ui.scroll({
     key = "grid-scroll-" .. ui_.scrollSeq,
-    flexGrow = 1,
+    width = gridWidth(),
     gap = 0,
     revealKey = ui_.reveal,
     onScroll = function(offset, maxOffset)

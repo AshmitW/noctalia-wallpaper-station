@@ -213,6 +213,14 @@ T.test("the preview image has its own key and loads the full image, not the grid
   T.ok(pv ~= nil, "preview image present")
   T.eq(pv.props.path, "/home/test/Pictures/Wallpapers/img001.jpg")
   T.ok(stub.byKey(tree, "pv-frame").props.fill ~= nil, "placeholder fill behind it")
+  local pane = stub.find(tree, function(n)
+    return n.type == "scroll" and n.props.padding == 12 and n.props.width ~= nil
+  end)[1]
+  T.ok(pv.props.width + 24 + 12 <= pane.props.width, "image leaves room for padding and the scroll bar")
+  T.eq(stub.byKey(tree, "pv-frame").props.clip, true)
+  local grid = gridScroll(tree)
+  T.ok(grid.props.width ~= nil and grid.props.flexGrow == 0, "the grid has a fixed width and does not grow")
+  T.ok(grid.props.width + 10 + pane.props.width <= 1068, "grid + preview fit the panel")
 end)
 
 T.test("an untimed convert request from an older version never opens the dialog, and handled ones are cleared", function()

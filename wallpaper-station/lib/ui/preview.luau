@@ -5,6 +5,8 @@ local util = require("../util.luau")
 local outputsLib = require("../outputs.luau")
 
 local M = {}
+
+M.SCROLLBAR_W = 12
 local tr = util.tr
 
 local function row(label, value)
@@ -102,14 +104,15 @@ function M.picture(c, width, height)
   if path == nil then
     return card.picture(c, width, height, theme.radius(8))
   end
-  return ui.column({ key = "pv-frame", width = width, height = height, radius = theme.radius(8), fill = c.color or theme.colors.raised }, {
+  return ui.column({ key = "pv-frame", width = width, height = height, radius = theme.radius(8), fill = c.color or theme.colors.raised, clip = true }, {
     ui.image({ key = "pv-img-" .. c.id, path = path, width = width, height = height, radius = theme.radius(8), fit = "cover" }),
   })
 end
 
 function M.pane(model, c, opts)
   local width = opts.width
-  local imgW = width - 24
+  -- The pane is a scroll: 12 px padding on each side plus room for its scroll bar.
+  local imgW = width - 24 - M.SCROLLBAR_W
   local imgH = math.floor(imgW * 9 / 16)
   if c == nil then
     return ui.column({ width = width, padding = 12, gap = 8, fill = theme.colors.panel, radius = theme.radius(12), align = "center", justify = "center" }, {
