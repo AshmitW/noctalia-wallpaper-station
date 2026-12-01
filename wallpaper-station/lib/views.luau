@@ -167,8 +167,11 @@ function M.new(core)
           end)
         end
         local full = core.remote.fullPath(c)
-        if noctalia.fileExists(full) then
+        if util.fileReady(full) then
           c.path = full
+        elseif c.path and util.startsWith(c.path, core.cacheDir() .. "/") then
+          -- A download from an earlier cache epoch: not shown, and fetched again on apply.
+          c.path = nil
         end
       end
       c.pick = self.isPicked(c.id)

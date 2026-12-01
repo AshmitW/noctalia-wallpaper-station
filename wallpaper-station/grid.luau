@@ -123,6 +123,10 @@ local function handleOpenRequest()
 end
 
 model = modelLib.new("grid", function(key)
+  if key == "cache_epoch" and not ui_.open then
+    -- Closed: replace the tree Noctalia keeps, which may still name the files going away.
+    pcall(show, ui.column({ key = "closed", flexGrow = 1 }, {}))
+  end
   if key == "open_request" then
     handleOpenRequest()
   elseif key == "convert_request" then

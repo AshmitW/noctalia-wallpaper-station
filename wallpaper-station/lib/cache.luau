@@ -261,7 +261,12 @@ function M.new(opts)
     end)
   end
 
-  function self.clear(category, protected, done)
+  -- Image files must not vanish while a UI tree still names them: Noctalia may load a tree
+  -- again later (an output change) and then remembers the failure for good. So the epoch is
+  -- renewed and onRetire (the UIs drop and re-query their cards) runs first, and the files
+  -- go RETIRE_MS later.
+  M.RETIRE_MS = 1000
+  function self.clear(category, protected, done, onRetire)
     self.refresh(function()
       local paths = {}
       for _, f in ipairs(self.files) do
@@ -269,15 +274,26 @@ function M.new(opts)
           table.insert(paths, f.path)
         end
       end
-      deleteInBatches(paths, function()
-        if category == nil or category == "thumbs" or category == "wallhaven" then
-          M.renewEpoch(root())
+      local images = category == nil or category == "thumbs" or category == "wallhaven" or category == "gif-scaled"
+      if images then
+        M.renewEpoch(root())
+        if onRetire then
+          onRetire()
         end
-        self.refresh()
-        if done then
-          done(#paths)
-        end
-      end)
+      end
+      local function delete()
+        deleteInBatches(paths, function()
+          self.refresh()
+          if done then
+            done(#paths)
+          end
+        end)
+      end
+      if images then
+        opts.timers.after(M.RETIRE_MS, delete, "cache-retire")
+      else
+        delete()
+      end
     end)
   end
 

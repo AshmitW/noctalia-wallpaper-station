@@ -1579,3 +1579,57 @@ T.test("Q1: convert <file> start converts right away with the defaults, and says
   local e = stub.calls("notifyError")
   T.eq(e[#e].a, "notify.convert_failed", "a missing file says so")
 end)
+
+T.test("P1: a cache Clear retires every image path before its file is deleted, open or closed", function()
+  local core, grid, coreEnv = bootBoth(3, { min_resolution = "", ratios = "" })
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = T.fixture("wallhaven/search_toplist.json") }
+  end
+  local function tick(n)
+    for _ = 1, n do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+      grid.update()
+    end
+  end
+  grid.onOpen("wallhaven")
+  tick(12)
+  local shown = {}
+  for _, n in ipairs(stub.find(stub.lastTree, function(x) return x.type == "image" end)) do
+    shown[n.props.path] = true
+  end
+  T.ok(next(shown) ~= nil, "thumbnails shown")
+  -- The cache listing the Clear works from: every cached file.
+  local root = core.cacheDir()
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "find" and argv[5] == "-printf" then
+      local lines = {}
+      for path in pairs(stub.fs) do
+        if string.sub(path, 1, #root + 1) == root .. "/" then
+          table.insert(lines, "1\t10\t" .. path)
+        end
+      end
+      return { exitCode = 0, stdout = table.concat(lines, "\n") .. "\n", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  core.run({ verb = "clear-cache", args = { category = "wallhaven" } })
+  stub.flush()
+  tick(3)
+  for _, n in ipairs(stub.find(stub.lastTree, function(x) return x.type == "image" end)) do
+    T.ok(not shown[n.props.path], "a path about to be deleted is still rendered: " .. n.props.path)
+  end
+  tick(12)
+  T.eq(missingImages(stub.lastTree), {}, "after deletion")
+  -- Closed panel: its tree is emptied on the next Clear.
+  grid.onClose()
+  grid.onOpen("wallhaven")
+  tick(12)
+  grid.onClose()
+  core.run({ verb = "clear-cache", args = { category = "wallhaven" } })
+  stub.flush()
+  T.eq(#stub.find(stub.lastTree, function(x) return x.type == "image" end), 0, "closed grid keeps no images")
+end)

@@ -75,6 +75,16 @@ function M.new(sender, onChange, opts)
     end
   end
 
+  -- A cache Clear is about to delete image files: drop every card (their paths go with it)
+  -- and ask again; the new ones point at the new names. onChange("cache_epoch") lets the
+  -- entry render right away, also when closed.
+  noctalia.state.watch("cache_epoch", function()
+    self.cards = {}
+    self.details = {}
+    self.refresh()
+    changed("cache_epoch")
+  end)
+
   -- Acknowledgements update nothing on screen, so they do not render.
   noctalia.state.watch("cmd_ack", function(v)
     if type(v) == "table" then

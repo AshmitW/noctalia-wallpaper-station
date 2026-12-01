@@ -222,9 +222,23 @@ function M.build(core)
   end
   h["clear-cache"] = function(args)
     core.cache.clear(args.category, core.protectedPaths(), function(n)
-      -- Cards published before the Clear point at deleted files: publish them again.
       refreshViews()
       noctalia.notify(util.tr("notify.cache_cleared"), util.tr("notify.files_removed", { count = n }))
+    end, function()
+      -- Before any file goes: library thumbnails are made again under the new names, and
+      -- every UI drops the cards it holds and asks again (see model, cache_epoch).
+      if args.category == nil or args.category == "thumbs" then
+        for _, it in ipairs(core.library.items) do
+          it.thumb = nil
+          it.thumbFailed = nil
+        end
+        for _, it in pairs(core.library.extras or {}) do
+          it.thumb = nil
+        end
+      end
+      core.cacheEpochSeq = (core.cacheEpochSeq or 0) + 1
+      noctalia.state.set("cache_epoch", { seq = core.cacheEpochSeq })
+      refreshViews()
     end)
   end
   h["save-cached"] = function()
