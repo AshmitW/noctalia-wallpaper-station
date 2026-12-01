@@ -1,6 +1,7 @@
 --!nonstrict
 local util = require("./util.luau")
 local store = require("./store.luau")
+local cacheLib = require("./cache.luau")
 
 local M = {}
 
@@ -297,7 +298,9 @@ function M.new(opts)
   end
 
   function self.thumbPath(item)
-    return util.joinPath(self.cacheDir(), "thumbs/" .. util.hash(item.path .. "|" .. tostring(item.mtime) .. "|" .. tostring(self.thumbSize)) .. ".webp")
+    local root = self.cacheDir()
+    local key = item.path .. "|" .. tostring(item.mtime) .. "|" .. tostring(self.thumbSize) .. "|" .. cacheLib.epoch(root)
+    return util.joinPath(root, "thumbs/" .. util.hash(key) .. ".webp")
   end
 
   local step = opts.jobs and opts.jobs.step or NOSTEP

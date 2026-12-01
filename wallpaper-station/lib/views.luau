@@ -146,7 +146,7 @@ function M.new(core)
         if item then
           c.width = c.width or item.width
           c.height = c.height or item.height
-          if item.thumb and noctalia.fileExists(item.thumb) then
+          if item.thumb and util.fileReady(item.thumb) then
             c.thumb = item.thumb
           else
             c.thumb = nil
@@ -155,7 +155,7 @@ function M.new(core)
         end
       elseif c.kind == "wallhaven" then
         local tp = core.remote.thumbPath(c)
-        if noctalia.fileExists(tp) then
+        if util.fileReady(tp) then
           c.thumb = tp
         else
           c.thumb = nil

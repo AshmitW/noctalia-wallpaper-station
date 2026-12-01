@@ -42,7 +42,7 @@ function M.thumbOf(card)
   if card.thumb then
     return card.thumb
   end
-  if card.thumbWant and noctalia.fileExists(card.thumbWant) then
+  if card.thumbWant and util.fileReady(card.thumbWant) then
     card.thumb = card.thumbWant
     return card.thumb
   end

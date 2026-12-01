@@ -1317,3 +1317,40 @@ T.test("an empty tab shows the empty state across the full width with no preview
   stub.flush()
   T.ok(stub.byKey(stub.lastTree, "pa-apply") ~= nil, "the preview is back with results")
 end)
+
+T.test("N1: a thumbnail that appears empty first and complete later ends up shown", function()
+  local card = T.plugin("lib/ui/card.luau")
+  local c = { id = "wallhaven:n1", kind = "wallhaven", name = "n1", thumbWant = "/c/wallhaven/thumbs/n1-x.jpg" }
+  stub.fs["/c/wallhaven/thumbs/n1-x.jpg"] = { content = "" }
+  local node = card.picture(c, 100, 56, 4)
+  T.ok(node.type ~= "image", "an empty file is never handed to an image node")
+  T.eq(c.thumb, nil)
+  stub.fs["/c/wallhaven/thumbs/n1-x.jpg"] = { content = "jpegdata" }
+  node = card.picture(c, 100, 56, 4)
+  T.eq(node.type, "image", "the complete file is shown")
+  T.eq(node.props.path, "/c/wallhaven/thumbs/n1-x.jpg")
+end)
+
+T.test("N1: cache file names change after the cache is cleared or deleted, so Noctalia never reuses a failed path", function()
+  local cacheLib = T.plugin("lib/cache.luau")
+  local core = bootBoth(3, {})
+  local ref = { kind = "wallhaven", whId = "abc123", thumbUrl = "https://th.wallhaven.cc/small/ab/abc123.jpg", ext = "jpg" }
+  local before = core.remote.thumbPath(ref)
+  local item = core.library.items[1]
+  local libBefore = core.library.thumbPath(item)
+  T.ok(string.find(before, "abc123-", 1, true) ~= nil, "the name carries the epoch")
+  core.cache.clear("wallhaven", {}, function() end)
+  stub.flush()
+  stub.flush()
+  T.ok(core.remote.thumbPath(ref) ~= before, "a cleared Wallhaven cache gets new names")
+  T.ok(core.library.thumbPath(item) ~= libBefore, "and so do library thumbnails")
+  -- A deleted cache folder (no epoch file) also starts a new epoch.
+  local mid = core.remote.thumbPath(ref)
+  for path in pairs(stub.fs) do
+    if string.sub(path, -6) == "/epoch" then
+      stub.fs[path] = nil
+    end
+  end
+  cacheLib.checkEpoch(core.cacheDir())
+  T.ok(core.remote.thumbPath(ref) ~= mid)
+end)

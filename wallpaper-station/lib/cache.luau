@@ -94,6 +94,47 @@ function M.pruneDecision(files, limitBytes, protected, lastAccess)
   return victims, total
 end
 
+-- Noctalia's texture cache lives as long as the shell and remembers a failed (path, size)
+-- for good. Thumbnail and download names would be the same in every session (they hash the
+-- source), so a path that was ever asked for while missing (after a cache clear, a deleted
+-- cache folder, a test restore) stayed blank on later runs. Names carry this epoch token
+-- instead: a new cache folder or a cleared one gets a new token, so new files get new
+-- paths Noctalia has never seen.
+local epochs = {}
+
+function M.epoch(root)
+  local e = epochs[root]
+  if e then
+    return e
+  end
+  local file = util.joinPath(root, "epoch")
+  local text = noctalia.fileExists(file) and noctalia.readFile(file) or nil
+  e = type(text) == "string" and string.match(text, "^(%w+)") or nil
+  if e == nil then
+    e = util.randomToken(8)
+    noctalia.mkdirAll(root)
+    noctalia.writeFile(file, e)
+  end
+  epochs[root] = e
+  return e
+end
+
+function M.renewEpoch(root)
+  epochs[root] = nil
+  local file = util.joinPath(root, "epoch")
+  if noctalia.fileExists(file) then
+    noctalia.removeFile(file)
+  end
+  return M.epoch(root)
+end
+
+-- The epoch file disappears with a deleted cache folder; the next name gets a new token.
+function M.checkEpoch(root)
+  if epochs[root] and not noctalia.fileExists(util.joinPath(root, "epoch")) then
+    epochs[root] = nil
+  end
+end
+
 function M.keptName(ref)
   if ref.kind == "wallhaven" and util.isValidId(ref.whId) then
     return "wallhaven-" .. ref.whId .. "." .. (ref.ext or util.extension(ref.path or "") or "jpg")
@@ -118,6 +159,10 @@ function M.new(opts)
 
   function self.dir(category)
     return util.joinPath(root(), category)
+  end
+
+  function self.epoch()
+    return M.epoch(root())
   end
 
   function self.ensureDirs()
@@ -156,6 +201,7 @@ function M.new(opts)
         end
         return
       end
+      M.checkEpoch(root())
       self.files, self.totals, self.total = M.parseListing(res.stdout, root())
       self.lastRefreshMs = util.nowMs()
       if opts.onChange then
@@ -224,6 +270,9 @@ function M.new(opts)
         end
       end
       deleteInBatches(paths, function()
+        if category == nil or category == "thumbs" or category == "wallhaven" then
+          M.renewEpoch(root())
+        end
         self.refresh()
         if done then
           done(#paths)

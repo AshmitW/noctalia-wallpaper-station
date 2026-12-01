@@ -302,6 +302,16 @@ function M.debug(msg)
 end
 
 -- Timers driven by the entry's update() tick; the host has no setTimeout.
+-- A file an image node may load: present and not empty. An empty file (a write still in
+-- progress, a failed download) would be decoded as a failure that Noctalia then remembers.
+function M.fileReady(path)
+  if type(path) ~= "string" or path == "" then
+    return false
+  end
+  local info = noctalia.fileInfo(path)
+  return info ~= nil and not info.isDir and (tonumber(info.size) or 0) > 0
+end
+
 function M.newTimers(clock)
   local timers = { list = {}, nextId = 0, clock = clock or M.nowMs }
 

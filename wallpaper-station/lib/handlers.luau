@@ -234,7 +234,11 @@ function M.build(core)
     core.cache.refresh(function()
       local todo = {}
       for _, f in ipairs(core.cache.files) do
-        local id, ext = string.match(f.path, "/wallhaven/full/([%w_-]+)%.(%w+)$")
+        -- <id>-<epoch>.<ext>; files from before 0.11.0 have no epoch.
+        local id, ext = string.match(f.path, "/wallhaven/full/(%w+)%-%w+%.(%w+)$")
+        if id == nil then
+          id, ext = string.match(f.path, "/wallhaven/full/([%w_-]+)%.(%w+)$")
+        end
         if id then
           table.insert(todo, { path = f.path, name = "wallhaven-" .. id .. "." .. ext })
         end

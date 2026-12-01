@@ -25,7 +25,8 @@ local function newPool(slots, timers)
       local accepted = noctalia.download(job.url, tmp, function(ok)
         pool.running = pool.running - 1
         local final = nil
-        if ok and noctalia.renameFile(tmp, job.dest) then
+        -- An empty body is not a thumbnail; showing it would be remembered as a failure.
+        if ok and util.fileReady(tmp) and noctalia.renameFile(tmp, job.dest) then
           final = job.dest
         elseif noctalia.fileExists(tmp) then
           noctalia.removeFile(tmp)
@@ -112,12 +113,12 @@ function M.new(opts)
   end
 
   function self.fullPath(ref)
-    return util.joinPath(cache.dir("wallhaven"), "full/" .. ref.whId .. "." .. (ref.ext or "jpg"))
+    return util.joinPath(cache.dir("wallhaven"), "full/" .. ref.whId .. "-" .. cache.epoch() .. "." .. (ref.ext or "jpg"))
   end
 
   function self.thumbPath(ref)
     local ext = ref.thumbUrl and string.match(ref.thumbUrl, "%.(%w+)$") or "jpg"
-    return util.joinPath(cache.dir("wallhaven"), "thumbs/" .. ref.whId .. "." .. ext)
+    return util.joinPath(cache.dir("wallhaven"), "thumbs/" .. ref.whId .. "-" .. cache.epoch() .. "." .. ext)
   end
 
   function self.keptPath(ref)
@@ -168,7 +169,7 @@ function M.new(opts)
       return
     end
     local dest = self.thumbPath(ref)
-    if noctalia.fileExists(dest) then
+    if util.fileReady(dest) then
       cache.touch(dest)
       cb(dest)
       return
