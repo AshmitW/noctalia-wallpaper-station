@@ -55,6 +55,10 @@ try:
     client.send(struct.pack("<II", 1, 1))
     first = frame(client)
     assert len(first) == W * H * 4
+    # The 16:9 still fills the 16:9 frame and the box starts as the whole image: its
+    # outline must still be drawn just inside the image edge.
+    corner = first[(1 * W + W // 2) * 4 : (1 * W + W // 2) * 4 + 4]
+    assert corner == bytes((255, 255, 255, 255)), f"top outline missing: {tuple(corner)}"
 
     # Zoom in (a smaller box), then move it to the left edge: each must redraw.
     time.sleep(0.05)

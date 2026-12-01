@@ -316,7 +316,33 @@ def make_frame(
         else:
             frame[row : row + x0 * 4] = dark[row : row + x0 * 4]
             frame[row + x1 * 4 : row + width * 4] = dark[row + x1 * 4 : row + width * 4]
+    draw_outline(frame, width, x0, y0, x1, y1)
     return bytes(frame)
+
+
+OUTLINE = 3
+
+
+def draw_outline(frame: bytearray, width: int, x0: int, y0: int, x1: int, y1: int) -> None:
+    """A white outline with a dark inner line, drawn just inside the box, so the box shows
+    even when it covers the whole image (the default) and on light or dark pictures."""
+    w = x1 - x0
+    h = y1 - y0
+    if w <= OUTLINE * 2 or h <= OUTLINE * 2:
+        return
+    white = bytes((255, 255, 255, 255))
+    black = bytes((0, 0, 0, 255))
+    for i in range(OUTLINE):
+        color = black if i == OUTLINE - 1 else white
+        top = (y0 + i) * width * 4
+        bottom = (y1 - 1 - i) * width * 4
+        span = color * (w - 2 * i)
+        frame[top + (x0 + i) * 4 : top + (x1 - i) * 4] = span
+        frame[bottom + (x0 + i) * 4 : bottom + (x1 - i) * 4] = span
+        for y in range(y0 + i, y1 - i):
+            row = y * width * 4
+            frame[row + (x0 + i) * 4 : row + (x0 + i + 1) * 4] = color
+            frame[row + (x1 - 1 - i) * 4 : row + (x1 - i) * 4] = color
 
 
 def read_state(path: Path) -> tuple[int, dict] | None:
