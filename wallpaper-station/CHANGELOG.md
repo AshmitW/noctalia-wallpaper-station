@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0
+
+- Thumbnails no longer stay blank. Noctalia remembers a failed image path for the life of the shell, and cached thumbnails reused the same names in every session, so a path once loaded while missing stayed blank on later runs. Cached file names now carry a per-cache token that changes with a new or cleared cache, and an empty file is never shown.
+- The action menu's backdrop is dimmed, and the menu has one highlight that follows the mouse.
+- A portrait monitor gets portrait pictures: square pictures now rank after real fits on wide and tall screens.
+- "Apply to one monitor" stays one row: equal buttons up to three monitors, a monitor dropdown with Apply beyond.
+- Monitor make and model are shown without the serial number or a repeated connector.
+- Identify and the Monitor names setting say that position names change when a monitor is added; Status has Rename… next to Identify.
+- Rotation off is a neutral info row, not a red error.
+- Converter sliders fill their column, dropdowns share one width, and rotation source rows reach the card edge.
+
 ## 0.10.0
 
 - Wallhaven thumbnails always appear: downloads Noctalia refuses at its 8-request limit are retried, and a card shows its thumbnail as soon as the file exists.
