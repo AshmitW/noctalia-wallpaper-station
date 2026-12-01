@@ -30,6 +30,7 @@ local PAGE_VIEWPORT = PANEL_H - 200
 -- Up to this many items every row is built, so nothing depends on knowing the scroll offset
 -- (Wallhaven pages, favorites, history and most libraries). Larger lists are virtualized.
 local FULL_RENDER_MAX = 240
+-- Requests from `convert` and `open` older than this are leftovers, not something to act on.
 local CONVERT_REQUEST_MAX_AGE_MS = 10000
 
 local ui_ = {
@@ -93,6 +94,11 @@ local function handleOpenRequest()
     return
   end
   handledSeq = req.seq or 0
+  -- Host state outlives a plugin reload, so an old request would otherwise switch the tab
+  -- of the next open (a fresh install opening on Wallhaven).
+  if type(req.at) ~= "number" or noctalia.nowMs() - req.at > CONVERT_REQUEST_MAX_AGE_MS then
+    return
+  end
   if req.tab == "rotation" or req.tab == "status" then
     ui_.screen = req.tab
   elseif req.tab then
@@ -209,6 +215,7 @@ local function openMenu(index)
   local ok = panel.openContextMenu({ items = preview.menuItems(model, c), onActivate = "onGridMenuAction", maxVisible = 14 })
   if not ok then
     ui_.menu = true
+    ui_.menuIndex = 1
     render()
   end
 end
@@ -372,6 +379,17 @@ local function peekNode()
   })
 end
 
+-- The menu entries the keyboard can land on.
+local function menuActions(c)
+  local out = {}
+  for _, item in ipairs(preview.menuItems(model, c)) do
+    if item.kind ~= "header" and item.enabled ~= false then
+      table.insert(out, item)
+    end
+  end
+  return out
+end
+
 local function menuNode()
   local c = selectedCard()
   if c == nil then
@@ -379,11 +397,16 @@ local function menuNode()
     return nil
   end
   local buttons = {}
+  local actions = menuActions(c)
+  ui_.menuIndex = math.max(1, math.min(ui_.menuIndex or 1, #actions))
   for _, item in ipairs(preview.menuItems(model, c)) do
     if item.kind == "header" then
       table.insert(buttons, ui.label({ text = item.label, fontWeight = "bold" }))
     else
-      table.insert(buttons, ui.button({ key = "m-" .. item.id, text = item.label, enabled = item.enabled ~= false, variant = "ghost", contentAlign = "start",
+      -- The keyboard highlight (j/k or arrows, Return) is drawn as the filled button.
+      local hot = actions[ui_.menuIndex] ~= nil and actions[ui_.menuIndex].id == item.id
+      table.insert(buttons, ui.button({ key = "m-" .. item.id, text = item.label, enabled = item.enabled ~= false,
+        variant = hot and "secondary" or "ghost", contentAlign = "start",
         onClick = function()
           ui_.menu = false
           onMenuAction(item.id)
@@ -482,6 +505,22 @@ function onKey(chord, pressed)
   if ui_.screen ~= "browse" or ui_.dialog then
     return
   end
+  if ui_.menu then
+    local dir = KEYMAP[chord]
+    local actions = menuActions(selectedCard())
+    if dir == "up" or dir == "down" then
+      local n = math.max(1, #actions)
+      ui_.menuIndex = ((ui_.menuIndex or 1) - 1 + (dir == "down" and 1 or -1)) % n + 1
+      render()
+    elseif chord == "Return" and actions[ui_.menuIndex or 1] then
+      ui_.menu = false
+      onMenuAction(actions[ui_.menuIndex or 1].id)
+    elseif chord == "period" then
+      ui_.menu = false
+      render()
+    end
+    return
+  end
   local dir = KEYMAP[chord]
   if dir then
     local cols, _, rowH = layout()
@@ -521,14 +560,19 @@ function onKey(chord, pressed)
     ui_.searchActive = true
     render()
   elseif chord == "period" then
-    ui_.menu = not ui_.menu
+    ui_.menu = true
+    ui_.menuIndex = 1
     render()
   end
 end
 
+local function currentView()
+  return ui_.screen == "browse" and model.query.tab or ui_.screen
+end
+
 function update()
   if ui_.open then
-    model.send("ui-alive", { layout = "grid" })
+    model.send("ui-alive", { layout = "grid", view = currentView() })
   end
   render()
 end
@@ -550,7 +594,7 @@ function onOpen(context)
     end
   end
   panel.setWantsSecondTicks(true)
-  model.send("ui-opened", { layout = "grid" })
+  model.send("ui-opened", { layout = "grid", view = currentView() })
   model.refresh()
   render()
 end

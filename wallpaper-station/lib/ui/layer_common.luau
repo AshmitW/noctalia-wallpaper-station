@@ -25,6 +25,23 @@ function M.screenSize(model, name, fallbackW, fallbackH)
   return fallbackW or 1920, fallbackH or 1080
 end
 
+-- An open layer follows `open <layout> <tab>` by switching tabs. Requests that existed
+-- before the layer was shown are already in its saved query.
+function M.openFollower(model, layout)
+  local req0 = model.data.open_request
+  local seen = type(req0) == "table" and req0.seq or 0
+  return function()
+    local req = model.data.open_request
+    if type(req) ~= "table" or req.layout ~= layout or (req.seq or 0) <= seen then
+      return
+    end
+    seen = req.seq or 0
+    if req.tab then
+      model.setTab(req.tab)
+    end
+  end
+end
+
 function M.close(model, _layout)
   model.send("close", {})
 end

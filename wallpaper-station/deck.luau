@@ -19,12 +19,17 @@ local st = { selected = 1, position = 1, animating = false, peek = false }
 local model
 local render
 
+local followOpen
 model = modelLib.new("deck:" .. OUTPUT, function(key)
+  if key == "open_request" and followOpen then
+    followOpen()
+  end
   if key == "reset" then
     st.selected, st.position = 1, 1
   end
   render()
 end)
+followOpen = common.openFollower(model, "deck")
 
 local function geometry()
   local W, H = common.screenSize(model, OUTPUT, 1920, 1080)

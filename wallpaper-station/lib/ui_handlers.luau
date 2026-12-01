@@ -4,6 +4,7 @@ local ipc = require("./ipc.luau")
 local sources = require("./sources.luau")
 local viewsLib = require("./views.luau")
 local wallhaven = require("./wallhaven.luau")
+local modelLib = require("./ui/model.luau")
 
 local M = {}
 
@@ -29,6 +30,15 @@ end
 function M.sanitizeQuery(q)
   local out = pickFields(q, M.QUERY_FIELDS)
   out.wh = pickFields(type(q) == "table" and q.wh or nil, M.WH_FIELDS)
+  if type(q) == "table" and type(q.texts) == "table" then
+    out.texts = {}
+    for _, tab in ipairs(modelLib.TABS) do
+      local t = q.texts[tab]
+      if type(t) == "string" then
+        out.texts[tab] = string.sub(t, 1, 200)
+      end
+    end
+  end
   return out
 end
 
@@ -83,8 +93,17 @@ function M.extend(core, h)
   h.details = function(args, parsed)
     views.details(args.id, parsed.sender)
   end
-  h["ui-state"] = function(args)
+  -- What each open layout shows, for `open <layout> <tab>` toggling.
+  core.uiView = {}
+  local function layoutOf(sender)
+    return string.match(tostring(sender or ""), "^([%w_]+)")
+  end
+  h["ui-state"] = function(args, parsed)
     data.ui.query = M.sanitizeQuery(args.query)
+    local layout = layoutOf(parsed and parsed.sender)
+    if layout and core.openState[layout] ~= nil then
+      core.uiView[layout] = data.ui.query.tab
+    end
     core.state.markDirty()
   end
   h["apply-item"] = function(args)
@@ -279,25 +298,26 @@ function M.extend(core, h)
     return true
   end
   core.gridIsOpen = gridIsOpen
-  h["ui-opened"] = function(args)
+  local function alive(args)
     if core.openState[args.layout] ~= nil then
       core.openState[args.layout] = true
       core.uiAlive[args.layout] = noctalia.nowMs()
+      if type(args.view) == "string" then
+        core.uiView[args.layout] = args.view
+      end
     end
   end
-  h["ui-alive"] = function(args)
-    if core.openState[args.layout] ~= nil then
-      core.openState[args.layout] = true
-      core.uiAlive[args.layout] = noctalia.nowMs()
-    end
-  end
+  h["ui-opened"] = alive
+  h["ui-alive"] = alive
   h["ui-closed"] = function(args)
     if core.openState[args.layout] ~= nil then
       core.openState[args.layout] = false
+      core.uiView[args.layout] = nil
     end
   end
 
   local function closeLayout(layout)
+    core.uiView[layout] = nil
     if layout == "grid" then
       if gridIsOpen() then
         noctalia.togglePanel(M.PANEL_ID)
@@ -310,14 +330,16 @@ function M.extend(core, h)
   end
 
   -- `open` toggles: asking for the layout that is already open closes it, which is what a
-  -- keybind wants and the only keyboard way out of a layer.
+  -- keybind wants and the only keyboard way out of a layer. With a tab it closes only when
+  -- that tab is already showing, otherwise it switches to it.
   h.open = function(args)
     local layout = args.layout or cfg("default_layout") or "grid"
     if not util.contains(ipc.LAYOUTS, layout) then
       layout = "grid"
     end
     local isOpen = layout == "grid" and gridIsOpen() or (layout ~= "grid" and core.openState[layout])
-    if isOpen and args.tab == nil then
+    local showing = core.uiView[layout] or (data.ui.query and data.ui.query.tab) or "local"
+    if isOpen and (args.tab == nil or args.tab == showing) then
       closeLayout(layout)
       return
     end
@@ -328,13 +350,18 @@ function M.extend(core, h)
     end
     if args.tab then
       data.ui.query = data.ui.query or {}
-      if util.contains({ "local", "wallhaven", "favorites", "picks", "history" }, args.tab) then
-        data.ui.query.tab = args.tab
+      -- The same per-tab text swap as a click on the tab, so the new tab gets its own text.
+      if util.contains(modelLib.TABS, args.tab) then
+        modelLib.switchTab(data.ui.query, args.tab)
+        core.state.markDirty()
       end
       core.afterPublish()
     end
+    if args.tab then
+      core.uiView[layout] = args.tab
+    end
     core.openSeq = (core.openSeq or 0) + 1
-    noctalia.state.set("open_request", { layout = layout, tab = args.tab, seq = core.openSeq })
+    noctalia.state.set("open_request", { layout = layout, tab = args.tab, seq = core.openSeq, at = noctalia.nowMs() })
     if layout == "grid" then
       if not gridIsOpen() then
         noctalia.togglePanel(M.PANEL_ID)

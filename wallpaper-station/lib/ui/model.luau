@@ -24,6 +24,19 @@ local function defaultQuery()
   }
 end
 
+-- Each tab keeps its own search text: Local text must not filter Wallhaven results or
+-- empty the Favorites tab. Shared with the core, which switches tabs for `open <tab>`.
+function M.switchTab(query, tab)
+  if query.tab == tab then
+    return false
+  end
+  query.texts = type(query.texts) == "table" and query.texts or {}
+  query.texts[query.tab or "local"] = query.text or ""
+  query.tab = tab
+  query.text = query.texts[tab] or ""
+  return true
+end
+
 -- sender: unique per UI instance ("grid", "deck:DP-6"); onChange(key) runs after any update.
 function M.new(sender, onChange)
   local self = {
@@ -82,6 +95,10 @@ function M.new(sender, onChange)
     self.empty = r.empty
     self.hasMore = r.hasMore
     self.scanning = r.scanning
+    if self.stale then
+      self.stale = false
+      self.cards = {}
+    end
     for i, card in ipairs(r.items or {}) do
       self.cards[r.offset + i] = card
     end
@@ -118,27 +135,28 @@ function M.new(sender, onChange)
     self.send("ui-state", { query = self.query })
   end
 
-  -- Any change to what is being browsed drops cached cards and starts at the top.
-  function self.reset()
+  -- Any change to what is being browsed drops cached cards and starts at the top. A text
+  -- change keeps the old cards on screen until the new result replaces them: in a large
+  -- library a search takes a moment, and a blank grid on every keystroke reads as broken.
+  function self.reset(keepCards)
     self.reqId = self.reqId + 1
-    self.cards = {}
-    self.total = 0
+    if keepCards and self.total > 0 then
+      self.stale = true
+    else
+      self.stale = false
+      self.cards = {}
+      self.total = 0
+    end
     self.loading = true
     self.persist()
     self.request(0, self.window.limit, true)
     changed("reset")
   end
 
-  -- Each tab keeps its own search text: Local text must not filter Wallhaven results or
-  -- empty the Favorites tab.
   function self.setTab(tab)
-    if not util.contains(M.TABS, tab) or tab == self.query.tab then
+    if not util.contains(M.TABS, tab) or not M.switchTab(self.query, tab) then
       return
     end
-    self.query.texts = self.query.texts or {}
-    self.query.texts[self.query.tab] = self.query.text
-    self.query.tab = tab
-    self.query.text = self.query.texts[tab] or ""
     self.draftText = nil
     self.reset()
   end
@@ -170,7 +188,7 @@ function M.new(sender, onChange)
     end
     self.query.text = text
     self.query.wh.like = nil
-    self.reset()
+    self.reset(true)
   end
 
   function self.set(key, value)

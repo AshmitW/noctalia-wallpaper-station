@@ -744,3 +744,144 @@ T.test("converter and crop dialogs render in the grid", function()
   ps.props.onPointerDown("0.1", "0.5")
   T.ok(stub.state.crop.active)
 end)
+
+local function searchField()
+  return stub.find(stub.lastTree, function(n)
+    return n.type == "input" and string.sub(tostring(n.props.key), 1, 7) == "search-"
+  end)[1]
+end
+
+T.test("open grid wallhaven over IPC gives Wallhaven its own text, also in a reloaded grid", function()
+  local core, grid = bootBoth(9, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("local")
+  stub.flush()
+  grid.onKey("Tab", true)
+  stub.flush()
+  searchField().props.onChange("mountain lake")
+  stub.byKey(stub.lastTree, "search-go").props.onClick()
+  grid.onKey("shift+ISO_Left_Tab", true)
+  stub.flush()
+  searchField().props.onChange("jedj")
+  grid.onClose()
+  stub.flush()
+  T.eq(core.state.data.ui.query.texts.wallhaven, "mountain lake", "per-tab texts are persisted")
+  core.run({ verb = "open", args = { layout = "grid", tab = "wallhaven" } })
+  -- The host may load the panel script again for this open.
+  local fresh = T.entry("grid.luau", stub.entryGlobals("panel"))
+  fresh.onOpen(nil)
+  stub.flush()
+  T.eq(core.state.data.ui.query.tab, "wallhaven")
+  T.eq(core.state.data.ui.query.text, "mountain lake", "not the Local text")
+  T.eq(searchField().props.value, "mountain lake")
+  T.eq(core.state.data.ui.query.texts["local"], "jedj", "Local keeps its text")
+end)
+
+T.test("a leftover open request does not pick the tab of a later open", function()
+  local core = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  stub.state.open_request = { layout = "grid", tab = "wallhaven", seq = 7, at = noctalia.nowMs() }
+  stub.advance(60000)
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(stub.state["result:grid"].tab, "local", "a fresh install opens on Local")
+end)
+
+T.test("open with a tab closes the layout when that tab is already showing", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.run({ verb = "open", args = { layout = "grid", tab = "wallhaven" } })
+  grid.onOpen(nil)
+  grid.update()
+  T.eq(#stub.calls("togglePanel"), 1)
+  core.run({ verb = "open", args = { layout = "grid", tab = "favorites" } })
+  stub.flush()
+  grid.update()
+  T.eq(#stub.calls("togglePanel"), 1, "another tab switches")
+  core.run({ verb = "open", args = { layout = "grid", tab = "favorites" } })
+  T.eq(#stub.calls("togglePanel"), 2, "the same tab closes, like Super+Shift+W in Noctalia")
+  core.run({ verb = "open", args = { layout = "deck", tab = "local" } })
+  core.run({ verb = "open", args = { layout = "deck", tab = "local" } })
+  T.eq(#stub.calls("layer.hide"), 1, "an open deck on that tab closes")
+end)
+
+T.test("the in-panel action menu shows and follows the keyboard selection", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  grid.onKey("period", true)
+  T.eq(stub.byKey(stub.lastTree, "m-apply").props.variant, "secondary", "first entry highlighted")
+  grid.onKey("j", true)
+  T.eq(stub.byKey(stub.lastTree, "m-apply").props.variant, "ghost")
+  T.eq(stub.byKey(stub.lastTree, "m-apply@DP-6").props.variant, "secondary")
+  grid.onKey("Down", true)
+  T.eq(stub.byKey(stub.lastTree, "m-apply@DP-5").props.variant, "secondary")
+  local before = #stub.calls("setWallpaper")
+  grid.onKey("Return", true)
+  local sets = stub.calls("setWallpaper")
+  T.ok(#sets > before)
+  T.eq(sets[#sets].a, "DP-5", "Return runs the highlighted entry")
+  T.eq(stub.byKey(stub.lastTree, "menu-hint"), nil, "and closes the menu")
+end)
+
+T.test("the crop box starts on the whole image and zooms down to monitor pixels", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.python3 = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  core.startCrop({ id = "/w/big.jpg", kind = "local", path = "/w/big.jpg", width = 7680, height = 4320 }, "DP-6")
+  T.eq(stub.state.crop.size, 1)
+  T.near(stub.state.crop.minSize, 1440 / 4320, 1e-9)
+  local ps = stub.find(stub.lastTree, function(n)
+    return n.type == "pixelStream"
+  end)[1]
+  ps.props.onScroll("0", "-3")
+  T.near(stub.state.crop.size, 1.1 ^ -3, 1e-9, "scrolling up zooms in")
+  ps.props.onScroll("0", "-40")
+  T.near(stub.state.crop.size, 1440 / 4320, 1e-9, "stops at the monitor's pixel size")
+  stub.byKey(stub.lastTree, "crop-zoom").props.onChange("0")
+  T.eq(stub.state.crop.size, 1, "the slider goes back to the whole image")
+  local header = stub.find(stub.lastTree, function(n)
+    return n.type == "button" and n.props.text == "action.apply_crop"
+  end)
+  T.eq(#header, 1, "apply is shown")
+  T.ok(stub.state.crop.height + 120 <= 648, "the dialog fits the panel")
+end)
+
+T.test("the converter's length stops at the end of the clip", function()
+  local media = T.plugin("lib/ui/media_view.luau")
+  local c = media.defaults()
+  c.length, c.start, c.fps = 6, 0, 15
+  T.eq(media.effectiveLength(c, 3.0), 3.0)
+  T.eq(media.estimates(c, { { width = 2560, height = 1440 } }, 3.0).frames, 45)
+  c.start = 2
+  T.eq(media.effectiveLength(c, 3.0), 1.0)
+  T.eq(media.effectiveLength(c, nil), 6, "unknown duration keeps the setting")
+end)
+
+T.test("restore moves a wallpaper out of the plugin cache before handing back", function()
+  local core = bootBoth(3, { save_folder = "/home/test/Pictures/Wallhaven" })
+  local cached = core.cacheDir() .. "/wallhaven/full/abc123.jpg"
+  stub.fs[cached] = { content = "jpg" }
+  core.state.data.current["DP-5"] = { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", path = cached, ext = "jpg",
+    url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg" }
+  noctalia.setWallpaper("DP-5", cached)
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "cp" then
+      stub.fs[argv[5]] = { content = "jpg" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local before = #stub.calls("setWallpaper")
+  core.run({ verb = "restore", args = {} })
+  stub.flush()
+  local sets = stub.calls("setWallpaper")
+  T.ok(#sets > before, "Noctalia was pointed somewhere else")
+  T.eq(sets[#sets].a, "DP-5")
+  T.ok(string.find(sets[#sets].b, "/home/test/Pictures/Wallhaven/", 1, true) == 1, "at the save folder copy: " .. tostring(sets[#sets].b))
+end)

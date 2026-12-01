@@ -23,12 +23,17 @@ local st = { selected = 1, scrollOffset = 0, viewport = 700, reveal = nil }
 local model
 local render
 
+local followOpen
 model = modelLib.new("gallery:" .. OUTPUT, function(key)
+  if key == "open_request" and followOpen then
+    followOpen()
+  end
   if key == "reset" then
     st.selected, st.scrollOffset = 1, 0
   end
   render()
 end)
+followOpen = common.openFollower(model, "gallery")
 
 -- Room kept free at the grid's right edge for the scroll bar and the host's insets.
 local GRID_MARGIN = 32

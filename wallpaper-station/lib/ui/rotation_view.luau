@@ -121,7 +121,8 @@ function M.render(model, view)
     model.send("next", {})
   end }))
 
-  local top = { ui.row({ gap = 6, align = "center" }, presets), toolbar.statusLine(model) }
+  -- The panel footer already shows the status line.
+  local top = { ui.row({ gap = 6, align = "center" }, presets) }
   if not st.enabled then
     table.insert(top, ui.row({ gap = 8, align = "center", padding = 8, radius = theme.radius(8), fill = theme.colors.errorBox }, {
       ui.label({ text = tr("rotation.disabled_hint"), color = theme.colors.onErrorBox, flexGrow = 1, fontSize = theme.font.small }),
