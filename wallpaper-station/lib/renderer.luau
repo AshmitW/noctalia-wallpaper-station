@@ -547,18 +547,21 @@ function M.new(opts)
     done = done or function() end
     local remaining = #items
     if remaining == 0 then
-      done(true)
+      done(true, {})
       return
     end
     local allOk = true
+    -- Per output: whether it shows the new file (done's second argument).
+    local shown = {}
     for _, it in ipairs(items) do
       self.apply(it.output, it.file, it.opts, function(ok)
         if not ok then
           allOk = false
         end
+        shown[it.output] = ok == true
         remaining = remaining - 1
         if remaining == 0 then
-          done(allOk)
+          done(allOk, shown)
         end
       end)
     end

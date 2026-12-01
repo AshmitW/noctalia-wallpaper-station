@@ -619,3 +619,36 @@ T.test("Q7: rescan while a scan runs says Already scanning, not an error", funct
   settle(env, 200)
   T.ok(not core.library.scanning)
 end)
+
+T.test("R2: never acts on what is on screen while the next picture is still being drawn", function()
+  seedLibrary(8)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+  settle(env, 100)
+  env.onIpc("next", "DP-5")
+  settle(env, 300)
+  local shown = core.state.data.current["DP-5"]
+  T.ok(shown ~= nil, "DP-5 shows something")
+  -- From here on, drawing is slow: applies are held until released.
+  local held = {}
+  local realApply = core.renderer.applyMany
+  core.renderer.applyMany = function(items, done)
+    table.insert(held, function()
+      realApply(items, done)
+    end)
+  end
+  env.onIpc("never", "DP-5")
+  settle(env, 300)
+  T.eq(core.state.data.current["DP-5"].id, shown.id, "current is still what is on screen")
+  T.eq(core.station.statusView().waiting, "preparing", "the footer says a change is on its way")
+  env.onIpc("unhide", "all")
+  env.onIpc("never", "DP-5")
+  settle(env, 300)
+  T.ok(core.state.data.never[shown.id], "the second never hid the picture on screen again")
+  core.renderer.applyMany = realApply
+  for _, f in ipairs(held) do
+    f()
+  end
+  settle(env, 300)
+  T.ok(core.state.data.current["DP-5"].id ~= shown.id, "the new picture is current once drawn")
+  T.eq(core.station.statusView().waiting, nil)
+end)

@@ -668,21 +668,45 @@ function M.new(ctx)
       done(false)
       return
     end
-    ctx.renderer.applyMany(items, function(ok)
+    -- Current (and history) change once the picture is on screen, not when drawing starts:
+    -- `never`, `favorite`, `keep` and `open-source` act on what the person can see, also
+    -- while a slow apply is still running (report 10, R2).
+    self.applying = (self.applying or 0) + 1
+    if opts.manual and self.waiting == nil then
+      self.waiting = "preparing"
+      self.notePreparing("manual")
+      self.publish()
+    end
+    ctx.renderer.applyMany(items, function(ok, shown)
+      self.applying = math.max(0, (self.applying or 1) - 1)
+      if self.waiting == "preparing" and self.applying == 0 and self.deferred == nil then
+        self.waiting = nil
+      end
       if not ok then
         self.lastError = ctx.renderer.lastError or "apply failed"
       else
         self.lastError = nil
       end
+      -- Only the monitors that now show their new picture; one that failed keeps its current.
+      local landed = {}
+      for output, ref in pairs(assignments) do
+        if (shown == nil and ok) or (shown ~= nil and shown[output]) then
+          landed[output] = ref
+        end
+      end
+      -- Dry run logs the plan in the renderer and leaves current/history untouched.
+      if next(landed) ~= nil and not cfg("dry_run") then
+        if opts.noRecord then
+          for output, ref in pairs(landed) do
+            data.current[output] = ref
+          end
+          save()
+        else
+          record(landed, opts.manual)
+        end
+      end
       done(ok)
     end)
-    -- Dry run logs the plan in the renderer and leaves current/history untouched.
-    if cfg("dry_run") then
-      return
-    end
-    if not opts.noRecord then
-      record(assignments, opts.manual)
-    end
   end
 
   -- Takes ready queue entries (or picks a local item right away) and applies them.
@@ -784,7 +808,7 @@ function M.new(ctx)
             applyAssignments(later, function(ok)
               self.publish()
               done(ok)
-            end)
+            end, { manual = reason == "manual" })
             self.refill()
             self.publish()
           end
@@ -829,7 +853,7 @@ function M.new(ctx)
     applyAssignments(assignments, function(ok)
       self.publish()
       done(ok)
-    end)
+    end, { manual = reason == "manual" })
     if cfg("notify_on_change") and reason == "schedule" then
       self.notifyChange(assignments)
     end
@@ -918,12 +942,11 @@ function M.new(ctx)
     for output, ref in pairs(entry.items) do
       if (only == nil or only == output) and ref.path and noctalia.fileExists(ref.path) then
         assignments[output] = ref
-        data.current[output] = ref
       end
     end
     applyAssignments(assignments, function()
       self.publish()
-    end, { noRecord = true })
+    end, { noRecord = true, manual = true })
     data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
     save()
     self.publish()
@@ -940,12 +963,11 @@ function M.new(ctx)
         for output, ref in pairs(entry.items) do
           if only == nil or only == output then
             assignments[output] = ref
-            data.current[output] = ref
           end
         end
         applyAssignments(assignments, function()
           self.publish()
-        end, { noRecord = true })
+        end, { noRecord = true, manual = true })
         save()
         self.publish()
         return
