@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.0
+
+- The deck, gallery and strip open with an empty search field, so `.` and `,` browse right away, and they no longer overwrite the grid's search text.
+- Never show can be undone: hidden wallpapers get a Hidden tab (and a Status link), where `x` or Show again brings them back; there is also an `unhide <path|wallhaven:id|all>` verb, and `never` over IPC offers Show again.
+- Folders added in the Rotation screen can be removed there; folders from settings point to settings; removing any source asks first.
+- The converter estimates GIF size from a 1 s sample of the clip instead of a fixed range that ran 2 to 8 times too high.
+- GIF copies only ever shrink a GIF, and a copy made for a queued GIF that is dropped unseen is deleted.
+- Freezing GIFs under a fullscreen window now freezes only that monitor; the others keep animating.
+- Up next gives every monitor its next wallpaper first; a nested refill no longer doubles a queue.
+- History cards for files outside the library (crops) show their size and a thumbnail.
+- Status calls a stopped awww "idle" and only shows the RAM estimate while a GIF is shown.
+- Presets can be undone with the Custom chip (or `preset custom`); Previous says when History has nothing earlier; Pause is disabled while rotation is off.
+- Feedback everywhere: rejected IPC commands, Download with no save folder or an existing file, Show in folder on a missing file, crop on a GIF, favorite/unhide/restore over IPC, saved searches and collections (with duplicate checks), and different errors are no longer swallowed by a one-per-minute limit.
+- Empty states offer Clear filters and Try again; the footer error can be dismissed; disabled controls say why.
+- The welcome card blocks keys to the grid behind it; `.` in the preview opens a visible menu; tab clicks close an open dialog.
+- The Wallhaven ribbon color shows as selected and a second click clears it; the last purity or category chip stays on and says why.
+- The deck preview closes from the keyboard; favorite and pick show their state; the strip shows its tab and a key hint.
+- Settings: the unused collection sync folder is gone, prefetch count starts at 1, browse defaults apply when changed, and descriptions match what the settings do.
+- The conflict notification and Rotation screen offer "Turn off Noctalia rotation".
+
 ## 0.8.0
 
 - Searching a large library is quick: the sorted list is built once and each keystroke only filters it, Backspace and clearing come back at once, and the old results stay on screen until the new ones are ready. Background work runs at Noctalia's fastest tick while it lasts.
