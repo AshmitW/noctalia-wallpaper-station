@@ -12,7 +12,7 @@ M.CARD_PAD = 18
 -- Dialog card: fixed width, height from its content (see tree.fitText).
 local function card(children, width)
   width = width or 560
-  return ui.column({ width = width, gap = 10, padding = M.CARD_PAD, radius = theme.radius(14), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 },
+  return ui.column({ width = width, gap = 10, padding = M.CARD_PAD, radius = theme.radius(14), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1, align = "stretch" },
     uiTree.fitText(children, width - M.CARD_PAD * 2))
 end
 M.card = card

@@ -22,7 +22,8 @@ local function section(title, children)
   for _, c in ipairs(children) do
     table.insert(list, c)
   end
-  return ui.column({ gap = 8, padding = 12, radius = theme.radius(12), fill = theme.colors.panel }, list)
+  -- Stretch: rows span the card, so a source row's path column takes the spare width.
+  return ui.column({ gap = 8, padding = 12, radius = theme.radius(12), fill = theme.colors.panel, align = "stretch" }, list)
 end
 
 local function sourceLabel(src)

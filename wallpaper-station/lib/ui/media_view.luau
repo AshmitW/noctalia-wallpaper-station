@@ -20,8 +20,12 @@ end
 -- label's own width prop is not applied by the host; a column's is.)
 M.LABEL_COL = 170
 M.CONTROL_W = 760 - 36 - M.LABEL_COL - 12
+-- One width for every dropdown, so they line up on the right too.
+M.SELECT_W = 300
 
 local function field(label, control)
+  -- The row spans the card (it stretches its children), and a slider with flexGrow fills
+  -- what the label column leaves; the host does not apply a slider's width prop.
   return ui.row({ gap = 12, align = "center" }, {
     ui.column({ width = M.LABEL_COL }, {
       ui.label({ text = label, fontSize = theme.font.body, color = theme.colors.muted, maxWidth = M.LABEL_COL, maxLines = 1 }),
@@ -35,7 +39,7 @@ local function select(key, values, labelPrefix, current, onChange)
   for _, v in ipairs(values) do
     table.insert(labels, tr(labelPrefix .. v))
   end
-  return ui.select({ key = key, options = labels, selectedIndex = math.max(0, (util.indexOf(values, current) or 1) - 1), controlSize = "sm", width = 220,
+  return ui.select({ key = key, options = labels, selectedIndex = math.max(0, (util.indexOf(values, current) or 1) - 1), controlSize = "sm", width = M.SELECT_W,
     onChange = function(i)
       onChange(values[(tonumber(i) or 0) + 1])
     end })
@@ -152,17 +156,17 @@ function M.converter(model, view, onClose)
       end }),
     }),
     ui.label({ text = infoText, fontSize = theme.font.small, color = theme.colors.muted }),
-    field(tr("convert.start", { s = string.format("%.1f", c.start) }), ui.slider({ key = "conv-start", min = 0, max = math.max(1, duration), step = 0.5, value = c.start, width = M.CONTROL_W, controlSize = "sm",
+    field(tr("convert.start", { s = string.format("%.1f", c.start) }), ui.slider({ key = "conv-start", min = 0, max = math.max(1, duration), step = 0.5, value = c.start, flexGrow = 1, controlSize = "sm",
       onChange = function(v)
         c.start = tonumber(v) or 0
         rerender()
       end })),
-    field(tr("convert.length", { s = string.format("%.1f", est.length) }), ui.slider({ key = "conv-len", min = 1, max = 30, step = 0.5, value = est.length, width = M.CONTROL_W, controlSize = "sm",
+    field(tr("convert.length", { s = string.format("%.1f", est.length) }), ui.slider({ key = "conv-len", min = 1, max = 30, step = 0.5, value = est.length, flexGrow = 1, controlSize = "sm",
       onChange = function(v)
         c.length = tonumber(v) or c.length
         rerender()
       end })),
-    field(tr("convert.fps", { fps = c.fps }), ui.slider({ key = "conv-fps", min = 5, max = 30, step = 1, value = c.fps, width = M.CONTROL_W, controlSize = "sm",
+    field(tr("convert.fps", { fps = c.fps }), ui.slider({ key = "conv-fps", min = 5, max = 30, step = 1, value = c.fps, flexGrow = 1, controlSize = "sm",
       onChange = function(v)
         c.fps = math.floor(tonumber(v) or c.fps)
         rerender()

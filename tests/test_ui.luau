@@ -1379,3 +1379,25 @@ T.test("N7: rotation off is an info row, not an error", function()
   T.ok(row ~= nil)
   T.ok(row.props.fill ~= "errorBox" and string.find(tostring(row.props.fill), "error", 1, true) == nil, "no error colour: " .. tostring(row.props.fill))
 end)
+
+T.test("N8: converter sliders fill their column, dropdowns share one width, and cards stretch their rows", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.fs["/home/test/Videos/clip.mp4"] = { content = "v" }
+  core.run({ verb = "convert", args = { path = "/home/test/Videos/clip.mp4" } })
+  local sliders = stub.find(stub.lastTree, function(n) return n.type == "slider" and string.sub(tostring(n.props.key), 1, 5) == "conv-" end)
+  T.ok(#sliders >= 3)
+  for _, sl in ipairs(sliders) do
+    T.eq(sl.props.flexGrow, 1, sl.props.key .. " fills the controls column")
+  end
+  local selects = stub.find(stub.lastTree, function(n) return n.type == "select" and string.sub(tostring(n.props.key), 1, 5) == "conv-" end)
+  for _, se in ipairs(selects) do
+    T.eq(se.props.width, selects[1].props.width, "one dropdown width")
+  end
+  local cardNode = stub.find(stub.lastTree, function(n) return n.type == "column" and n.props.width == 760 end)[1]
+  T.eq(cardNode.props.align, "stretch")
+end)
