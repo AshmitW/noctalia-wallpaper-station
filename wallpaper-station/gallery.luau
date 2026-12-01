@@ -25,10 +25,15 @@ model = modelLib.new("gallery:" .. OUTPUT, function(key)
   render()
 end)
 
+-- Room kept free at the grid's right edge for the scroll bar and the host's insets.
+local GRID_MARGIN = 32
+
 local function geometry()
   local W, H = common.screenSize(model, OUTPUT, 1920, 1080)
-  local gridW = math.floor((W - PAD * 3) * 2 / 3)
-  local previewW = W - PAD * 3 - gridW
+  -- The preview gets a fixed width first; the columns come from what is left, so the last
+  -- column never runs under the preview.
+  local previewW = util.clamp(math.floor((W - PAD * 3) / 3), 320, 520)
+  local gridW = W - PAD * 3 - previewW - GRID_MARGIN
   local cols = virtual.columns(gridW - 12, theme.cardWidth(), GAP, noctalia.getConfig("grid_columns"))
   local cardW = virtual.fitCardWidth(gridW - 12, cols, GAP)
   return W, H, gridW, previewW, cols, cardW, cardUi.height(cardW) + GAP
@@ -90,7 +95,7 @@ local function gridNode()
   end
   table.insert(children, ui.spacer({ key = "sp-below", height = below }))
   return ui.scroll({
-    key = "gallery-scroll", width = gridW, flexGrow = 1, gap = 0, revealKey = st.reveal,
+    key = "gallery-scroll", width = gridW, gap = 0, revealKey = st.reveal,
     onScroll = function(offset, maxOffset)
       local off, max = tonumber(offset) or 0, tonumber(maxOffset) or 0
       local content = rows * rowH
@@ -157,7 +162,8 @@ render = guarded(function()
   end
   table.insert(header, ui.row({ gap = PAD, flexGrow = 1 }, {
     gridNode(),
-    ui.column({ width = previewW, gap = 10 }, {
+    ui.spacer({ flexGrow = 1 }),
+    ui.column({ width = previewW, gap = 10, clip = true }, {
       preview.pane(model, selectedCard(), { width = previewW }),
       common.scrubber(model, st.selected, function(v)
         if v ~= st.selected then
@@ -168,7 +174,7 @@ render = guarded(function()
     }),
   }))
   table.insert(header, toolbar.statusLine(model))
-  layer.render(ui.column({ width = W, height = H, padding = PAD, gap = 12, fill = theme.colors.surface .. "/0.96" }, header))
+  layer.render(ui.column({ width = W, height = H, padding = PAD, gap = 12, fill = theme.colors.surface }, header))
 end)
 
 function onExit()

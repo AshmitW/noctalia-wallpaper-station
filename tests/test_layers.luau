@@ -91,6 +91,28 @@ T.test("gallery renders a virtualized grid and a preview", function()
   T.ok(stub.byKey(after, scroll.props.revealKey) ~= nil, "selected row rendered for reveal")
 end)
 
+T.test("gallery columns fit beside the preview and both layers have opaque backdrops", function()
+  boot(300, "gallery")
+  local tree = stub.lastTree
+  local W = tree.props.width
+  T.eq(string.find(tree.props.fill, "/", 1, true), nil, "gallery base is opaque")
+  local scroll = stub.byKey(tree, "gallery-scroll")
+  local row = nodes(tree, "grow-")[1]
+  local used = 0
+  for _, cell in ipairs(row.children) do
+    used = used + cell.props.width
+  end
+  used = used + 12 * (#row.children - 1)
+  T.ok(used <= scroll.props.width, "row " .. used .. " fits in grid " .. scroll.props.width)
+  local previewCol = stub.find(tree, function(n)
+    return n.type == "column" and n.props.clip == true and n.props.width ~= W
+  end)[1]
+  T.ok(scroll.props.width + previewCol.props.width + 24 * 3 <= W, "grid + preview + padding fit the screen")
+  T.eq(scroll.props.flexGrow, nil, "the grid does not grow under the preview")
+  boot(5, "deck")
+  T.eq(string.find(stub.lastTree.props.fill, "/", 1, true), nil, "deck base is opaque")
+end)
+
 T.test("strip pages to keep the selection visible", function()
   local _, strip = boot(100, "strip")
   local cards = nodes(stub.lastTree, "s-" .. LIB)

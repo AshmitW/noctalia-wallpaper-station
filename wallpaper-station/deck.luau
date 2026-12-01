@@ -223,7 +223,8 @@ render = guarded(function()
   -- it up one screen-height (translate is paint-only and hit-tests where it paints).
   local backdrop = backdropPath and ui.image({ key = "backdrop", path = backdropPath, width = W, height = H, fit = "cover", opacity = 0.32, scale = 1.12 })
     or ui.box({ key = "backdrop", width = W, height = H, fill = "scrim" })
-  layer.render(ui.column({ width = W, height = H, fill = "scrim/0.88", clip = true }, {
+  -- Opaque base: the dimmed wallpaper on top is the only thing that shows through.
+  layer.render(ui.column({ width = W, height = H, fill = theme.colors.surface, clip = true }, {
     backdrop,
     ui.column({ key = "deck-content", width = W, height = H, translateY = -H, gap = 14 }, content),
   }))
