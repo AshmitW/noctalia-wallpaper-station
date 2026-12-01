@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0
+
+- Searching a large library is quick: the sorted list is built once and each keystroke only filters it, Backspace and clearing come back at once, and the old results stay on screen until the new ones are ready. Background work runs at Noctalia's fastest tick while it lasts.
+- `open grid wallhaven` gives the Wallhaven tab its own search text instead of the Local one, and each tab's text is kept across panel opens.
+- A fresh install opens on the Local tab; an old open request no longer picks the tab.
+- `open <layout> <tab>` closes the layout when that tab is already showing, so one key opens and closes it.
+- GIF copies are no longer made at the size the GIF already has, and rotation prepares a copy only for the next GIF per monitor, only at that monitor's size.
+- Rotation measures a newly added image before showing it, so a portrait image from a folder that was just added stays off landscape monitors.
+- The strip frames the selected card, keeps it centred and fills its width with cards.
+- The crop dialog fits the panel, and the crop box starts on the whole image and can be zoomed with the wheel or a slider.
+- The converter's length and estimates stop at the end of the clip.
+- `restore` copies a wallpaper that is still in the plugin's cache to the save folder before handing back.
+- The action menu shows the keyboard selection; the Rotation screen shows its status line once.
+
 ## 0.7.0
 
 - Large libraries work: scanning, the index, searches and rotation picks run in short background slices, so no single callback outgrows Noctalia's 25 ms CPU budget and the plugin no longer stalls at "Scanning library…". A failed scan can no longer leave it stuck.
