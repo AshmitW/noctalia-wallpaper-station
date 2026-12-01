@@ -302,3 +302,50 @@ T.test("P2: a portrait monitor gets portrait pictures from 3,000 items with unde
   end
   T.eq(wide, 0, "portrait picks: " .. tall .. ", landscape: " .. wide)
 end)
+
+T.test("P2 live: a monitor that turns portrait after its queue filled does not get the queued landscape pictures", function()
+  stub.outputsList = {
+    { name = "DP-6", description = "MSI", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = true },
+    { name = "WSTEST", description = "", width = 1920, height = 1080, x = 2560, y = 0, scale = 1, focused = false },
+  }
+  local items = {}
+  for i = 1, 600 do
+    local tall = i % 40 == 0
+    local p = string.format("%s/%s-%04d.jpg", LIB, tall and "tall" or "wide", i)
+    table.insert(items, { path = p, mtime = i, size = 1000, width = tall and 1080 or 2560, height = tall and 1920 or 1440 })
+    stub.fs[p] = { content = "x" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true }
+  stub.config.rotation_enabled = true
+  stub.config.scope = "per-monitor"
+  stub.config.prefetch_count = 3
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  local function settle(n)
+    for _ = 1, n do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+    end
+  end
+  settle(30)
+  T.ok(#(core.station.queues.WSTEST or {}) > 0, "landscape picks queued while the monitor was landscape")
+  -- The monitor is turned portrait (transform), with its queue full of landscape pictures.
+  -- Noctalia does not necessarily report a transform as an output change: no callback here.
+  stub.outputsList[2] = { name = "WSTEST", description = "", width = 1080, height = 1920, x = 2560, y = 0, scale = 1, focused = false }
+  settle(20)
+  local wide = {}
+  for _ = 1, 8 do
+    coreEnv.onIpc("next", "WSTEST")
+    settle(8)
+    local cur = core.state.data.current.WSTEST
+    if not (cur and string.find(cur.path or "", "/tall-", 1, true)) then
+      table.insert(wide, tostring(cur and cur.path))
+    end
+  end
+  T.eq(wide, {}, "every change after the turn is portrait")
+end)

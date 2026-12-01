@@ -564,7 +564,8 @@
       "network": "Waiting for network",
       "locked": "Waiting: screen locked",
       "disabled": "Rotation off",
-      "library": "Reading the library…"
+      "library": "Reading the library…",
+      "preparing": "Preparing next wallpaper…"
     },
     "found": "found",
     "missing": "missing",
@@ -656,7 +657,9 @@
     "collection_added_title": "Collection added to rotation",
     "collection_exists_title": "This collection is already in rotation",
     "no_such_monitor": "There is no monitor called {name}.",
-    "converting_title": "Converting to GIF"
+    "converting_title": "Converting to GIF",
+    "preparing_title": "Preparing the next wallpaper",
+    "preparing_body": "It is downloading or being picked; it will be shown as soon as it is ready."
   },
   "widget": {
     "current": "Current",

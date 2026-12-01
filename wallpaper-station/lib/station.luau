@@ -529,6 +529,23 @@ function M.new(ctx)
 
   -- Drops queued picks whose source was removed or switched off (a preset change), so Up next
   -- never shows, and rotation never applies, an item from a source that is not in use.
+  -- Whether any usable source has a picture of this output's shape (or one not measured
+  -- yet). Unknown until the shape buckets exist, which counts as no.
+  function self.hasFitting(out)
+    local shape = outputs.shapeOf(out.width, out.height)
+    local byShape = shape and shapeCache.key ~= nil and shapeCache.key == candCache.key and shapeCache.bySrc or nil
+    if byShape == nil then
+      return false
+    end
+    for _, src in ipairs(data.rotation.sources) do
+      local b = src.enabled and byShape[src.id]
+      if b and (#b[shape] > 0 or #b.unknown > 0) then
+        return true
+      end
+    end
+    return false
+  end
+
   function self.pruneQueues()
     local enabled = {}
     for _, src in ipairs(data.rotation.sources) do
@@ -536,13 +553,40 @@ function M.new(ctx)
         enabled[src.id] = true
       end
     end
-    for _, q in pairs(self.queues) do
+    local dropped = false
+    for slot, q in pairs(self.queues) do
+      -- Queued for a monitor whose shape has changed since (a transform, which Noctalia may
+      -- not report as an output change), or picked before the shape buckets existed: a
+      -- picture of the wrong shape is dropped and picked again. Sizes are read live, so a
+      -- picture measured since counts too; unknown sizes stay (they are measured first).
+      local out = slot ~= "*" and slotOutput(slot) or nil
+      -- Only when something that fits exists: otherwise the misfit is the best there is,
+      -- and dropping it would just pick it (or another misfit) again.
+      if out ~= nil and not self.hasFitting(out) then
+        out = nil
+      end
       for i = #q, 1, -1 do
-        local source = q[i].item and q[i].item.source
+        local e = q[i]
+        local source = e.item and e.item.source
         if source ~= nil and not enabled[source] then
           table.remove(q, i)
+        elseif out ~= nil and e.item then
+          local live = (e.item.kind == "local" and ctx.library and ctx.library.get and ctx.library.get(e.item.path)) or e.item
+          local fit = outputs.orientedFit(live, out)
+          if fit == -1 or fit == outputs.SQUARE_FIT then
+            util.debug("station: " .. tostring(e.item.id) .. " no longer fits " .. tostring(slot) .. "; dropped from Up next")
+            table.remove(q, i)
+            dropped = true
+          end
         end
       end
+    end
+    if dropped and not self.refillScheduled then
+      self.refillScheduled = true
+      ctx.timers.after(0, function()
+        self.refillScheduled = false
+        self.refill()
+      end, "refill")
     end
   end
 
@@ -649,9 +693,33 @@ function M.new(ctx)
       end
     end
     self.pruneQueues()
-    for _, slot in ipairs(slots) do
+    local pendingPick = false
+    local function changeSlot(slot)
       local q = self.queues[slot] or {}
       self.queues[slot] = q
+      -- The next queued picture is the wrong shape and the shape buckets that tell whether
+      -- anything fits are still being built (the monitor just turned): wait for them.
+      local out = slot ~= "*" and slotOutput(slot) or nil
+      local head = nil
+      for _, e in ipairs(q) do
+        if e.state == "ready" then
+          head = e
+          break
+        end
+      end
+      if out ~= nil and head ~= nil and head.item then
+        local live = (head.item.kind == "local" and ctx.library and ctx.library.get and ctx.library.get(head.item.path)) or head.item
+        local fit = outputs.orientedFit(live, out)
+        if fit == -1 or fit == outputs.SQUARE_FIT then
+          -- Ask for the buckets even where they were not wanted yet (a landscape monitor),
+          -- or this change would wait for a build that never starts.
+          shapeCache.wanted = true
+        end
+        if (fit == -1 or fit == outputs.SQUARE_FIT) and self.shapes() == nil and ctx.jobs ~= nil then
+          pendingPick = true
+          return
+        end
+      end
       local entry = rotation.queueTake(q)
       self.prepareHead(slot)
       local ref = nil
@@ -659,7 +727,10 @@ function M.new(ctx)
         ref = entry.item
         ref.path = entry.path or ref.path
       else
-        local item = self.pickFor(slot, {})
+        local item, why = self.pickFor(slot, {})
+        if item == nil and why == "pending" then
+          pendingPick = true
+        end
         if item ~= nil and item.kind == "local" and not unmeasured(item) then
           ref = item
         elseif item ~= nil then
@@ -677,6 +748,9 @@ function M.new(ctx)
               end
             end
             local later = {}
+            if self.waiting == "preparing" then
+              self.waiting = nil
+            end
             pending.item.path = pending.path or pending.item.path
             assign(slot, pending.item, later)
             util.debug("station: applying " .. tostring(pending.item.id) .. " once downloaded")
@@ -694,9 +768,26 @@ function M.new(ctx)
         assign(slot, ref, assignments)
       end
     end
+    for _, slot in ipairs(slots) do
+      -- `next right` changes the right monitor only: other monitors keep their queue heads.
+      if only == nil or slot == only or slot == "*" then
+        changeSlot(slot)
+      end
+    end
+    -- Nothing to apply yet because the lists (or shape buckets) are being rebuilt: wait for
+    -- them like for the first candidate lists, instead of silently doing nothing.
+    if next(assignments) == nil and not waitingRemote and pendingPick then
+      self.deferred = { reason = reason, only = only, done = done }
+      self.waiting = "preparing"
+      self.notePreparing(reason)
+      self.publish()
+      return
+    end
     data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
     save()
     if next(assignments) == nil and waitingRemote then
+      self.waiting = "preparing"
+      self.notePreparing(reason)
       self.refill()
       self.publish()
       return
@@ -960,11 +1051,26 @@ function M.new(ctx)
 
   -- Scheduler tick. Fullscreen is checked by query right before a change, since the
   -- event-derived state can lag.
+  -- A manual change that cannot happen at once (a download, lists being rebuilt) says so:
+  -- the footer shows "Preparing…", and after a moment a notification, for `next` over IPC.
+  M.PREPARING_NOTE_MS = 1500
+  function self.notePreparing(reason)
+    if reason ~= "manual" then
+      return
+    end
+    ctx.timers.cancelTag("preparing-note")
+    ctx.timers.after(M.PREPARING_NOTE_MS, function()
+      if self.waiting == "preparing" or self.waiting == "library" then
+        noctalia.notify(util.tr("notify.preparing_title"), util.tr("notify.preparing_body"))
+      end
+    end, "preparing-note")
+  end
+
   function self.onCandidatesReady()
     local d = self.deferred
     self.deferred = nil
     if d ~= nil then
-      if self.waiting == "library" then
+      if self.waiting == "library" or self.waiting == "preparing" then
         self.waiting = nil
       end
       self.change(d.reason, d.only, d.done)

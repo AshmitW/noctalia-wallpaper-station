@@ -560,3 +560,42 @@ T.test("restore and the self-test never change Noctalia's own settings", functio
     T.ok(not (type(e.a) == "table" and e.a[1] == "noctalia"), "no noctalia command run: " .. (type(e.a) == "table" and table.concat(e.a, " ") or ""))
   end
 end)
+
+T.test("Q6: next on a monitor whose picture is still downloading says so, and shows it when ready", function()
+  seedLibrary(4)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+  settle(env, 100)
+  -- Only a Wallhaven pick is available for DP-6, and its download takes a while.
+  core.station.queues["DP-6"] = {}
+  local held = {}
+  stub.onDownload = function()
+    return true
+  end
+  local realDownload = noctalia.download
+  noctalia.download = function(url, dest, cb)
+    table.insert(held, function()
+      stub.fs[dest] = { content = "jpg" }
+      cb(true)
+    end)
+    return true
+  end
+  for _, src in ipairs(core.state.data.rotation.sources) do
+    src.enabled = src.kind == "picks"
+  end
+  table.insert(core.state.data.picks, { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", width = 2560, height = 1440,
+    url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", ext = "jpg" })
+  env.onIpc("next", "DP-6")
+  settle(env, 200)
+  T.eq(core.station.statusView().waiting, "preparing", "the footer says it is preparing")
+  stub.advance(1600)
+  env.update()
+  local n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.preparing_title", "and a notification after a moment")
+  noctalia.download = realDownload
+  for _, f in ipairs(held) do
+    f()
+  end
+  settle(env, 300)
+  T.ok(core.state.data.current["DP-6"] and core.state.data.current["DP-6"].id == "wallhaven:abc123", "applied once downloaded")
+  T.eq(core.station.statusView().waiting, nil)
+end)
