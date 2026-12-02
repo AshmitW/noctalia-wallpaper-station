@@ -2652,3 +2652,29 @@ T.test("H1: the grid's scroll keeps its place in the tree with the menu open and
   grid.onKey("period", true)
   T.eq(pathToScroll(stub.lastTree), plain, "and after it closes")
 end)
+
+T.test("H2: a new folder has no count, not 0 items, while the lists are rebuilt after its scan", function()
+  local core = bootBoth(600, {})
+  core.jobs.drain()
+  local art = { id = "folder:art", kind = "folder", path = "/home/test/Art", recursive = true, enabled = true, weight = 50 }
+  table.insert(core.state.data.rotation.sources, art)
+  core.station.candidates()
+  core.jobs.drain()
+  local before = core.station.candidateCounts()
+  T.eq(before[art.id], 0, "empty before its scan")
+  local libId
+  for id, n in pairs(before) do
+    if id ~= art.id and n > 0 then
+      libId = id
+    end
+  end
+  -- The scan ends: the library changes and the lists are rebuilt over several ticks.
+  core.library.listVersion = core.library.listVersion + 1
+  core.jobs.sliceSteps = 50
+  core.jobs.deferWithinMs = 1000000
+  local during = core.station.candidateCounts()
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  T.eq(during[art.id], nil, "not known yet, so the row keeps Scanning…")
+  T.eq(during[libId], before[libId], "other rows keep their counts")
+end)

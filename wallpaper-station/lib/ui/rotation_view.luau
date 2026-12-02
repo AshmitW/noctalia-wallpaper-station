@@ -59,7 +59,7 @@ function M.sourceRow(model, src, counts)
   -- A Wallhaven source with no count and no error has not had results yet.
   local network = src.kind == "wallhaven_search" or src.kind == "wallhaven_collection"
   -- A folder whose pictures the running scan has not delivered yet.
-  local scanning = src.kind == "folder" and st.scanning == true and (count == nil or count == 0)
+  local scanning = src.kind == "folder" and src.enabled ~= false and ((st.scanning == true and (count == nil or count == 0)) or count == nil)
   local fetching = (count == nil or count == 0) and err == nil and src.enabled ~= false
     and ((st.poolFetching ~= nil and st.poolFetching[src.id] == true) or (network and count == nil))
   local right = {}

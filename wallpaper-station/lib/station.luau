@@ -241,16 +241,27 @@ function M.new(ctx)
   -- runs.
   -- Kept apart from candCache, which a finished build replaces: the counts of the last
   -- build stay on screen while the next one runs (report 16, X1: every row went blank).
-  local lastCounted = nil
+  local lastCounted, lastCountedVersion = nil, nil
   function self.candidateCounts()
     local current = self.candidates()
     if current ~= nil then
       lastCounted = current
+      lastCountedVersion = ctx.library.listVersion
     end
     local bySrc = current or lastCounted or {}
+    -- Old counts while the lists are rebuilt after the library changed: a folder that had
+    -- none then is not known yet, rather than "0 items" until the rebuild ends (second full
+    -- check, H2: Scanning…, 0 items, then 1 item).
+    local stale = current == nil and lastCountedVersion ~= ctx.library.listVersion
+    local folders = {}
+    for _, src in ipairs(data.rotation.sources) do
+      folders[src.id] = src.kind == "folder"
+    end
     local counts = {}
     for id, list in pairs(bySrc) do
-      counts[id] = #list
+      if not (stale and folders[id] and #list == 0) then
+        counts[id] = #list
+      end
     end
     -- A source the last build did not know yet (just saved): its pool, once it has one.
     local pools = (ctx.getPools and ctx.getPools()) or ctx.pools or {}
