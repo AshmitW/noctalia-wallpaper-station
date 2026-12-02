@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+- A monitor that is turned on again shows its GIF animating again instead of a frozen frame.
+- The first picture on a monitor that was just turned to portrait is portrait.
+- An empty Favorites tab says so at once instead of showing Loading first.
+- A newly saved search shows "Fetching…" until its first results arrive, and fetches them right away.
+
 ## 0.18.0
 
 - A disabled menu entry says why in a few words, for example "Crop to monitor (not for GIFs)".
