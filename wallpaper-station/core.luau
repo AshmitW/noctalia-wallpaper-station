@@ -188,6 +188,7 @@ library.load()
 local renderer = rendererLib.new({
   host = noctalia,
   timers = timers,
+  pluginDir = noctalia.pluginDir(),
   config = function()
     return {
       mode = rendererMode(),
@@ -785,6 +786,7 @@ end)
 station.start()
 compositor.start()
 renderer.reconcile(core.configuredWallpapers())
+renderer.startupCleanup()
 if #library.items == 0 or foldersChanged() then
   core.rescan()
 end

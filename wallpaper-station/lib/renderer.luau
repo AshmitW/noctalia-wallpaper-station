@@ -13,6 +13,7 @@ M.NOCTALIA_FADE_MS = 1500
 M.FADE_MARGIN_MS = 1000
 M.FADE_MAX_MS = 6000
 M.IDLE_STOP_MS = 60000
+M.STALE_CHECK_MS = 10000
 M.RESTART_BACKOFF_MS = { 1000, 5000, 30000 }
 M.NOTIFY_AFTER_FAILURES = 3
 
@@ -591,7 +592,33 @@ function M.new(opts)
   -- among them) but still runs processes, so killing awww here would leave outputs with no
   -- wallpaper until Noctalia restarts. awww keeps drawing instead; a Noctalia restart or
   -- `restoreSurfaces` (the `restore` verb) hands the outputs back.
-  function self.shutdown(_reason)
+  -- On disable or uninstall a detached watcher (scripts/exit-watch.sh) stops the daemon once
+  -- another wallpaper tool runs or Noctalia exits.
+  function self.shutdown(reason)
+    if (reason == "disable" or reason == "uninstall") and opts.pluginDir then
+      host.runAsync({ "sh", util.joinPath(opts.pluginDir, "scripts/exit-watch.sh"), M.NAMESPACE })
+    end
+  end
+
+  -- At start: a watcher left from a disable is no longer needed, and a daemon from an earlier
+  -- run that no output uses after the first reconcile is stopped.
+  function self.startupCleanup()
+    if opts.pluginDir then
+      host.runAsync({ "pkill", "-f", util.joinPath(opts.pluginDir, "scripts/exit-watch.sh") })
+    end
+    timers.after(M.STALE_CHECK_MS, function()
+      if self.daemon.state ~= "unknown" or next(self.owned) ~= nil or next(self.wanted) ~= nil then
+        return
+      end
+      self.query(function(ok)
+        if ok and self.daemon.state == "unknown" and next(self.owned) == nil and next(self.wanted) == nil then
+          dbg("stopping an awww-daemon no output uses")
+          host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
+          self.daemon.state = "down"
+          changed()
+        end
+      end)
+    end, "daemon-stale")
   end
 
   -- Explicit hand-back while the runtime is alive: show Noctalia everywhere, stop awww.

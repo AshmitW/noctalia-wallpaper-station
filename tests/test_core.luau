@@ -314,13 +314,16 @@ T.test("conflict with Noctalia rotation notifies at most once a day", function()
   T.eq(n, 1)
 end)
 
-T.test("exit leaves awww alone; the restore verb hands back", function()
+T.test("exit leaves awww drawing until the exit watcher stops it; the restore verb hands back", function()
   seedLibrary(3)
   local env = boot({})
   local mark = #stub.log
   env.onExit(0, "disable")
   for i = mark + 1, #stub.log do
-    T.ok(stub.log[i].kind ~= "run" and stub.log[i].kind ~= "setWallpaperEnabled", "no process or surface change in onExit")
+    local e = stub.log[i]
+    T.ok(e.kind ~= "setWallpaperEnabled", "no surface change in onExit")
+    T.ok(e.kind ~= "run" or (type(e.a) == "table" and e.a[1] == "sh" and string.find(e.a[2], "exit-watch.sh", 1, true) ~= nil),
+      "the only process is the exit watcher")
   end
   env.onIpc("restore", "")
   local last = stub.calls("run")

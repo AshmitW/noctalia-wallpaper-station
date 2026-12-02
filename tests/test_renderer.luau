@@ -61,6 +61,7 @@ local function setup(mode, extra)
   local r = renderer.new({
     host = noctalia,
     timers = timers,
+    pluginDir = "/plugin",
     config = function()
       return { mode = mode, filter = "Lanczos3", transition = "fade", duration = 1, fps = 60 }
     end,
@@ -361,14 +362,19 @@ T.test("applyMany calls setWallpaper with the color source last", function()
   T.eq(sets[#sets].a, "DP-6")
 end)
 
-T.test("onExit does nothing (host drops its side effects); restore hands back explicitly", function()
+T.test("S4: onExit on disable starts the detached exit watcher; restore hands back explicitly", function()
   fakeAwww()
   local r, pump = setup("hybrid")
   r.apply("DP-6", "/w/a.gif")
   pump()
   local mark = #stub.log
+  r.shutdown("reload")
+  T.eq(#stub.log, mark, "a reload leaves awww drawing")
   r.shutdown("disable")
-  T.eq(#stub.log, mark, "awww keeps drawing; nothing queued that the host would drop")
+  T.eq(#stub.log, mark + 1, "one process, nothing the host would drop")
+  T.eq(stub.log[mark + 1].kind, "run")
+  T.eq(stub.log[mark + 1].a, { "sh", "/plugin/scripts/exit-watch.sh", "wallpaper-station" })
+  mark = #stub.log
   r.restoreSurfaces()
   T.eq(stub.surfaces["DP-6"], true)
   T.eq(stub.surfaces["DP-5"], true)
@@ -548,4 +554,23 @@ T.test("img argv uses the namespace and settings", function()
   local argv = renderer.imgArgv("DP-6", "/w/a.gif", { filter = "Mitchell", transition = "wipe", duration = 1.5, fps = 144 })
   T.eq(argv, { "awww", "img", "-n", "wallpaper-station", "-o", "DP-6", "--resize", "crop", "--filter", "Mitchell",
     "-t", "wipe", "--transition-duration", "1.50", "--transition-fps", "144", "/w/a.gif" })
+end)
+
+T.test("S4: at start a daemon no output uses is stopped, one in use is kept", function()
+  local fake = fakeAwww({ up = true })
+  local r, pump = setup("hybrid")
+  local mark = #stub.log
+  r.startupCleanup()
+  T.eq(stub.log[mark + 1].a, { "pkill", "-f", "/plugin/scripts/exit-watch.sh" }, "a leftover exit watcher is stopped")
+  pump()
+  local kill = find("run", isRun("kill"), mark + 1)
+  T.ok(kill ~= nil, "a running daemon with no output is stopped")
+  T.eq(r.daemon.state, "down")
+  fake.up = true
+  local r2, pump2 = setup("hybrid")
+  r2.apply("DP-6", "/w/a.gif")
+  r2.startupCleanup()
+  mark = #stub.log
+  pump2()
+  T.eq(find("run", isRun("kill"), mark + 1), nil, "a daemon drawing a GIF stays")
 end)
