@@ -137,7 +137,7 @@
     },
     "color_source_output": {
       "label": "Color source monitor",
-      "description": "Monitor whose wallpaper sets the shell colors: a connector name (for example DP-6) or a monitor name such as Left. Empty picks the largest monitor. Only matters with more than one monitor."
+      "description": "Monitor whose wallpaper sets the shell colors: a connector name (for example DP-6) or a monitor name such as Left. Only matters with more than one monitor. Default: empty, the largest monitor."
     },
     "change_on_login": {
       "label": "Change on login",
