@@ -1890,3 +1890,25 @@ T.test("S9: a source with one item says 1 item", function()
   end)
   T.ok(#found > 0, "the Picks row counts through Noctalia's plural lookup")
 end)
+
+T.test("S10: the body keeps one height with or without a menu or dialog, so the footer stays put", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  local function heights()
+    local root = stub.lastTree
+    local body = stub.byKey(root, "body") or stub.byKey(root, "overlay-wrap")
+    return { body and body.props.height, root.children[1].props.height }
+  end
+  local plain = heights()
+  T.ok(plain[1] ~= nil and plain[2] ~= nil, "fixed body and header heights")
+  grid.onKey("period", true)
+  T.ok(stub.byKey(stub.lastTree, "overlay") ~= nil, "menu open")
+  T.eq(heights(), plain, "the menu keeps them")
+  grid.onKey("Escape", true)
+  grid.onOpen("status")
+  stub.flush()
+  T.eq(heights(), plain, "another screen keeps them")
+end)

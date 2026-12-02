@@ -482,7 +482,7 @@ end
 -- preview), like Noctalia's own menus over a dimmed panel. Same pattern as the deck: both
 -- take the body's height, the overlay is shifted up over the view (translate is paint-only
 -- and hit-tests where it paints), and a click on the scrim runs onScrim.
-local BODY_H = PANEL_H - 38 - 24 - 20
+local BODY_H = PANEL_H - toolbar.HEADER_H - 24 - 20
 
 -- backdrop: the screen under the overlay (browse by default). opts.fill: the node fills the
 -- overlay and centres itself (the dialogs), instead of being centred at its own size.
@@ -575,6 +575,11 @@ render = function()
   local middle = (ui_.screen == "browse" and not ui_.dialog) and searchControls() or nil
   ui_.lastScreen = ui_.screen
   ui_.focusSearch = false
+  -- Every screen gets the body height an overlay gets, so opening a menu or dialog never
+  -- moves the footer.
+  if content ~= nil and content.props and content.props.key ~= "overlay-wrap" then
+    content = ui.column({ key = "body", height = BODY_H }, { content })
+  end
   show(ui.column({ gap = 10, flexGrow = 1 }, {
     toolbar.tabs(model, ui_.screen, function(screen)
       -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).

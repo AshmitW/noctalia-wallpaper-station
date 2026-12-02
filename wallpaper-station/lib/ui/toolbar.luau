@@ -20,6 +20,8 @@ end
 -- screen: "browse" | "rotation" | "status"; onScreen(name) switches screens.
 -- middle: nodes placed between the tab chips and Rotation/Status (the search field on the
 -- browse screen), so tabs and search share one header row like Noctalia's own panels.
+M.HEADER_H = 38
+
 function M.tabs(model, screen, onScreen, middle)
   local row = {}
   local tabs = { "local", "wallhaven", "favorites", "picks", "history" }
@@ -46,7 +48,9 @@ function M.tabs(model, screen, onScreen, middle)
   table.insert(row, M.chip(tr("tab.status"), screen == "status", function()
     onScreen("status")
   end, { key = "tab-status", glyph = "info-circle" }))
-  return ui.row({ gap = 6, align = "center" }, row)
+  -- A fixed height: the row holds the search field on browse screens and only chips under a
+  -- dialog, and a height that follows its content moved the footer (report 11, S10).
+  return ui.row({ gap = 6, align = "center", height = M.HEADER_H }, row)
 end
 
 -- `focus` gives the field keyboard focus once when the input is created (keyed by focusKey).
