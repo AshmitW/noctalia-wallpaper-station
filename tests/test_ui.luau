@@ -2349,6 +2349,7 @@ T.test("X1: saving a search keeps every row's count and the new row says Fetchin
   core.station.candidates()
   core.jobs.drain()
   core.station.candidates()
+  local realHttp = noctalia.http
   noctalia.http = function()
     return true
   end
@@ -2366,5 +2367,6 @@ T.test("X1: saving a search keeps every row's count and the new row says Fetchin
   T.ok(#stub.find(stub.lastTree, function(n)
     return n.type == "label" and n.props.text == "rotation.fetching"
   end) == 1, "the new search reads Fetching")
+  noctalia.http = realHttp
   local _ = coreEnv
 end)
