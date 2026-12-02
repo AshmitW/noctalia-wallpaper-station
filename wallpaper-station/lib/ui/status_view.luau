@@ -2,6 +2,7 @@
 local theme = require("./theme.luau")
 local util = require("../util.luau")
 local uiTree = require("./tree.luau")
+local nav = require("./nav.luau")
 
 local M = {}
 local tr = util.tr
@@ -83,7 +84,7 @@ function M.render(model, view)
       end }),
     ui.button({ key = "rename-monitors", text = tr("action.rename_monitors"), glyph = "pencil", controlSize = "sm", variant = "outline",
       tooltip = tr("action.rename_monitors_tip"), onClick = function()
-        noctalia.openSettings()
+        nav.openSettings(nil, "monitor_names")
       end }),
   }))
   local awww = st.awww or {}

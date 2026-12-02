@@ -446,6 +446,8 @@ function core.publishStatus()
   st.gifRamMb = (gifShown and renderer.daemon.state == "ready") and core.gifRamMb or nil
   st.gifRamWarn = core.gifRamWarn
   st.firstRunDone = state.data.ui.firstRunDone == true
+  st.conflictFixedAt = core.conflictFixedAt
+  st.automationOn = noctalia.getSetting("wallpaper.automation.enabled") == true
   st.hiddenCount = util.count(state.data.never)
   if core.sourceCounts then
     st.sourceCounts = core.sourceCounts()

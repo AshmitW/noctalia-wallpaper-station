@@ -3,6 +3,7 @@ local theme = require("./theme.luau")
 local toolbar = require("./toolbar.luau")
 local util = require("../util.luau")
 local uiTree = require("./tree.luau")
+local nav = require("./nav.luau")
 
 local M = {}
 local tr = util.tr
@@ -113,7 +114,7 @@ function M.empty(kind, onAction, opts)
     button = ui.button({ key = "b-dialogs-5", text = opts.actionLabel, variant = "outline", onClick = onAction })
   elseif kind == "no_folders" or kind == "no_key" or kind == "auth" then
     button = ui.button({ key = "b-dialogs-6", text = tr("action.open_settings"), variant = "primary", onClick = function()
-      noctalia.openSettings()
+      nav.openSettings(nil, kind == "no_folders" and "library_folders" or "api_key")
     end })
   elseif onAction then
     button = ui.button({ key = "b-dialogs-7", text = tr("empty.action." .. tostring(kind)), variant = "outline", onClick = onAction })

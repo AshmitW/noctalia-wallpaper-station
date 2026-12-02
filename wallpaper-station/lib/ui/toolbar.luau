@@ -33,7 +33,10 @@ end
 -- browse screen), so tabs and search share one header row like Noctalia's own panels.
 M.HEADER_H = 38
 
-function M.tabs(model, screen, onScreen, middle)
+-- onScreen(screen, tab): tab is the browse tab for screen "browse". opts.unsaved: staged
+-- settings count, marked on the Settings chip.
+function M.tabs(model, screen, onScreen, middle, opts)
+  opts = opts or {}
   local row = {}
   local tabs = { "local", "wallhaven", "favorites", "picks", "history" }
   -- Hidden only shows up once something is hidden (or while it is open).
@@ -42,9 +45,8 @@ function M.tabs(model, screen, onScreen, middle)
   end
   for _, tab in ipairs(tabs) do
     table.insert(row, M.chip(tr("tab." .. tab), screen == "browse" and model.query.tab == tab, function()
-      onScreen("browse")
-      model.setTab(tab)
-    end, { key = "tab-" .. tab, glyph = tab == "hidden" and "eye-off" or nil }))
+      onScreen("browse", tab)
+    end, { key = "tab-" .. tab, glyph = tab == "hidden" and "eye-off" or nil, tooltip = tab == "picks" and tr("tab.picks_tip") or nil }))
   end
   if middle and #middle > 0 then
     for _, node in ipairs(middle) do
@@ -59,6 +61,10 @@ function M.tabs(model, screen, onScreen, middle)
   table.insert(row, M.chip(tr("tab.status"), screen == "status", function()
     onScreen("status")
   end, { key = "tab-status", glyph = "info-circle" }))
+  local unsaved = opts.unsaved or 0
+  table.insert(row, M.chip(unsaved > 0 and (tr("tab.settings") .. " •") or tr("tab.settings"), screen == "settings", function()
+    onScreen("settings")
+  end, { key = "tab-settings", glyph = "settings", tooltip = unsaved > 0 and util.trn("settings_ui.unsaved", unsaved, { count = unsaved }) or nil }))
   -- A fixed height: the row holds the search field on browse screens and only chips under a
   -- dialog, and a height that follows its content moved the footer (report 11, S10).
   return ui.row({ gap = 6, align = "center", height = M.HEADER_H }, row)

@@ -5,8 +5,8 @@ local tr = util.tr
 local M = {}
 
 M.LAYOUTS = { "grid", "deck", "strip", "gallery" }
-M.TABS = { "local", "wallhaven", "favorites", "picks", "history", "hidden", "rotation", "status" }
-M.PRESETS = { "local", "wallhaven", "mixed" }
+M.TABS = { "local", "wallhaven", "favorites", "picks", "history", "hidden", "rotation", "status", "settings" }
+M.PRESETS = { "local", "wallhaven", "mixed", "picks" }
 
 -- Splits on whitespace; double quotes group a token so paths with spaces survive.
 function M.tokenize(payload)

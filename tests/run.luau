@@ -119,6 +119,7 @@ end
 
 stub.defaults = parseDefaults(readAll(PLUGIN .. "/plugin.toml"))
 stub.pluginDir = PLUGIN
+stub.pluginFiles = { ["plugin.toml"] = readAll(PLUGIN .. "/plugin.toml") }
 
 local T = { passed = 0, failed = 0, failures = {}, current = "" }
 

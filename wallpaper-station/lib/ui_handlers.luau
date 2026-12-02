@@ -5,11 +5,14 @@ local sources = require("./sources.luau")
 local viewsLib = require("./views.luau")
 local wallhaven = require("./wallhaven.luau")
 local modelLib = require("./ui/model.luau")
+local configWrite = require("./config_write.luau")
 
 local M = {}
 
 M.PANEL_ID = "ashmitw/wallpaper-station:grid"
 M.MAX_PICKS = 500
+-- After a settings write, how long the host gets to rebuild the panel before it is opened.
+M.REOPEN_MS = 250
 M.QUERY_FIELDS = { "tab", "text", "type", "orientation", "folder", "hue", "sort", "seed", "showGifs" }
 M.WH_FIELDS = { "sfw", "sketchy", "nsfw", "categories", "sorting", "topRange", "atleast", "ratios", "colors", "like" }
 
@@ -431,8 +434,8 @@ function M.extend(core, h)
     if not util.contains(ipc.LAYOUTS, layout) then
       layout = "grid"
     end
-    -- The Rotation and Status screens only exist in the grid.
-    if args.tab == "rotation" or args.tab == "status" then
+    -- The Rotation, Status and Settings screens only exist in the grid.
+    if args.tab == "rotation" or args.tab == "status" or args.tab == "settings" then
       layout = "grid"
     end
     local isOpen = layout == "grid" and gridIsOpen() or (layout ~= "grid" and core.openState[layout])
@@ -479,6 +482,98 @@ function M.extend(core, h)
     for _, layout in ipairs(ipc.LAYOUTS) do
       closeLayout(layout)
     end
+  end
+
+  -- Settings from the panel: one config-set for every staged value. Noctalia then rebuilds
+  -- the panel (closing it); the core reopens it where the user was. args: values = { key =
+  -- value }, reopen = { screen, tab, search, reveal } (opens nothing when absent).
+  core.settingsSeq = 0
+  local function publishSave(result)
+    core.settingsSeq = core.settingsSeq + 1
+    result.seq = core.settingsSeq
+    result.at = noctalia.nowMs()
+    noctalia.state.set("settings_save", result)
+  end
+  local function reopen(where)
+    if type(where) ~= "table" then
+      return
+    end
+    -- The old panel is gone; asking for the grid opens the new one.
+    core.openState.grid = false
+    core.openSeq = (core.openSeq or 0) + 1
+    local tab = "settings"
+    if where.screen == "rotation" or where.screen == "status" then
+      tab = where.screen
+    elseif where.screen == "browse" and util.contains(modelLib.TABS, where.browseTab) then
+      tab = where.browseTab
+    end
+    noctalia.state.set("open_request", {
+      layout = "grid", tab = tab, seq = core.openSeq, at = noctalia.nowMs(),
+      settings = { tab = where.tab, search = where.search, reveal = where.reveal },
+    })
+    -- Give the host a moment to register the new panel before toggling it.
+    core.timers.after(M.REOPEN_MS, function()
+      if not gridIsOpen() then
+        noctalia.togglePanel(M.PANEL_ID)
+        core.openState.grid = true
+        core.uiAlive.grid = nil
+      end
+    end, "settings-reopen")
+  end
+  local function redact(msg)
+    return util.redact(tostring(msg or ""), cfg("api_key"))
+  end
+  function core.saveSettings(args)
+    local values = type(args.values) == "table" and args.values or {}
+    local delta, checked, refused = configWrite.delta(values, cfg)
+    if #refused > 0 then
+      publishSave({ ok = false, error = "invalid", refused = refused, values = values })
+      return
+    end
+    if delta == nil then
+      -- Nothing differs from what is in effect: no write, so the panel stays open.
+      publishSave({ ok = true, unchanged = true })
+      return
+    end
+    local function writePlugin()
+      configWrite.write(util.run, configWrite.PATH, delta, function(ok, msg)
+        if ok then
+          publishSave({ ok = true, keys = util.keys(checked) })
+          reopen(args.reopen)
+        else
+          util.log("wallpaper-station: saving settings failed")
+          publishSave({ ok = false, error = msg == "no_cli" and "no_cli" or "refused", message = redact(msg), values = values })
+        end
+      end)
+    end
+    -- Turning rotation on also turns Noctalia's own rotation off, in the same step: two
+    -- rotations would fight over the wallpaper.
+    if checked.rotation_enabled == true and noctalia.getSetting("wallpaper.automation.enabled") == true then
+      configWrite.write(util.run, "wallpaper.automation.enabled", "false", function(ok)
+        if ok then
+          core.conflictFixedAt = noctalia.nowMs()
+          core.markDirty()
+        end
+        writePlugin()
+      end)
+    else
+      writePlugin()
+    end
+  end
+  h["settings-save"] = function(args)
+    core.saveSettings(args)
+  end
+  -- Undo of the automatic switch-off: Noctalia's rotation back on, ours off.
+  h["conflict-undo"] = function(args)
+    core.conflictFixedAt = nil
+    configWrite.write(util.run, "wallpaper.automation.enabled", "true", function()
+      core.saveSettings({ values = { rotation_enabled = false }, reopen = args.reopen })
+    end)
+    core.markDirty()
+  end
+  h["conflict-dismiss"] = function()
+    core.conflictFixedAt = nil
+    core.markDirty()
   end
 end
 

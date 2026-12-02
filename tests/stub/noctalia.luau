@@ -262,6 +262,10 @@ end
 
 function noctalia.readFile(path)
   local f = fileOf(path)
+  -- Plugin-relative paths (plugin.toml) read the real plugin files.
+  if f == nil and type(path) == "string" and string.sub(path, 1, 1) ~= "/" and stub.pluginFiles and stub.pluginFiles[path] then
+    return stub.pluginFiles[path]
+  end
   if f == nil then
     return nil, "not found"
   end

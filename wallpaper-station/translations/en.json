@@ -121,7 +121,7 @@
     },
     "rotation_enabled": {
       "label": "Rotation",
-      "description": "Change the wallpaper on a schedule. Sources, weights and presets are edited in the Rotation screen. Default: off."
+      "description": "Change the wallpaper on a schedule. Turning it on also turns off Noctalia's own rotation. Every setting is also in the panel under Settings, with tabs and search. Default: off."
     },
     "interval_minutes": {
       "label": "Interval (minutes)",
@@ -334,8 +334,8 @@
     "open_wallhaven": "Open on Wallhaven",
     "pause": "Pause",
     "resume": "Resume",
-    "pick": "Add to rotation",
-    "unpick": "Remove from rotation",
+    "pick": "Add to Picks",
+    "unpick": "Remove from Picks",
     "plugin_settings": "Plugin settings",
     "remove": "Remove",
     "rescan": "Rescan library",
@@ -362,7 +362,9 @@
     "identify": "Identify monitors",
     "identify_tip": "Show each monitor its name for two seconds",
     "rename_monitors": "Rename…",
-    "rename_monitors_tip": "Open the plugin settings: Monitor names sets a fixed name per connector"
+    "rename_monitors_tip": "Open the plugin settings: Monitor names sets a fixed name per connector",
+    "undo": "Undo",
+    "change": "Change"
   },
   "tab": {
     "local": "Local",
@@ -372,13 +374,16 @@
     "history": "History",
     "rotation": "Rotation",
     "status": "Status",
-    "hidden": "Hidden"
+    "hidden": "Hidden",
+    "settings": "Settings",
+    "picks_tip": "Wallpapers you added by hand. They rotate along with your folders."
   },
   "preset": {
     "local": "Local",
     "wallhaven": "Wallhaven",
     "mixed": "Mixed",
-    "custom": "Custom"
+    "custom": "Custom",
+    "picks": "Picks only"
   },
   "card": {
     "actions": "Actions",
@@ -469,7 +474,7 @@
     "no_folders": "No folders yet. Add a library folder in settings.",
     "no_results": "No results. Try loosening the filters.",
     "colors_pending": "Colors are still being read: known for {known} of {total} pictures. More match as the rest are read.",
-    "no_picks": "No picks yet. Use Add to rotation on any wallpaper.",
+    "no_picks": "Picks is your own hand-made set. Use Add to Picks (or p) on any wallpaper. Picks rotate along with your folders; choose Picks only on the Rotation screen to rotate just these.",
     "no_history": "Nothing applied yet.",
     "no_key": "No API key. Paste one in settings to unlock NSFW and collections.",
     "offline": "Offline mode is on, so Wallhaven is unavailable.",
@@ -526,8 +531,8 @@
     "weight_down": "Lower weight (less often)",
     "weight_up": "Higher weight (more often)",
     "items": {
-      "one": "{count} item",
-      "other": "{count} items"
+      "one": "{count} picture",
+      "other": "{count} pictures"
     },
     "all_outputs": "All monitors",
     "queue_empty": "Nothing queued.",
@@ -539,11 +544,35 @@
     "add_collection": "Add collection",
     "summary": "Every {interval} min · {scope} · colors from {monitor}. Change these in settings.",
     "picks_locked": "Built in. Local and Wallhaven presets use only the picks of their kind, Mixed uses all. Switch it off to stop using picks; remove single picks from the Picks tab.",
-    "folder_in_settings": "From the Library folders setting. Remove it there (opens settings).",
+    "folder_in_settings": "From the Library folders setting. Remove it there (opens Settings → Library).",
     "restore_custom": "Bring back the source switches and weights you set before choosing a preset",
     "skip_tip": "Drop it from Up next. It counts as recently shown, so it will not be picked again soon.",
     "no_collections": "This account has no collections.",
-    "summary_one": "Every {interval} min. Change it in settings."
+    "summary_one": "Every {interval} min. Change it in settings.",
+    "on": "Rotation on",
+    "off": "Rotation off",
+    "every": "every",
+    "interval_minutes": "{n} min",
+    "interval_hours": "{n} h",
+    "interval_days": {
+      "one": "{n} day",
+      "other": "{n} days"
+    },
+    "what_rotates": "What rotates:",
+    "explain": "Rotation picks from every source that's on, using each source's weight. Folders include all their pictures; Picks are the ones you added by hand.",
+    "preset_tip": {
+      "local": "Your folders and your local picks",
+      "wallhaven": "Saved Wallhaven searches and collections, plus your Wallhaven picks",
+      "mixed": "Every source, equal weights",
+      "picks": "Only the wallpapers you added to Picks",
+      "custom": "The switches and weights you set below"
+    },
+    "weight_tip": "How often this source is chosen compared with the other sources that are on. 100 is twice as often as 50. It doesn't depend on how many pictures the source has.",
+    "picks_tip": "Picks are wallpapers you add by hand with Add to Picks (or p). They rotate along with your folders. To rotate only them, choose Picks only.",
+    "off_hint": "Rotation is off. Turn it on with the switch on the left.",
+    "conflict_fixed": "Noctalia's own rotation was on, so it was turned off to keep two rotations from fighting.",
+    "nothing_on": "Nothing is on, so rotation has nothing to pick. Turn a source on, or choose a preset.",
+    "colors_from": "Theme colors come from {monitor}."
   },
   "save_search": {
     "title": "Save this search",
@@ -825,5 +854,80 @@
     "no_key": "needs an API key",
     "unavailable": "unavailable",
     "gifs_cant_crop": "GIFs can't be cropped."
+  },
+  "settings_ui": {
+    "search": "Search settings",
+    "open_page": "Noctalia's page",
+    "open_page_tip": "Open Noctalia's settings page for this plugin: the same settings, as one long list",
+    "tab": {
+      "general": "General",
+      "rotation": "Rotation",
+      "library": "Library",
+      "sources": "Sources",
+      "display": "Display",
+      "converter": "Converter",
+      "advanced": "Advanced"
+    },
+    "section": {
+      "wallhaven": "Wallhaven"
+    },
+    "unsaved": {
+      "one": "{count} unsaved change",
+      "other": "{count} unsaved changes"
+    },
+    "discard": "Discard",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "changed": "Changed",
+    "reset_tip": "Reset to {value}",
+    "on": "on",
+    "off": "off",
+    "empty": "empty",
+    "less": "Less",
+    "more": "More",
+    "no_match": "No setting matches \"{text}\".",
+    "clear_search": "Clear search",
+    "key_none": "No key",
+    "key_saved": "Key saved",
+    "key_new": "New key, saved with Save",
+    "key_removed": "Key removed with Save",
+    "key_add": "Add key",
+    "key_change": "Change",
+    "key_remove": "Remove",
+    "key_placeholder": "Paste your API key",
+    "add_placeholder": "Add…",
+    "add_monitor_name": "DP-6=Desk",
+    "remove_entry": "Remove",
+    "folder_placeholder": "~/Pictures/…",
+    "folder_found": "Folder found",
+    "folder_missing": "Not found yet; it is created when needed",
+    "folder_not_dir": "This is a file, not a folder",
+    "error": {
+      "whole": "Use a whole number from {min} to {max}",
+      "number": "Use a number from {min} to {max}",
+      "categories": "Use three digits of 0 and 1, such as 110 (not 000)",
+      "resolution": "Use auto, WIDTHxHEIGHT such as 2560x1440, or leave it empty",
+      "ratios": "Use auto, a list such as 16x9,21x9, or leave it empty",
+      "monitor_names": "Use CONNECTOR=Name, such as DP-6=Desk"
+    },
+    "fix_errors": "Some values can't be used. Fix the rows marked in red.",
+    "invalid": "Some values can't be saved. Fix the rows marked in red.",
+    "no_cli": "Noctalia's command-line tool wasn't found, so settings can't be saved from here. Use Noctalia's page.",
+    "save_failed": "Couldn't save: {reason}",
+    "leave_title": "Save your changes?",
+    "leave_body": {
+      "one": "{count} setting is changed but not saved yet.",
+      "other": "{count} settings are changed but not saved yet."
+    },
+    "keep_editing": "Keep editing",
+    "unit": {
+      "min": "min",
+      "mb": "MB",
+      "s": "s",
+      "px": "px",
+      "h": "h",
+      "fps": "fps"
+    }
   }
 }

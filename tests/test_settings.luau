@@ -1,0 +1,278 @@
+--!nonstrict
+-- The panel's Settings screen, the manifest reader and the config-set writer.
+local manifest = T.plugin("lib/manifest.luau")
+local configWrite = T.plugin("lib/config_write.luau")
+local settingsView = T.plugin("lib/ui/settings_view.luau")
+local stub = T.stub
+
+local function boot(config)
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true, noctalia = true }
+  for k, v in pairs(config or {}) do
+    stub.config[k] = v
+  end
+  local coreEnv = T.entry("core.luau")
+  coreEnv.wallpaperStation.jobs.sliceSteps = math.huge
+  coreEnv.wallpaperStation.jobs.deferWithinMs = -1
+  coreEnv.wallpaperStation.jobs.drain()
+  local core = coreEnv.wallpaperStation
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  return core, grid, coreEnv
+end
+
+local function configSets()
+  local out = {}
+  for _, c in ipairs(stub.calls("run")) do
+    if type(c.a) == "table" and c.a[1] == "noctalia" and c.a[3] == "config-set" then
+      table.insert(out, { c.a[4], c.a[5] })
+    end
+  end
+  return out
+end
+
+local function texts(tree)
+  local out = {}
+  for _, n in ipairs(stub.find(tree, function(n)
+    return n.props and (type(n.props.text) == "string" or type(n.props.value) == "string" or type(n.props.tooltip) == "string")
+  end)) do
+    table.insert(out, tostring(n.props.text or "") .. "|" .. tostring(n.props.value or "") .. "|" .. tostring(n.props.tooltip or ""))
+  end
+  return table.concat(out, "\n")
+end
+
+local function rowInput(key)
+  local row = stub.byKey(stub.lastTree, "set-" .. key)
+  T.ok(row ~= nil, "row for " .. key)
+  return stub.find(row, function(n)
+    return n.type == "input"
+  end)[1], row
+end
+
+local function openSettings(grid, tab)
+  grid.onOpen("settings")
+  if tab then
+    stub.byKey(stub.lastTree, "st-" .. tab).props.onClick()
+  end
+end
+
+T.test("the manifest reader gives every setting with its type, options and visibility", function()
+  manifest.reset()
+  local list = manifest.settings()
+  T.eq(#list, 56)
+  T.eq(list[1].key, "rotation_enabled", "rotation first on Noctalia's page")
+  local by = manifest.byKey()
+  T.eq(by.interval_minutes.type, "int")
+  T.eq({ by.interval_minutes.min, by.interval_minutes.max, by.interval_minutes.default }, { 1, 1440, 10 })
+  T.eq(by.interval_minutes.visibleWhen, { key = "rotation_enabled", values = { "true" } })
+  T.eq(by.awww_transition.visibleWhen, { key = "renderer", values = { "hybrid", "awww" } })
+  T.eq(#by.renderer.options, 3)
+  T.eq(by.renderer.options[2].value, "awww")
+  T.eq(by.formats.default[1], "jpg")
+  T.eq(by.api_key.secret, true)
+  T.eq(by.dry_run.advanced, true)
+  T.eq(by.animation_speed.type, "double")
+  T.eq(by.animation_speed.step, 0.25)
+end)
+
+T.test("every setting sits in exactly one Settings tab", function()
+  local seen = {}
+  for _, tab in ipairs(settingsView.TABS) do
+    for _, key in ipairs(settingsView.TAB_KEYS[tab]) do
+      T.ok(seen[key] == nil, key .. " is in two tabs")
+      seen[key] = tab
+      T.ok(manifest.byKey()[key] ~= nil, key .. " is a setting")
+    end
+  end
+  for _, s in ipairs(manifest.settings()) do
+    T.ok(seen[s.key] ~= nil, s.key .. " has no tab")
+  end
+end)
+
+T.test("values are encoded as TOML and only changed keys are written", function()
+  local by = manifest.byKey()
+  T.eq(configWrite.encode(by.rotation_enabled, true), "true")
+  T.eq(configWrite.encode(by.interval_minutes, 5), "5")
+  T.eq(configWrite.encode(by.animation_speed, 1), "1.0")
+  T.eq(configWrite.encode(by.animation_speed, 0.25), "0.25")
+  T.eq(configWrite.encode(by.save_folder, 'a "b"\\c\n'), '"a \\"b\\"\\\\c\\n"')
+  T.eq(configWrite.encode(by.formats, { "jpg", "png" }), '["jpg", "png"]')
+  local current = { interval_minutes = 10, scope = "all" }
+  local delta, checked, refused = configWrite.delta({ interval_minutes = 5, scope = "all" }, function(k)
+    return current[k]
+  end)
+  T.eq(delta, "{ interval_minutes = 5 }")
+  T.eq(checked, { interval_minutes = 5 })
+  T.eq(#refused, 0)
+  T.eq((configWrite.delta({ interval_minutes = 10 }, function(k)
+    return current[k]
+  end)), nil, "nothing changes")
+  local _, _, bad = configWrite.delta({ interval_minutes = 0, scope = "sideways", nope = 1, recursive = "yes" }, function()
+    return nil
+  end)
+  T.eq(#bad, 4, "out of range, unknown option, unknown key and wrong type are refused")
+end)
+
+T.test("Save writes every staged setting in one config-set and reopens on the same tab", function()
+  local _, grid, coreEnv = boot({ rotation_enabled = true })
+  openSettings(grid, "rotation")
+  local input = rowInput("interval_minutes")
+  input.props.onChange("5")
+  local _, row = rowInput("interval_minutes")
+  T.ok(string.find(texts(row), "settings_ui.changed", 1, true) ~= nil, "the row is marked")
+  stub.byKey(stub.lastTree, "tg-change_on_login").props.onChange("true")
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.unsaved#2", 1, true) ~= nil, "the bar counts two changes")
+  T.eq(#configSets(), 0, "nothing written before Save")
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  stub.flush()
+  T.eq(configSets(), { { configWrite.PATH, "{ change_on_login = true, interval_minutes = 5 }" } })
+  local toggles = #stub.calls("togglePanel")
+  stub.advance(300)
+  coreEnv.update()
+  T.eq(#stub.calls("togglePanel"), toggles + 1, "the panel is opened again")
+  T.eq(stub.state.open_request.tab, "settings")
+  T.eq(stub.state.open_request.settings.tab, "rotation")
+  T.ok(stub.state.open_request.settings.reveal ~= nil, "scrolls back to the last change")
+end)
+
+T.test("a reopened panel lands on the Settings tab it was saved from", function()
+  local _, _ = boot({})
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  noctalia.state.set("open_request", { layout = "grid", tab = "settings", seq = 99, at = noctalia.nowMs(),
+    settings = { tab = "converter", reveal = "set-convert_default_fps" } })
+  grid.onOpen(nil)
+  T.eq(stub.byKey(stub.lastTree, "st-converter").props.selected, true)
+  T.ok(stub.byKey(stub.lastTree, "set-convert_default_fps") ~= nil)
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.saved", 1, true) ~= nil, "says it saved")
+end)
+
+T.test("a failed save keeps the staged values and says why", function()
+  local _, grid = boot({})
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[3] == "config-set" then
+      return { exitCode = 1, stdout = "error: plugin_settings: bad value\n", stderr = "", timedOut = false }
+    end
+    return { exitCode = 0, stdout = "", stderr = "", timedOut = false }
+  end
+  openSettings(grid, "general")
+  rowInput("card_size").props.onChange("250")
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  stub.flush()
+  local t = texts(stub.lastTree)
+  T.ok(string.find(t, "settings_ui.save_failed", 1, true) ~= nil, "the bar shows the failure")
+  T.ok(stub.byKey(stub.lastTree, "settings-save") ~= nil, "Save is there to try again")
+end)
+
+T.test("a number out of range is marked and not staged", function()
+  local _, grid = boot({ rotation_enabled = true })
+  openSettings(grid, "rotation")
+  rowInput("interval_minutes").props.onChange("0")
+  local t = texts(stub.lastTree)
+  T.ok(string.find(t, "settings_ui.error.whole", 1, true) ~= nil, "explains the range")
+  T.eq(stub.byKey(stub.lastTree, "settings-save"), nil, "nothing to save")
+  rowInput("interval_minutes").props.onChange("abc")
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.error.whole", 1, true) ~= nil)
+end)
+
+T.test("dependent settings appear as soon as what they depend on is staged", function()
+  local _, grid = boot({ renderer = "noctalia" })
+  openSettings(grid, "display")
+  T.eq(stub.byKey(stub.lastTree, "set-awww_transition"), nil, "hidden with the Noctalia renderer")
+  stub.byKey(stub.lastTree, "sel-renderer").props.onChange("0")
+  T.ok(stub.byKey(stub.lastTree, "set-awww_transition") ~= nil, "shown once Hybrid is staged")
+end)
+
+T.test("search finds settings in every tab", function()
+  local _, grid = boot({ rotation_enabled = true })
+  openSettings(grid, nil)
+  local search = stub.find(stub.lastTree, function(n)
+    return n.type == "input" and string.find(tostring(n.props.key), "settings-search", 1, true) == 1
+  end)[1]
+  search.props.onChange("folder")
+  T.ok(stub.byKey(stub.lastTree, "set-library_folders") ~= nil, "Library")
+  T.ok(stub.byKey(stub.lastTree, "set-convert_output_folder") ~= nil, "Converter")
+  T.ok(stub.byKey(stub.lastTree, "h-library") ~= nil, "under tab headings")
+  T.eq(stub.byKey(stub.lastTree, "set-renderer"), nil, "non-matches are left out")
+  search.props.onChange("zzzz")
+  T.ok(stub.byKey(stub.lastTree, "no-match") ~= nil, "an empty result says so")
+end)
+
+T.test("the API key is never put into the panel", function()
+  local _, grid = boot({ api_key = "SECRETKEY12345" })
+  openSettings(grid, "sources")
+  T.ok(string.find(texts(stub.lastTree), "SECRETKEY", 1, true) == nil, "not shown")
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.key_saved", 1, true) ~= nil, "says one is saved")
+  stub.byKey(stub.lastTree, "key-change").props.onClick()
+  local field = stub.find(stub.byKey(stub.lastTree, "set-api_key"), function(n)
+    return n.type == "input"
+  end)[1]
+  T.eq(field.props.password, true)
+  T.eq(field.props.value, "")
+  field.props.onChange("NEWKEY987654")
+  T.ok(string.find(texts(stub.lastTree), "NEWKEY", 1, true) == nil, "the typed key is not echoed")
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  stub.flush()
+  T.eq(configSets()[1][2], '{ api_key = "NEWKEY987654" }')
+  for _, c in ipairs(stub.calls("log")) do
+    T.ok(string.find(tostring(c.a), "NEWKEY", 1, true) == nil, "not logged: " .. tostring(c.a))
+  end
+end)
+
+T.test("leaving Settings with unsaved changes asks first", function()
+  local _, grid = boot({})
+  openSettings(grid, "general")
+  rowInput("card_size").props.onChange("250")
+  stub.byKey(stub.lastTree, "tab-rotation").props.onClick()
+  T.ok(stub.byKey(stub.lastTree, "leave-save") ~= nil, "the question is shown")
+  stub.byKey(stub.lastTree, "leave-keep").props.onClick()
+  T.ok(stub.byKey(stub.lastTree, "settings-bar") ~= nil, "still on Settings with the change")
+  stub.byKey(stub.lastTree, "tab-rotation").props.onClick()
+  stub.byKey(stub.lastTree, "leave-discard").props.onClick()
+  T.ok(stub.byKey(stub.lastTree, "rot-enabled") ~= nil, "on the Rotation screen")
+  T.eq(stub.byKey(stub.lastTree, "tab-settings").props.text, "tab.settings", "nothing unsaved any more")
+end)
+
+T.test("closing with unsaved changes reopens on Settings with them", function()
+  local _, grid = boot({})
+  openSettings(grid, "general")
+  rowInput("card_size").props.onChange("250")
+  grid.onClose()
+  grid.onOpen(nil)
+  T.ok(stub.byKey(stub.lastTree, "settings-bar") ~= nil, "the draft is still there")
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.unsaved#1", 1, true) ~= nil)
+end)
+
+T.test("turning rotation on also turns Noctalia's rotation off, in one step", function()
+  local core, grid, coreEnv = boot({ rotation_enabled = false })
+  stub.settings["wallpaper.automation.enabled"] = true
+  grid.onOpen("rotation")
+  stub.byKey(stub.lastTree, "rot-enabled").props.onChange("true")
+  T.eq(stub.byKey(stub.lastTree, "rot-enabled").props.checked, true, "shows on while it is written")
+  stub.flush()
+  T.eq(configSets(), {
+    { "wallpaper.automation.enabled", "false" },
+    { configWrite.PATH, "{ rotation_enabled = true }" },
+  })
+  T.ok(core.conflictFixedAt ~= nil)
+  stub.advance(300)
+  coreEnv.update()
+  T.eq(stub.state.open_request.tab, "rotation", "reopens on the Rotation screen")
+  core.publishStatus()
+  grid.onOpen("rotation")
+  T.ok(stub.byKey(stub.lastTree, "conflict-fixed") ~= nil, "says what it did")
+  T.ok(stub.byKey(stub.lastTree, "conflict-undo") ~= nil, "and offers Undo")
+end)
+
+T.test("the interval control writes at once and keeps other staged settings", function()
+  local _, grid = boot({ rotation_enabled = true })
+  openSettings(grid, "general")
+  rowInput("card_size").props.onChange("250")
+  stub.byKey(stub.lastTree, "tab-rotation").props.onClick()
+  stub.byKey(stub.lastTree, "leave-keep").props.onClick()
+  grid.onOpen("rotation")
+  local select = stub.byKey(stub.lastTree, "rot-interval")
+  -- 1, 5, 10, ...: index 1 is 5 minutes.
+  select.props.onChange("1")
+  stub.flush()
+  T.eq(configSets(), { { configWrite.PATH, "{ card_size = 250, interval_minutes = 5 }" } })
+end)

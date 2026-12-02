@@ -11,6 +11,8 @@ local statusView = require("./lib/ui/status_view.luau")
 local dialogs = require("./lib/ui/dialogs.luau")
 local mediaView = require("./lib/ui/media_view.luau")
 local uiTree = require("./lib/ui/tree.luau")
+local settingsView = require("./lib/ui/settings_view.luau")
+local nav = require("./lib/ui/nav.luau")
 
 local function show(tree)
   panel.render(uiTree.normalize(tree))
@@ -77,7 +79,7 @@ end
 
 -- The welcome card covers the grid; keys must not act on the hidden cards behind it.
 local function firstRunShowing()
-  return model ~= nil and model.status().firstRunDone == false and not ui_.view.skipFirstRun
+  return model ~= nil and model.status().firstRunDone == false and not ui_.view.skipFirstRun and ui_.screen ~= "settings"
 end
 
 local function resetScroll()
@@ -126,8 +128,11 @@ local function handleOpenRequest()
   if type(req.at) ~= "number" or noctalia.nowMs() - req.at > CONVERT_REQUEST_MAX_AGE_MS then
     return
   end
-  if req.tab == "rotation" or req.tab == "status" then
+  if req.tab == "rotation" or req.tab == "status" or req.tab == "settings" then
     ui_.screen = req.tab
+    if req.settings then
+      settingsView.restore(ui_.view, req.settings)
+    end
   elseif req.tab then
     ui_.screen = "browse"
     model.setTab(req.tab)
@@ -143,6 +148,8 @@ model = modelLib.new("grid", function(key)
     handleOpenRequest()
   elseif key == "convert_request" then
     handleConvertRequest()
+  elseif key == "settings_save" then
+    settingsView.onSaveResult(settingsView.state(ui_.view), model.data.settings_save)
   elseif key == "crop" then
     local c = model.data.crop
     if type(c) == "table" and c.active then
@@ -515,6 +522,93 @@ local function overlaid(node, onScrim, backdrop, opts)
   })
 end
 
+local function settingsState()
+  return settingsView.state(ui_.view)
+end
+
+-- Every screen change goes through here: leaving Settings with staged changes asks first.
+local function goScreen(screen, tab)
+  if ui_.screen == "settings" and screen ~= "settings" and settingsView.dirtyCount(settingsState()) > 0 then
+    ui_.dialog = "settings-leave"
+    ui_.view.leaveTarget = { screen = screen, tab = tab }
+    render()
+    return
+  end
+  -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).
+  closeDialog()
+  -- Pending confirmations (cache Clear, source Remove) do not survive leaving a screen.
+  ui_.view.confirmClear = nil
+  rotationView.confirmRemove = false
+  ui_.screen = screen
+  if screen == "browse" and tab then
+    model.setTab(tab)
+  end
+  render()
+end
+
+-- Save: one write for every staged value. Noctalia then closes the panel and the core opens
+-- it again on `target` (the Settings screen by default).
+local function saveSettings(target)
+  local st = settingsState()
+  if settingsView.dirtyCount(st) == 0 then
+    return
+  end
+  local payload = settingsView.savePayload(st, target and target.screen or "settings")
+  payload.reopen.browseTab = target and target.tab or nil
+  st.saving = true
+  model.send("settings-save", payload)
+  render()
+end
+
+nav.openSettings = function(tab, key)
+  settingsView.focus(ui_.view, tab, key)
+  goScreen("settings")
+end
+
+-- The Rotation screen's switch, interval and scope write at once; staged settings go along,
+-- so nothing staged is lost when the panel closes.
+nav.saveSettings = function(values, screen)
+  local st = settingsState()
+  local all = util.deepCopy(st.draft)
+  for k, v in pairs(values) do
+    all[k] = v
+  end
+  st.saving = settingsView.dirtyCount(st) > 0
+  model.send("settings-save", { values = all, reopen = { screen = screen or ui_.screen, tab = st.tab } })
+end
+
+local function settingsNode()
+  return settingsView.render(model, ui_.view, {
+    rerender = function()
+      render()
+    end,
+    onSave = function()
+      saveSettings(nil)
+    end,
+  })
+end
+
+local function leaveDialog()
+  local st = settingsState()
+  local n = settingsView.dirtyCount(st)
+  local target = ui_.view.leaveTarget or { screen = "browse" }
+  return dialogs.message(tr("settings_ui.leave_title"), util.trn("settings_ui.leave_body", n, { count = n }), {
+    { key = "leave-keep", text = tr("settings_ui.keep_editing"), variant = "ghost", onClick = function()
+      ui_.dialog = nil
+      render()
+    end },
+    { key = "leave-discard", text = tr("settings_ui.discard"), variant = "outline", onClick = function()
+      settingsView.discard(st)
+      ui_.dialog = nil
+      goScreen(target.screen, target.tab)
+    end },
+    { key = "leave-save", text = tr("settings_ui.save"), variant = "primary", onClick = function()
+      ui_.dialog = nil
+      saveSettings(target)
+    end },
+  })
+end
+
 -- The screen a dialog was opened from, drawn dimmed behind it.
 local screenNode
 
@@ -523,6 +617,8 @@ screenNode = function()
     return rotationView.render(model, ui_.view)
   elseif ui_.screen == "status" then
     return statusView.render(model, ui_.view)
+  elseif ui_.screen == "settings" then
+    return settingsNode()
   end
   return browseNode()
 end
@@ -531,10 +627,11 @@ render = function()
   if not ui_.open then
     return
   end
-  local st = model.status()
   local content
   local dialog = nil
-  if ui_.dialog == "save-search" then
+  if ui_.dialog == "settings-leave" then
+    dialog = leaveDialog()
+  elseif ui_.dialog == "save-search" then
     dialog = dialogs.saveSearch(model, ui_.view.saveSearch or {}, function()
       ui_.dialog = nil
       render()
@@ -557,7 +654,7 @@ render = function()
   if dialog ~= nil then
     -- Every dialog sits over the dimmed screen it came from, like the action menu.
     content = overlaid(dialog, nil, screenNode(), { fill = true })
-  elseif st.firstRunDone == false and not ui_.view.skipFirstRun then
+  elseif firstRunShowing() then
     content = dialogs.firstRun(model)
   elseif ui_.peek then
     content = peekNode()
@@ -569,6 +666,8 @@ render = function()
     end) or browseNode()
   elseif ui_.screen == "rotation" then
     content = rotationView.render(model, ui_.view)
+  elseif ui_.screen == "settings" then
+    content = settingsNode()
   elseif ui_.screen == "status" then
     if ui_.lastScreen ~= "status" then
       model.send("selftest-refresh", {})
@@ -576,9 +675,7 @@ render = function()
       ui_.cacheRefreshAt = noctalia.nowMs()
     end
     ui_.view.showHidden = function()
-      ui_.screen = "browse"
-      model.setTab("hidden")
-      render()
+      goScreen("browse", "hidden")
     end
     ui_.view.openConverter = function()
       ui_.dialog = "convert"
@@ -596,15 +693,7 @@ render = function()
   if content ~= nil and content.props and content.props.key ~= "body" then
     content = ui.column({ key = "body", height = BODY_H, clip = true }, { content })
   end
-  local header = toolbar.tabs(model, ui_.screen, function(screen)
-    -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).
-    closeDialog()
-    -- Pending confirmations (cache Clear, source Remove) do not survive leaving a screen.
-    ui_.view.confirmClear = nil
-    rotationView.confirmRemove = false
-    ui_.screen = screen
-    render()
-  end, middle)
+  local header = toolbar.tabs(model, ui_.screen, goScreen, middle, { unsaved = settingsView.dirtyCount(settingsState()) })
   -- Under a dialog the whole header is dimmed like the screen behind it, none of it removed
   -- (report 11, S15).
   if dialog ~= nil then
@@ -643,6 +732,11 @@ function onKey(chord, pressed)
     if ui_.dialog or firstRunShowing() then
       return
     end
+    if ui_.screen == "settings" then
+      settingsView.cycleTab(ui_.view, chord == "Tab" and 1 or -1)
+      render()
+      return
+    end
     if ui_.screen ~= "browse" then
       ui_.screen = "browse"
       render()
@@ -661,6 +755,16 @@ function onKey(chord, pressed)
       ui_.dialog = nil
       render()
     end)
+    return
+  end
+  if ui_.screen == "settings" and not ui_.dialog then
+    if chord == "slash" then
+      settingsState().focusSearch = true
+      settingsState().searchGen = settingsState().searchGen + 1
+      render()
+    elseif chord == "Return" and settingsView.onReturn(ui_.view) then
+      render()
+    end
     return
   end
   if ui_.screen ~= "browse" or ui_.dialog or firstRunShowing() then
@@ -774,9 +878,13 @@ function onOpen(context)
     if util.contains(modelLib.TABS, context) then
       ui_.screen = "browse"
       model.setTab(context)
-    elseif context == "rotation" or context == "status" then
+    elseif context == "rotation" or context == "status" or context == "settings" then
       ui_.screen = context
     end
+  end
+  -- Closed with unsaved settings (Escape cannot be stopped): straight back to them.
+  if settingsView.dirtyCount(settingsState()) > 0 and context == nil then
+    ui_.screen = "settings"
   end
   panel.setWantsSecondTicks(true)
   model.send("ui-opened", { layout = "grid", view = currentView() })
