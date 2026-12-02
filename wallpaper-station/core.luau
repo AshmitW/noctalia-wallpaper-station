@@ -12,6 +12,7 @@ local cacheLib = require("./lib/cache.luau")
 local wallhavenLib = require("./lib/wallhaven.luau")
 local remoteLib = require("./lib/remote.luau")
 local handlersLib = require("./lib/handlers.luau")
+local selftestLib = require("./lib/selftest.luau")
 
 local SETTING_KEYS = {
   "default_layout", "renderer", "include_gifs", "awww_transition", "awww_transition_duration",
@@ -542,6 +543,9 @@ end
 core.run = runParsed
 
 function onIpc(event, payload)
+  if core.disabled then
+    return
+  end
   local parsed, err = ipc.parse(event, payload)
   if parsed == nil then
     -- `noctalia msg` shows nothing of what a plugin answers, so a rejected command is
@@ -648,7 +652,49 @@ function core.markDirty()
 end
 local lastMinute, lastPrune = 0, 0
 
+-- Noctalia keeps a plugin taken out of plugins.enabled by a config reload (an edited or
+-- restored settings file) running until its next plugin refresh, and drops what onExit asks
+-- of it. So the core reads the list itself (which also makes Noctalia report changes to it):
+-- once the plugin is not in it, rotation stops and awww hands its outputs back (report 11, S4).
+local PLUGIN_ID = "ashmitw/wallpaper-station"
+core.disabled = false
+local function checkEnabled()
+  local list = noctalia.getSetting("plugins.enabled")
+  if type(list) ~= "table" then
+    return
+  end
+  local on = util.contains(list, PLUGIN_ID)
+  if not on and not core.disabled then
+    core.disabled = true
+    util.log("wallpaper-station: no longer in plugins.enabled; stopping rotation and awww")
+    -- A moment for a tool enabled in the same change (awwwall) to start; then update()
+    -- hands back, and does nothing else while switched off.
+    core.handBackAt = util.nowMs() + 3000
+  elseif on and core.disabled then
+    core.disabled = false
+    core.handBackAt = nil
+    renderer.reconcile(core.configuredWallpapers())
+  end
+end
+core.checkEnabled = checkEnabled
+
+local function handBackWhenDue()
+  if core.handBackAt == nil or util.nowMs() < core.handBackAt then
+    return
+  end
+  core.handBackAt = nil
+  util.run({ "pgrep", "-a", "-x", "awww-daemon|swww-daemon|hyprpaper|swaybg|mpvpaper|wpaperd" }, function(res)
+    if core.disabled then
+      renderer.handBack(#selftestLib.otherWallpaperTools(res and res.stdout or "") > 0)
+    end
+  end, 3000)
+end
+
 function update()
+  if core.disabled then
+    handBackWhenDue()
+    return
+  end
   -- Cached for a second; read here so a change is noticed while nothing else asks.
   outputsList()
   if util.nowMs() - hyprAt > 30000 then
@@ -704,6 +750,10 @@ function update()
 end
 
 function onConfigChanged()
+  checkEnabled()
+  if core.disabled then
+    return
+  end
   dropOutputsCache()
   local fresh = snapshot()
   local changed = {}
@@ -767,6 +817,9 @@ end
 -- that are gone or changed size, so the others keep what they had (report 11, S24).
 local queuedSizes = {}
 function onOutputsChanged()
+  if core.disabled then
+    return
+  end
   outputsMoved = false
   dropOutputsCache()
   refreshHyprMonitors()
@@ -827,6 +880,7 @@ end
 compositor.start()
 renderer.reconcile(core.configuredWallpapers())
 renderer.startupCleanup()
+checkEnabled()
 if #library.items == 0 or foldersChanged() then
   core.rescan()
 end

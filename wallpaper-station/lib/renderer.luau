@@ -592,10 +592,12 @@ function M.new(opts)
   -- among them) but still runs processes, so killing awww here would leave outputs with no
   -- wallpaper until Noctalia restarts. awww keeps drawing instead; a Noctalia restart or
   -- `restoreSurfaces` (the `restore` verb) hands the outputs back.
-  -- On disable or uninstall a detached watcher (scripts/exit-watch.sh) stops the daemon once
-  -- another wallpaper tool runs or Noctalia exits.
-  function self.shutdown(reason)
-    if (reason == "disable" or reason == "uninstall") and opts.pluginDir then
+  -- On every exit a detached watcher (scripts/exit-watch.sh) stops the daemon once another
+  -- wallpaper tool runs or Noctalia exits. Every reason, because Noctalia reports a plugin
+  -- removed by a config reload as "reload"; a plugin that really reloads stops the watcher
+  -- when it starts again (startupCleanup).
+  function self.shutdown(_reason)
+    if opts.pluginDir then
       host.runAsync({ "sh", util.joinPath(opts.pluginDir, "scripts/exit-watch.sh"), M.NAMESPACE })
     end
   end
@@ -619,6 +621,23 @@ function M.new(opts)
         end
       end)
     end, "daemon-stale")
+  end
+
+  -- Hand-back when the plugin was switched off but still runs (see core, plugins.enabled):
+  -- stops awww, and shows Noctalia again on the outputs awww drew unless another wallpaper
+  -- tool now draws them.
+  function self.handBack(otherToolRuns)
+    timers.cancelTag("daemon-stop")
+    if not otherToolRuns then
+      for output in pairs(self.owned) do
+        host.setWallpaperEnabled(output, true)
+      end
+    end
+    self.owned = {}
+    self.wanted = {}
+    host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
+    self.daemon.state = "down"
+    changed()
   end
 
   -- Explicit hand-back while the runtime is alive: show Noctalia everywhere, stop awww.

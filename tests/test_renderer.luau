@@ -362,19 +362,20 @@ T.test("applyMany calls setWallpaper with the color source last", function()
   T.eq(sets[#sets].a, "DP-6")
 end)
 
-T.test("S4: onExit on disable starts the detached exit watcher; restore hands back explicitly", function()
+T.test("S4: every onExit starts the detached exit watcher; restore hands back explicitly", function()
   fakeAwww()
   local r, pump = setup("hybrid")
   r.apply("DP-6", "/w/a.gif")
   pump()
   local mark = #stub.log
-  r.shutdown("reload")
-  T.eq(#stub.log, mark, "a reload leaves awww drawing")
-  r.shutdown("disable")
-  T.eq(#stub.log, mark + 1, "one process, nothing the host would drop")
-  T.eq(stub.log[mark + 1].kind, "run")
-  T.eq(stub.log[mark + 1].a, { "sh", "/plugin/scripts/exit-watch.sh", "wallpaper-station" })
-  mark = #stub.log
+  -- A plugin removed by a config reload exits with "reload" too.
+  for _, reason in ipairs({ "reload", "disable" }) do
+    r.shutdown(reason)
+    T.eq(#stub.log, mark + 1, reason .. ": one process, nothing the host would drop")
+    T.eq(stub.log[mark + 1].kind, "run")
+    T.eq(stub.log[mark + 1].a, { "sh", "/plugin/scripts/exit-watch.sh", "wallpaper-station" })
+    mark = #stub.log
+  end
   r.restoreSurfaces()
   T.eq(stub.surfaces["DP-6"], true)
   T.eq(stub.surfaces["DP-5"], true)

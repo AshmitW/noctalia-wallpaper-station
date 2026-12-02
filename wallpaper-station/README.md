@@ -75,7 +75,7 @@ hl.bind(mainMod .. "+ALT+M", hl.dsp.exec_cmd(ws .. "cycle-preset"))
 
 Escape always closes the whole panel (Noctalia keeps it); `.` closes the action menu and Space the large preview.
 
-When you disable the plugin, its awww keeps drawing until another wallpaper tool starts or Noctalia exits, so no monitor is left blank. Run `restore` first for a clean hand-back.
+When the plugin is switched off while Noctalia keeps it running (a config reload after editing or restoring the settings file), it stops rotating, stops its awww and shows Noctalia's wallpaper again where no other wallpaper tool draws. Otherwise its awww keeps drawing until another wallpaper tool starts or Noctalia exits, so no monitor is left blank. Run `restore` first for a clean hand-back.
 
 ## Notes
 

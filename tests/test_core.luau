@@ -747,3 +747,37 @@ T.test("S24: a monitor that changes shape drops only its own queue", function()
   T.ok(st.queues["DP-6"] == kept, "DP-6 keeps its queue")
   T.ok(st.queues["DP-5"] ~= old5, "DP-5 starts over")
 end)
+
+T.test("S4: taken out of plugins.enabled while still running, the core stops and hands back", function()
+  seedLibrary(4)
+  stub.settings["plugins.enabled"] = { "ashmitw/wallpaper-station", "noctalia/wallhaven" }
+  local env, core = boot({ rotation_enabled = true })
+  settle(env, 200)
+  core.renderer.owned["DP-6"] = "/w/a.gif"
+  noctalia.setWallpaperEnabled("DP-6", false)
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "pgrep" then
+      return { exitCode = 1, stdout = "", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  stub.settings["plugins.enabled"] = { "noctalia/wallhaven" }
+  env.onConfigChanged()
+  T.eq(core.disabled, true)
+  local sets = #stub.calls("setWallpaper")
+  settle(env, 4000)
+  local kill = false
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "awww" and e.a[2] == "kill" then
+      kill = true
+    end
+  end
+  T.ok(kill, "awww stopped")
+  T.eq(stub.surfaces["DP-6"], true, "Noctalia shows DP-6 again, as no other tool runs")
+  env.onIpc("next", "")
+  settle(env, 200)
+  T.eq(#stub.calls("setWallpaper"), sets, "no rotation while switched off")
+  stub.settings["plugins.enabled"] = { "ashmitw/wallpaper-station" }
+  env.onConfigChanged()
+  T.eq(core.disabled, false, "back on when enabled again")
+end)
