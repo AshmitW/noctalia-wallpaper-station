@@ -85,8 +85,11 @@ end
 -- in its file name ("3qgg83-8eo7hoqw.jpg"), shown as "wallhaven-3qgg83.jpg".
 function M.displayName(path)
   local id, ext = string.match(path or "", "/wallhaven/%a+/(%w+)%-%w+%.(%w+)$")
-  if id ~= nil and string.find(path, "/wallpaper-station/", 1, true) then
-    return "wallhaven-" .. id .. "." .. ext
+  if id ~= nil then
+    local root = M.expand(noctalia.getConfig("cache_dir") or "~/.cache/wallpaper-station")
+    if M.startsWith(path, M.joinPath(root, "wallhaven") .. "/") or string.find(path, "/wallpaper-station/", 1, true) then
+      return "wallhaven-" .. id .. "." .. ext
+    end
   end
   return M.basename(path)
 end

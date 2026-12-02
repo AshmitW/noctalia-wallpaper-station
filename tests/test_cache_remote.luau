@@ -204,6 +204,13 @@ T.test("Q2: a Wallhaven download is shown and saved as wallhaven-<id>, without t
   T.eq(util.displayName("/home/test/Pictures/my-photo-2024.jpg"), "my-photo-2024.jpg", "local names are untouched")
 end)
 
+T.test("a Wallhaven download in a custom cache folder is named wallhaven-<id> too", function()
+  stub.reset({})
+  stub.config.cache_dir = "/data/wscache"
+  T.eq(util.displayName("/data/wscache/wallhaven/full/6l7zwl-tU34tLWi.jpg"), "wallhaven-6l7zwl.jpg")
+  T.eq(util.displayName("/home/test/Pictures/wallhaven/full/trip-2024.jpg"), "trip-2024.jpg", "a folder that only looks like the cache is untouched")
+end)
+
 T.test("R3: Clear retires image files instead of deleting them, and a new shell deletes them", function()
   local root = "/home/test/.cache/wallpaper-station"
   local shell = "100:5000"
