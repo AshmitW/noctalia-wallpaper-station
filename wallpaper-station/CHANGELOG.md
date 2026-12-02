@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0
+
+- Every card on the Status screen lines its values up in one column.
+- Up next states and converter job rows line up with the rows around them.
+- The "Monitor for colors" setting names its default like the others.
+
 ## 0.20.0
 
 - A new search reads "Fetching…" on the Rotation screen until its first results arrive, and saving a search no longer blanks the other sources' counts.
