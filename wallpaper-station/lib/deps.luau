@@ -62,12 +62,34 @@ function M.detect()
   return found
 end
 
-function M.installHint(tool)
-  local hint = M.INSTALL[tool == "awww-daemon" and "awww" or (tool == "ffprobe" and "ffmpeg" or tool)]
-  if hint == nil then
+-- "fedora", "arch" or nil, from the text of /etc/os-release (ID, then ID_LIKE).
+function M.distroFamily(osRelease)
+  if type(osRelease) ~= "string" then
     return nil
   end
-  return hint.fedora
+  local ids = {}
+  for key, value in string.gmatch(osRelease, "([%u_]+)=([^\n]*)") do
+    if key == "ID" or key == "ID_LIKE" then
+      for id in string.gmatch(string.gsub(value, "[\"']", ""), "%S+") do
+        table.insert(ids, id)
+      end
+    end
+  end
+  for _, id in ipairs(ids) do
+    if id == "fedora" or id == "arch" then
+      return id
+    end
+  end
+  return nil
+end
+
+-- The install command for a missing tool on this distro, or nil when it is not known.
+function M.installHint(tool, family)
+  local hint = M.INSTALL[tool == "awww-daemon" and "awww" or (tool == "ffprobe" and "ffmpeg" or tool)]
+  if hint == nil or family == nil then
+    return nil
+  end
+  return hint[family]
 end
 
 return M

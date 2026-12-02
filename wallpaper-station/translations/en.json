@@ -431,8 +431,8 @@
       "portrait": "Portrait",
       "square": "Square"
     },
-    "keep_one_purity": "Wallhaven needs at least one purity; turn another on first",
-    "keep_one_category": "Wallhaven needs at least one category; turn another on first"
+    "keep_one_purity": "Wallhaven needs at least one purity; turn another on first.",
+    "keep_one_category": "Wallhaven needs at least one category; turn another on first."
   },
   "search": {
     "local": "Search names and folders",
@@ -515,10 +515,10 @@
     "http_403": "Blocked by Wallhaven's bot check"
   },
   "reason": {
-    "no_awww": "Install awww to play GIFs: sudo dnf install awww",
-    "no_ffmpeg": "Install ffmpeg for this: sudo dnf install ffmpeg",
-    "no_ffmpeg_thumbs": "Install ffmpeg for fast thumbnails: sudo dnf install ffmpeg",
-    "no_python": "Install python3 to crop: sudo dnf install python3",
+    "no_awww": "Install awww to play GIFs.",
+    "no_ffmpeg": "Install ffmpeg for this.",
+    "no_ffmpeg_thumbs": "Install ffmpeg for fast thumbnails.",
+    "no_python": "Install python3 to crop.",
     "no_find": "The find command is missing (findutils).",
     "no_hyprctl": "hyprctl is missing, so only the event stream is used.",
     "compositor_unsupported": "Fullscreen detection supports Hyprland only for now.",

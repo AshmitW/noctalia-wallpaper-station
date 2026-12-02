@@ -173,9 +173,10 @@ local function refreshDeps()
     offline = noctalia.getSetting("shell.offline_mode") == true,
   })
   local hints = {}
+  local family = deps.distroFamily((noctalia.readFile("/etc/os-release")))
   for tool, present in pairs(found) do
     if not present then
-      hints[tool] = deps.installHint(tool)
+      hints[tool] = deps.installHint(tool, family)
     end
   end
   publish("deps", { found = found, features = core.features, renderer = rendererMode(), compositor = noctalia.compositor.name(), hints = hints })
