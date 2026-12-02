@@ -258,3 +258,21 @@ T.test("P1: an exiting layer leaves no image paths behind", function()
     T.eq(#stub.find(stub.lastTree, function(n) return n.type == "image" end), 0, layout .. " leaves none")
   end
 end)
+
+T.test("S21: the strip, gallery and deck sliders say what they scrub, and the search hint reads plainly", function()
+  for _, layout in ipairs({ "strip", "gallery", "deck" }) do
+    boot(12, layout)
+    stub.flush()
+    local tree = stub.lastTree
+    local row = stub.byKey(tree, "scrubber-row")
+    T.ok(row ~= nil, layout .. ": slider row")
+    local labels = stub.find(row, function(n)
+      return n.type == "label" and string.find(tostring(n.props.text), "layer.position", 1, true) == 1
+    end)
+    T.eq(#labels, 1, layout .. ": position label")
+    local field = layerSearch(tree)
+    if field then
+      T.eq(field.props.placeholder, "layer.search_browse")
+    end
+  end
+end)

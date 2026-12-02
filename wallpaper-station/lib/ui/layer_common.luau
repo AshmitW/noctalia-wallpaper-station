@@ -104,15 +104,22 @@ function M.search(model, getSelected, width, onStep)
   })
 end
 
--- Arrow-key navigation: a focused slider changes its value with Left/Right.
+-- Arrow-key navigation: a focused slider changes its value with Left/Right. Labelled with
+-- the position it scrubs through (report 11, S21: a bare slider said nothing).
 function M.scrubber(model, selected, onChange, width)
   local total = math.max(1, model.total)
-  return ui.slider({
+  local slider = ui.slider({
     key = "scrubber", min = 1, max = math.max(2, total), step = 1, value = math.min(selected, total), width = width,
-    controlSize = "sm", enabled = model.total > 1,
+    controlSize = "sm", enabled = model.total > 1, flexGrow = 1,
     onChange = function(v)
       onChange(math.floor(tonumber(v) or 1))
     end,
+  })
+  local position = model.total > 0 and tr("layer.position", { n = util.formatCount(math.min(selected, total)), total = util.formatCount(model.total) }) or ""
+  return ui.row({ key = "scrubber-row", gap = 8, align = "center", width = width }, {
+    ui.glyph({ name = "arrows-horizontal", size = 14, color = theme.colors.muted }),
+    slider,
+    ui.label({ text = position, fontSize = theme.font.small, color = theme.colors.muted, maxLines = 1 }),
   })
 end
 

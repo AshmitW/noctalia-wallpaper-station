@@ -705,7 +705,8 @@
     "prev_card": "Previous card",
     "next_card": "Next card",
     "peek_close": "Press Enter or type any key to close the preview",
-    "search_browse": "Search · . next , previous"
+    "search_browse": "Search, or press . or , to browse",
+    "position": "{n} of {total}"
   },
   "convert": {
     "title": "Convert video to GIF",
