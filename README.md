@@ -9,6 +9,15 @@ noctalia msg plugins source add ashmitw git https://github.com/AshmitW/noctalia-
 noctalia msg plugins enable ashmitw/wallpaper-station
 ```
 
+If your Noctalia has no `plugins source add` command, add the source to `~/.local/state/noctalia/settings.toml` instead and restart Noctalia:
+
+```toml
+[[plugins.source]]
+kind = "git"
+location = "https://github.com/AshmitW/noctalia-wallpaper-station"
+name = "ashmitw"
+```
+
 See the [plugin README](wallpaper-station/README.md) for features and requirements.
 
 ## License

@@ -55,7 +55,7 @@ done
 find "$plugin" -name '__pycache__' -type d -prune -exec rm -rf {} +
 
 step "shell"
-for f in "$plugin"/scripts/*.sh "$root"/tests/*.sh; do
+for f in "$plugin"/scripts/*.sh "$root"/scripts/*.sh "$root"/tests/*.sh; do
   [ -e "$f" ] || continue
   bash -n "$f" || fail "$f"
   if command -v shellcheck >/dev/null 2>&1; then shellcheck "$f" || fail "shellcheck $f"; fi

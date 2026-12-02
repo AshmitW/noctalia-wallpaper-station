@@ -12,7 +12,10 @@
 - A failed Move to Trash says why; saving several Wallhaven wallpapers notifies once with the total.
 - Rotation: a missing source folder says "Folder not found", the footer says "Nothing to pick" when every source is off, `next` no longer picks the picture already on screen, and a `next` waiting on a picture that never arrives ends with "Nothing to change to".
 - A search with no matches names the text and offers Clear search. The gallery has a Settings button.
-- Fixes: the crop dialog stayed blank with a long cache folder path; `open grid <tab>` was ignored after the core restarted; "Cache cleared" mentioned a restart when nothing was set aside.
+- Number settings at their lowest or highest value keep − and + visible but dimmed, and say "Already at the lowest value" (or highest) on hover and on click. Animation speed shows its unit, "×".
+- The converter's Close and Convert sit on its title row, so finished jobs can no longer push them out of view.
+- `gio` is listed as a dependency (it is used for Move to Trash).
+- Fixes: the store catalog entry still said 0.25.0; the crop dialog stayed blank with a long cache folder path; `open grid <tab>` was ignored after the core restarted; "Cache cleared" mentioned a restart when nothing was set aside.
 
 ## 0.25.0
 
