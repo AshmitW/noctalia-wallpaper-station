@@ -1,7 +1,7 @@
 [[plugin]]
 id           = "ashmitw/wallpaper-station"
 name         = "Wallpaper Station"
-version      = "0.19.0"
+version      = "0.20.0"
 author       = "ashmitw"
 license      = "MIT"
 icon         = "photo"

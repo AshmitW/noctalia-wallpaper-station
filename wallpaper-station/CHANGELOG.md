@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0
+
+- A new search reads "Fetching…" on the Rotation screen until its first results arrive, and saving a search no longer blanks the other sources' counts.
+- Pressing c on a GIF says GIFs can't be cropped.
+
 ## 0.19.0
 
 - A monitor that is turned on again shows its GIF animating again instead of a frozen frame.
