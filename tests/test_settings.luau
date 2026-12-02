@@ -402,3 +402,32 @@ T.test("phase 2: a refused number keeps its text after a tab change, and the bar
     return n.type == "glyph"
   end)[1].props.name, "alert-triangle")
 end)
+
+T.test("phase 2: Browse categories are three chips, and all off is refused", function()
+  local _, grid = boot({})
+  openSettings(grid, "sources")
+  stub.byKey(stub.lastTree, "cat-anime").props.onClick()
+  T.ok(stub.byKey(stub.lastTree, "settings-save") ~= nil, "a change is staged")
+  stub.byKey(stub.lastTree, "cat-general").props.onClick()
+  stub.byKey(stub.lastTree, "cat-people").props.onClick()
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.error.categories", 1, true) ~= nil, "none left is refused")
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  local set = configSets()
+  T.ok(string.find(set[#set][2], 'categories_default = "001"', 1, true) ~= nil, "saves People only")
+end)
+
+T.test("phase 2: Color source monitor is a choice of the connected monitors", function()
+  stub.outputsList = {
+    { name = "DP-5", width = 1920, height = 1080, x = 0, y = 0, scale = 1 },
+    { name = "DP-6", width = 2560, height = 1440, x = 1920, y = 0, scale = 1 },
+  }
+  local _, grid = boot({ color_source_output = "HDMI-A-1" })
+  openSettings(grid, "display")
+  local sel = stub.byKey(stub.lastTree, "sel-color_source_output")
+  T.eq(#sel.props.options, 4, "largest, two monitors and the saved one")
+  T.eq(sel.props.selectedIndex, 3)
+  sel.props.onChange("2")
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  local set = configSets()
+  T.ok(string.find(set[#set][2], 'color_source_output = "DP-6"', 1, true) ~= nil)
+end)

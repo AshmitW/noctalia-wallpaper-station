@@ -953,7 +953,13 @@
     },
     "refused_generic": "Noctalia refused the new values.",
     "cant_save": "This value can't be saved",
-    "automation_failed": "Couldn't turn off Noctalia's own rotation, so rotation stayed off. Turn it off in Noctalia's settings (Wallpaper → Automation), then try again."
+    "automation_failed": "Couldn't turn off Noctalia's own rotation, so rotation stayed off. Turn it off in Noctalia's settings (Wallpaper → Automation), then try again.",
+    "largest_monitor": "Largest monitor",
+    "not_connected": "{name} (not connected)",
+    "desc": {
+      "categories_default": "Categories selected when the Wallhaven tab opens. Changing them also resets the Wallhaven tab. Default: all three.",
+      "color_source_output": "Monitor whose wallpaper sets the shell colors. Only matters with more than one monitor. Default: the largest monitor."
+    }
   },
   "bulk": {
     "selected": {

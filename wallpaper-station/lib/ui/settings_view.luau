@@ -38,6 +38,8 @@ M.UNITS = {
   convert_default_fps = "fps", awww_transition_fps = "fps",
 }
 M.CONTROL_W = 270
+-- The monitors of the open panel, for the Color source choice.
+M.outputs = {}
 -- An explicit clear fill: a retained row keeps a fill that a later render leaves out.
 M.CLEAR = "#00000000"
 M.SAVED_SHOW_MS = 3000
@@ -447,7 +449,69 @@ local function listControl(st, spec, rerender)
   return nodes
 end
 
+-- Rows whose panel control differs from Noctalia's page (chips, a monitor list) describe
+-- that control instead of the typed format.
+local PANEL_DESC = {
+  categories_default = "settings_ui.desc.categories_default",
+  color_source_output = "settings_ui.desc.color_source_output",
+}
+
+-- Three chips for General, Anime and People instead of typing "111".
+local CATEGORY_NAMES = { "general", "anime", "people" }
+local function categoriesControl(st, spec, rerender)
+  local key = spec.key
+  local cur = tostring(M.current(st, key) or spec.default)
+  if not string.match(cur, "^[01][01][01]$") then
+    cur = spec.default
+  end
+  local chips = {}
+  for i, name in ipairs(CATEGORY_NAMES) do
+    local on = string.sub(cur, i, i) == "1"
+    table.insert(chips, toolbar.chip(tr("category." .. name), on, function()
+      local nextValue = string.sub(cur, 1, i - 1) .. (on and "0" or "1") .. string.sub(cur, i + 1)
+      if nextValue == "000" then
+        st.errors[key] = tr("settings_ui.error.categories")
+        st.lastKey = key
+      else
+        M.stage(st, key, nextValue)
+      end
+      rerender()
+    end, { key = "cat-" .. name }))
+  end
+  return { ui.row({ gap = 6, align = "center" }, chips) }
+end
+
+-- The connected monitors to pick from, plus "Largest monitor" (empty) and a saved name that
+-- is not connected now.
+local function outputControl(st, spec, rerender)
+  local key = spec.key
+  local cur = tostring(M.current(st, key) or "")
+  local values, labels = { "" }, { tr("settings_ui.largest_monitor") }
+  for _, o in ipairs(M.outputs) do
+    table.insert(values, o.name)
+    table.insert(labels, (o.label and o.label ~= o.name) and (o.label .. " (" .. o.name .. ")") or o.name)
+  end
+  if cur ~= "" and not util.contains(values, cur) then
+    table.insert(values, cur)
+    table.insert(labels, tr("settings_ui.not_connected", { name = cur }))
+  end
+  local index = util.indexOf(values, cur) or 1
+  return { ui.select({ key = "sel-" .. key, options = labels, selectedIndex = index - 1, controlSize = "sm", width = M.CONTROL_W,
+    onChange = function(i)
+      local v = values[(tonumber(i) or 0) + 1]
+      if v ~= nil then
+        M.stage(st, key, v)
+        rerender()
+      end
+    end }) }
+end
+
 local function controlFor(st, spec, rerender)
+  if spec.key == "categories_default" then
+    return categoriesControl(st, spec, rerender)
+  elseif spec.key == "color_source_output" then
+    return outputControl(st, spec, rerender)
+  end
   if spec.secret then
     return secretControl(st, spec, rerender)
   elseif spec.type == "bool" then
@@ -509,7 +573,7 @@ function M.row(st, spec, rerender)
   end
   local labelCol = { ui.row({ gap = 8, align = "center" }, head) }
   if spec.description_key then
-    table.insert(labelCol, ui.label({ text = tr(spec.description_key), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 6 }))
+    table.insert(labelCol, ui.label({ text = tr(PANEL_DESC[key] or spec.description_key), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 6 }))
   end
   return ui.row({ key = "set-" .. key, gap = 12, paddingV = 6, paddingH = 8, radius = theme.radius(8),
     fill = changed and (theme.accent() .. "/0.10") or M.CLEAR, align = "start" }, {
@@ -548,6 +612,7 @@ end
 -- opts: onSave(), onOpenPage(), rerender()
 function M.render(model, view, opts)
   local st = M.state(view)
+  M.outputs = model and model.outputs and model.outputs() or {}
   local rerender = opts.rerender
   local rows, counts, searching = M.visibleRows(st)
   local list = {}
