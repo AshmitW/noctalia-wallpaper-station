@@ -423,6 +423,7 @@
     "show_gifs": "Show GIFs",
     "clear_color": "Color",
     "fit_monitors": "Fit my monitors",
+    "fit_short": "Fit",
     "fit_monitors_tip": "Only aspect ratios that match your monitors (the minimum size comes from the Minimum resolution setting)",
     "similar": "Similar",
     "orientation": {

@@ -204,7 +204,10 @@ function M.wallhavenFilters(model, onSaveSearch)
       model.setWh("topRange", ranges[i])
     end, 80))
   end
-  table.insert(row, M.chip(tr("filter.fit_monitors"), wh.ratios == "auto", function()
+  -- The row has room for one clear chip next to the full labels; each extra one takes
+  -- the text off Save this search, then shortens Fit my monitors (live check, 0.26.0).
+  local extras = (wh.colors and 1 or 0) + (wh.like and 1 or 0)
+  table.insert(row, M.chip(tr(extras >= 2 and "filter.fit_short" or "filter.fit_monitors"), wh.ratios == "auto", function()
     model.setWh("ratios", wh.ratios == "auto" and "" or "auto")
   end, { key = "ratio-auto", tooltip = tr("filter.fit_monitors_tip") }))
   if wh.colors then
@@ -219,7 +222,11 @@ function M.wallhavenFilters(model, onSaveSearch)
   end
   table.insert(row, ui.spacer({ flexGrow = 1 }))
   if onSaveSearch then
-    table.insert(row, M.chip(tr("action.save_search"), false, onSaveSearch, { key = "save-search", glyph = "device-floppy" }))
+    local label, tooltip = tr("action.save_search"), nil
+    if extras >= 1 then
+      label, tooltip = nil, label
+    end
+    table.insert(row, M.chip(label, false, onSaveSearch, { key = "save-search", glyph = "device-floppy", tooltip = tooltip }))
   end
   return ui.row({ gap = 6, align = "center" }, row)
 end

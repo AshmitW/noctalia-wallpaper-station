@@ -427,6 +427,25 @@ T.test("Wallhaven tags reach the preview of the selected card", function()
   T.eq(d.uploader, "example_uploader")
 end)
 
+T.test("Wallhaven filter row: clear chips make Save this search and Fit compact", function()
+  bootBoth(3, {})
+  local toolbar = T.plugin("lib/ui/toolbar.luau")
+  local modelLib = T.plugin("lib/ui/model.luau")
+  local model = modelLib.new("test", function() end)
+  model.query.tab = "wallhaven"
+  local function row()
+    return toolbar.wallhavenFilters(model, function() end)
+  end
+  T.eq(stub.byKey(row(), "save-search").props.text, "action.save_search")
+  T.eq(stub.byKey(row(), "ratio-auto").props.text, "filter.fit_monitors")
+  model.query.wh.colors = "0066cc"
+  T.eq(stub.byKey(row(), "save-search").props.text, nil, "icon only next to one clear chip")
+  T.eq(stub.byKey(row(), "save-search").props.tooltip, "action.save_search")
+  T.eq(stub.byKey(row(), "ratio-auto").props.text, "filter.fit_monitors")
+  model.query.wh.like = "k8rw5d"
+  T.eq(stub.byKey(row(), "ratio-auto").props.text, "filter.fit_short", "short label next to two clear chips")
+end)
+
 T.test("a blocked Find similar search reads as a sentence and offers the website", function()
   bootBoth(3, {})
   stub.commands["xdg-open"] = true
