@@ -14,6 +14,10 @@ M.MEASURE_WAITS = 50
 M.MEASURE_WAIT_MS = 100
 
 M.CONFLICT_REPEAT_MS = 24 * 3600 * 1000
+-- A change that has to wait (lists, sizes, Wallhaven pools still loading) is tried again
+-- this often, and given up after DEFER_MAX_MS (report 12, T1).
+M.DEFER_RETRY_MS = 2000
+M.DEFER_MAX_MS = 45000
 
 -- The stateful rotation/apply controller. ctx supplies: cfg(key), store, library, renderer,
 -- compositor, timers, publish(), outputsList(), fetchItem(ref, cb(path, err)) for remote
@@ -295,6 +299,15 @@ function M.new(ctx)
       return sourceUsable(s) and #cands(s) > 0
     end, ctx.rng)
     if src == nil then
+      -- An enabled Wallhaven source whose results have not arrived yet: wait for them.
+      for _, s in ipairs(data.rotation.sources) do
+        if s.enabled and sources.needsNetwork(s) and sourceUsable(s) and #cands(s) == 0 then
+          if ctx.fetchPools then
+            ctx.fetchPools()
+          end
+          return nil, "pending"
+        end
+      end
       return nil
     end
     local pickOpts = {
@@ -721,7 +734,11 @@ function M.new(ctx)
 
   -- Takes ready queue entries (or picks a local item right away) and applies them.
   -- `only` limits the change to one output.
-  function self.change(reason, only, done)
+  -- firstAt: when a deferred change was first asked for (see tick).
+  function self.change(reason, only, done, firstAt)
+    -- A retry of a deferred change does not announce Preparing again.
+    local announce = firstAt == nil and reason or "retry"
+    firstAt = firstAt or now()
     local callback = done or function() end
     local called = false
     done = function(ok)
@@ -733,8 +750,9 @@ function M.new(ctx)
     util.debug(string.format("station: change (%s%s)", tostring(reason), only and (", only " .. only) or ""))
     if self.candidates() == nil then
       -- The candidate job runs a few ticks on a large library; the change follows it.
-      self.deferred = { reason = reason, only = only, done = done }
+      self.deferred = { reason = reason, only = only, done = done, at = firstAt, tried = now() }
       self.waiting = "library"
+      self.notePreparing(announce)
       self.publish()
       return
     end
@@ -784,9 +802,40 @@ function M.new(ctx)
       local entry = rotation.queueTake(q)
       self.prepareHead(slot)
       local ref = nil
+      -- Nothing ready, but a picture for this monitor is already downloading: show that one
+      -- when it lands rather than start another (report 12, T1).
+      local inFlight = nil
+      if entry == nil then
+        for _, e in ipairs(q) do
+          if e.state == "preparing" and e.onReady == nil then
+            inFlight = e
+            break
+          end
+        end
+      end
       if entry ~= nil then
         ref = entry.item
         ref.path = entry.path or ref.path
+      elseif inFlight ~= nil then
+        waitingRemote = true
+        inFlight.onReady = function()
+          for i, e in ipairs(q) do
+            if e == inFlight then
+              table.remove(q, i)
+              break
+            end
+          end
+          local later = {}
+          inFlight.item.path = inFlight.path or inFlight.item.path
+          assign(slot, inFlight.item, later)
+          util.debug("station: applying " .. tostring(inFlight.item.id) .. " once downloaded")
+          applyAssignments(later, function(ok)
+            self.publish()
+            done(ok)
+          end, { manual = reason == "manual" })
+          self.refill()
+          self.publish()
+        end
       else
         local item, why = self.pickFor(slot, {})
         if item == nil and why == "pending" then
@@ -838,9 +887,9 @@ function M.new(ctx)
     -- Nothing to apply yet because the lists (or shape buckets) are being rebuilt: wait for
     -- them like for the first candidate lists, instead of silently doing nothing.
     if next(assignments) == nil and not waitingRemote and pendingPick then
-      self.deferred = { reason = reason, only = only, done = done }
+      self.deferred = { reason = reason, only = only, done = done, at = firstAt, tried = now() }
       self.waiting = "preparing"
-      self.notePreparing(reason)
+      self.notePreparing(announce)
       self.publish()
       return
     end
@@ -848,13 +897,17 @@ function M.new(ctx)
     save()
     if next(assignments) == nil and waitingRemote then
       self.waiting = "preparing"
-      self.notePreparing(reason)
+      self.notePreparing(announce)
       self.refill()
       self.publish()
       return
     end
     if next(assignments) == nil then
       self.lastError = util.tr("status.nothing_available")
+      if reason == "manual" then
+        -- With the panel closed the footer is not seen: say it (report 12, T1).
+        noctalia.notify(util.tr("notify.nothing_title"), util.tr("status.nothing_available"))
+      end
       self.refill()
       self.publish()
       done(false)
@@ -1132,7 +1185,7 @@ function M.new(ctx)
       if self.waiting == "library" or self.waiting == "preparing" then
         self.waiting = nil
       end
-      self.change(d.reason, d.only, d.done)
+      self.change(d.reason, d.only, d.done, d.at)
     end
     self.refill()
   end
@@ -1144,8 +1197,27 @@ function M.new(ctx)
     end
     if self.deferred ~= nil then
       -- Waiting for lists (or sizes): start a rebuild when they changed, which runs the
-      -- deferred change once it is done.
-      self.candidates()
+      -- deferred change once it is done. When the lists are current, try again now and then
+      -- (pools and sizes arrive without a rebuild), and give up after DEFER_MAX_MS.
+      local d = self.deferred
+      local current = self.candidates() ~= nil
+      if now() - (d.at or now()) >= M.DEFER_MAX_MS then
+        self.deferred = nil
+        if self.waiting == "preparing" or self.waiting == "library" then
+          self.waiting = nil
+        end
+        self.lastError = util.tr("status.nothing_available")
+        if d.reason == "manual" then
+          noctalia.notify(util.tr("notify.nothing_title"), util.tr("status.nothing_available"))
+        end
+        self.publish()
+        if d.done then
+          d.done(false)
+        end
+      elseif current and now() - (d.tried or 0) >= M.DEFER_RETRY_MS then
+        self.deferred = nil
+        self.change(d.reason, d.only, d.done, d.at)
+      end
       return
     end
     local rot = data.rotation

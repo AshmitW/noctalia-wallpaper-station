@@ -316,6 +316,13 @@ local station = stationLib.new({
   remoteAvailable = function()
     return client.available()
   end,
+  -- A change waiting for a Wallhaven source with no results yet fetches them now instead of
+  -- at the next minute's maintenance (report 12, T1).
+  fetchPools = function()
+    remote.maintain(state.data.rotation.sources, function(id)
+      return station.memory().has(id)
+    end)
+  end,
   fetchItem = function(ref, cb)
     remote.fetchItem(ref, cb)
   end,

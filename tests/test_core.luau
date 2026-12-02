@@ -781,3 +781,58 @@ T.test("S4: taken out of plugins.enabled while still running, the core stops and
   env.onConfigChanged()
   T.eq(core.disabled, false, "back on when enabled again")
 end)
+
+T.test("T1: next while Wallhaven results are still loading says Preparing, then applies once they arrive", function()
+  seedLibrary(4)
+  local held = {}
+  local realHttp = noctalia.http
+  noctalia.http = function(req, cb)
+    table.insert(held, function()
+      cb({ ok = true, status = 200, body = T.fixture("wallhaven/search_toplist.json") })
+    end)
+    return true
+  end
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor", min_resolution = "", ratios = "" })
+  settle(env, 200)
+  core.run({ verb = "save-search", args = { query = "", wh = {} } })
+  env.onIpc("preset", "wallhaven")
+  settle(env, 300)
+  core.station.queues = {}
+  local before = #stub.calls("notify")
+  local sets = #stub.calls("setWallpaper")
+  env.onIpc("next", "DP-5")
+  settle(env, 2000)
+  local notes = {}
+  for i = before + 1, #stub.calls("notify") do
+    table.insert(notes, stub.calls("notify")[i].a)
+  end
+  local count = 0
+  for _, n in ipairs(notes) do
+    if n == "notify.preparing_title" then
+      count = count + 1
+    end
+  end
+  T.eq(count, 1, "Preparing announced once, not on every retry: " .. table.concat(notes, ","))
+  noctalia.http = realHttp
+  for _, f in ipairs(held) do
+    f()
+  end
+  settle(env, 6000)
+  local s = stub.calls("setWallpaper")
+  T.ok(#s > sets and s[#s].a == "DP-5", "applied once the results arrived")
+end)
+
+T.test("T1: a change that can never happen gives up with a notification", function()
+  seedLibrary(4)
+  local env, core = boot({ rotation_enabled = true })
+  settle(env, 200)
+  for _, src in ipairs(core.state.data.rotation.sources) do
+    src.enabled = false
+  end
+  core.state.data.rotation.preset = "custom"
+  local before = #stub.calls("notify")
+  env.onIpc("next", "")
+  settle(env, 200)
+  local n = stub.calls("notify")
+  T.ok(#n > before and n[#n].a == "notify.nothing_title", "Nothing to change to")
+end)
