@@ -529,7 +529,7 @@
     "add_search_tip": "Adds the Wallhaven tab's current search as a source",
     "add_collection": "Add collection",
     "summary": "Every {interval} min · {scope} · colors from {monitor}. Change these in settings.",
-    "picks_locked": "Built in. Switch it off to stop using picks; remove single picks from the Picks tab.",
+    "picks_locked": "Built in. Local and Wallhaven presets use only the picks of their kind, Mixed uses all. Switch it off to stop using picks; remove single picks from the Picks tab.",
     "folder_in_settings": "From the Library folders setting. Remove it there (opens settings).",
     "restore_custom": "Bring back the source switches and weights you set before choosing a preset",
     "skip_tip": "Drop it from Up next. It counts as recently shown, so it will not be picked again soon.",

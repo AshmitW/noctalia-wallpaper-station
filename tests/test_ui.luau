@@ -636,7 +636,10 @@ T.test("the first pick turns the Picks source on; later picks leave it alone", f
       end
     end
   end
-  T.eq(picksSource().enabled, false)
+  -- Under a preset Picks are already on (S6); with switches set by hand they start off.
+  T.eq(picksSource().enabled, true)
+  picksSource().enabled = false
+  core.state.data.rotation.preset = "custom"
   local function card(n)
     local p = string.format("/home/test/Pictures/Wallpapers/img%03d.jpg", n)
     return { id = p, kind = "local", path = p }
@@ -1021,7 +1024,7 @@ T.test("a preset can be undone with Custom, and Previous says when there is noth
   core.state.data.ui.firstRunDone = true
   local srcs = core.state.data.rotation.sources
   for _, src in ipairs(srcs) do
-    core.run({ verb = "source-update", args = { id = src.id, weight = 17, enabled = true } })
+    core.run({ verb = "source-update", args = { id = src.id, weight = 17, enabled = src.kind ~= "picks" } })
   end
   core.publishStatus()
   T.eq(core.state.data.rotation.preset, "custom")

@@ -163,7 +163,8 @@ function M.candidates(src, ctx, step)
     end
   elseif src.kind == "picks" then
     for _, ref in ipairs(ctx.picks or {}) do
-      if not (ctx.never and ctx.never[ref.id]) and (ctx.includeGifs ~= false or not ref.gif)
+      local kindOk = ctx.picksKind == nil or (ctx.picksKind == "wallhaven") == (ref.kind == "wallhaven")
+      if kindOk and not (ctx.never and ctx.never[ref.id]) and (ctx.includeGifs ~= false or not ref.gif)
         and rotation.purityAllowed(ctx.purity, ref.purity) then
         table.insert(out, ref)
       end

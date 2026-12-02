@@ -72,6 +72,7 @@ function M.new(ctx)
       purity = cfg("rotation_purity"),
       pools = (ctx.getPools and ctx.getPools()) or ctx.pools or {},
       picks = data.picks,
+      picksKind = rotation.picksKind(data.rotation.preset),
     }
   end
 
@@ -113,7 +114,7 @@ function M.new(ctx)
       table.insert(pools, src.id .. ":" .. tostring(src.recursive))
     end
     return table.concat({ tostring(ctx.library.listVersion), tostring(util.count(data.never)), tostring(#data.picks),
-      table.concat(pools, ","), tostring(cfg("include_gifs")), tostring(cfg("rotation_purity")) }, "|")
+      table.concat(pools, ","), tostring(cfg("include_gifs")), tostring(cfg("rotation_purity")), tostring(rotation.picksKind(data.rotation.preset)) }, "|")
   end
 
   -- The candidate lists per source id when they are current; otherwise starts the job that

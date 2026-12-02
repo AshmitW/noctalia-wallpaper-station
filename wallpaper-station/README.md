@@ -14,7 +14,7 @@ One place for your wallpapers: browse your folders and Wallhaven, rotate through
 - Grid panel, coverflow deck, filmstrip and fullscreen gallery, all virtualized for large libraries.
 - Local library with thumbnails, favorites, never-show, folder tags, sorting and a color ribbon.
 - Wallhaven search with purity, category, toplist, ratio and color filters, saved searches and collections.
-- Weighted rotation over folders, saved searches, collections and hand-picked wallpapers, with Local, Wallhaven and Mixed presets.
+- Weighted rotation over folders, saved searches, collections and hand-picked wallpapers, with Local, Wallhaven and Mixed presets. Picks stay on in every preset: Local uses your local picks, Wallhaven your Wallhaven picks, Mixed both.
 - Per-monitor wallpapers matched to each monitor's shape, with the theme colors taken from the monitor you choose.
 - GIFs play through awww and are pre-scaled per monitor; rotation pauses while a window is fullscreen, and a GIF can freeze on the monitor that shows the fullscreen window while the others keep animating (off by default).
 - Video to GIF converter with size and memory estimates, and crop to monitor.

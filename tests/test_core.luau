@@ -585,6 +585,7 @@ T.test("Q6: next on a monitor whose picture is still downloading says so, and sh
   for _, src in ipairs(core.state.data.rotation.sources) do
     src.enabled = src.kind == "picks"
   end
+  core.state.data.rotation.preset = "custom"
   table.insert(core.state.data.picks, { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", width = 2560, height = 1440,
     url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", ext = "jpg" })
   env.onIpc("next", "DP-6")
@@ -669,8 +670,9 @@ T.test("S3: apply with a missing file says File not found", function()
   T.eq(#stub.calls("setWallpaper"), before, "nothing applied")
 end)
 
-T.test("S5: Preparing ends when the pending download fails or its queue is rebuilt", function()
-  for _, outcome in ipairs({ "fail", "dropped" }) do
+-- One boot per test: the stubbed host is reset between tests only.
+for _, outcome in ipairs({ "fail", "dropped" }) do
+  T.test("S5: Preparing ends when the pending download " .. (outcome == "fail" and "fails" or "is dropped from its queue"), function()
     seedLibrary(4)
     local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
     settle(env, 100)
@@ -686,11 +688,13 @@ T.test("S5: Preparing ends when the pending download fails or its queue is rebui
     for _, src in ipairs(core.state.data.rotation.sources) do
       src.enabled = src.kind == "picks"
     end
-    table.insert(core.state.data.picks, { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", width = 2560, height = 1440,
-      url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", ext = "jpg" })
+    core.state.data.rotation.preset = "custom"
+    local wh = outcome == "fail" and "abc123" or "abc124"
+    table.insert(core.state.data.picks, { id = "wallhaven:" .. wh, kind = "wallhaven", whId = wh, width = 2560, height = 1440,
+      url = "https://w.wallhaven.cc/full/ab/wallhaven-" .. wh .. ".jpg", ext = "jpg" })
     env.onIpc("next", "DP-6")
     settle(env, 200)
-    T.eq(core.station.statusView().waiting, "preparing", outcome .. ": preparing while downloading")
+    local waiting = core.station.statusView().waiting
     if outcome == "fail" then
       for _, f in ipairs(held) do
         f()
@@ -699,7 +703,8 @@ T.test("S5: Preparing ends when the pending download fails or its queue is rebui
       core.station.queues = {}
     end
     noctalia.download = realDownload
+    T.eq(waiting, "preparing", outcome .. ": preparing while downloading")
     settle(env, 300)
     T.eq(core.station.statusView().waiting, nil, outcome .. ": nothing left to wait for")
-  end
-end)
+  end)
+end

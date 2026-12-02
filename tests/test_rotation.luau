@@ -55,7 +55,10 @@ T.test("presets set switches and detection falls back to custom", function()
     { id = "picks", kind = "picks", enabled = true, weight = 50 },
   }
   rotation.applyPreset(srcs, "local")
-  T.eq({ srcs[1].enabled, srcs[2].enabled, srcs[3].enabled }, { true, false, false })
+  T.eq({ srcs[1].enabled, srcs[2].enabled, srcs[3].enabled }, { true, false, true }, "S6: Picks stay on, filtered by kind")
+  T.eq(rotation.picksKind("local"), "local")
+  T.eq(rotation.picksKind("wallhaven"), "wallhaven")
+  T.eq(rotation.picksKind("mixed"), nil)
   T.eq(rotation.detectPreset(srcs), "local")
   rotation.applyPreset(srcs, "wallhaven")
   T.eq({ srcs[1].enabled, srcs[2].enabled, srcs[3].enabled }, { false, true, true })
@@ -257,4 +260,24 @@ T.test("ffmpeg info parsing", function()
   T.eq(info.width, 3840)
   T.eq(info.height, 2160)
   T.eq(info.color, "#c8783c")
+end)
+
+T.test("S6: the Picks source gives the picks of the preset's kind", function()
+  local picks = {
+    { id = "/w/a/1.jpg", kind = "local", path = "/w/a/1.jpg" },
+    { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123" },
+  }
+  local src = { id = "picks", kind = "picks", enabled = true }
+  local function ids(kind)
+    local out = {}
+    for _, r in ipairs(sources.candidates(src, { picks = picks, picksKind = kind })) do
+      table.insert(out, r.id)
+    end
+    return out
+  end
+  T.eq(ids(rotation.picksKind("local")), { "/w/a/1.jpg" })
+  T.eq(ids(rotation.picksKind("wallhaven")), { "wallhaven:abc123" })
+  T.eq(ids(rotation.picksKind("mixed")), { "/w/a/1.jpg", "wallhaven:abc123" })
+  local only = { { id = "picks", kind = "picks", enabled = true }, { id = "f", kind = "folder", enabled = false } }
+  T.eq(rotation.detectPreset(only), "custom", "only Picks on is no preset")
 end)

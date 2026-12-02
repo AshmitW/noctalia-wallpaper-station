@@ -5,7 +5,7 @@ local M = {}
 
 M.PRESETS = { "local", "wallhaven", "mixed" }
 M.LOCAL_KINDS = { folder = true }
-M.WALLHAVEN_KINDS = { wallhaven_search = true, wallhaven_collection = true, picks = true }
+M.WALLHAVEN_KINDS = { wallhaven_search = true, wallhaven_collection = true }
 M.MIN_INTERVAL_MIN = 1
 M.RESUME_NETWORK_WAIT_MS = 20000
 
@@ -13,10 +13,21 @@ function M.isLocalKind(kind)
   return M.LOCAL_KINDS[kind] == true
 end
 
+-- Picks hold local and Wallhaven pictures alike, so every preset keeps the Picks source on
+-- and uses the picks of its own kind (picksKind).
+function M.picksKind(preset)
+  if preset == "local" or preset == "wallhaven" then
+    return preset
+  end
+  return nil
+end
+
 -- Sets switches and weights for a preset in place. Returns the sources table.
 function M.applyPreset(sources, preset)
   for _, s in ipairs(sources) do
-    if preset == "local" then
+    if s.kind == "picks" and (preset == "local" or preset == "wallhaven") then
+      s.enabled = true
+    elseif preset == "local" then
       s.enabled = M.isLocalKind(s.kind)
     elseif preset == "wallhaven" then
       s.enabled = not M.isLocalKind(s.kind)
@@ -37,14 +48,18 @@ function M.detectPreset(sources)
     return "local"
   end
   for _, name in ipairs({ "local", "wallhaven" }) do
-    local match = true
+    -- Picks are on in both; at least one source of the preset's own kind must be on too.
+    local match, own = true, false
     for _, s in ipairs(sources) do
-      local want = (name == "local") == M.isLocalKind(s.kind)
+      local want = s.kind == "picks" or ((name == "local") == M.isLocalKind(s.kind))
       if (s.enabled == true) ~= want then
         match = false
       end
+      if s.kind ~= "picks" and s.enabled == true then
+        own = true
+      end
     end
-    if match then
+    if match and own then
       return name
     end
   end
