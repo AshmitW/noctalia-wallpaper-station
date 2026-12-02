@@ -17,11 +17,24 @@ local function section(title, children)
   return ui.column({ gap = 6, padding = 12, radius = theme.radius(12), fill = theme.colors.panel, align = "stretch" }, list)
 end
 
-local CACHE_KEY_W = 250
+-- One key column for the whole page, sized for the longest key ("Wallhaven images and
+-- thumbnails"): every card's values start at the same x (report 17, Y1). Rows with an icon
+-- give the icon its slot out of that width, so their values line up too.
+M.KEY_W = 250
+M.ICON_W = 14
+M.GAP = 8
+local CACHE_KEY_W = M.KEY_W
+
+-- The icon slot and the narrower key cell of an icon row.
+local function iconKey(glyph, props)
+  return ui.column({ width = M.ICON_W, align = "center" }, { glyph }),
+    uiTree.cell(M.KEY_W - M.ICON_W - M.GAP, props)
+end
+M.iconKey = iconKey
 
 local function kv(k, v, color)
-  return ui.row({ gap = 8 }, {
-    uiTree.cell(170, { text = k, fontSize = theme.font.body, color = theme.colors.muted }),
+  return ui.row({ gap = M.GAP }, {
+    uiTree.cell(M.KEY_W, { text = k, fontSize = theme.font.body, color = theme.colors.muted }),
     ui.label({ text = v, flexGrow = 1, fontSize = theme.font.body, color = color or theme.colors.text, maxLines = 3 }),
   })
 end
@@ -35,17 +48,19 @@ function M.render(model, view)
   local depRows = {}
   for _, tool in ipairs(TOOLS) do
     local ok = found[tool] == true
-    table.insert(depRows, ui.row({ gap = 8, align = "center" }, {
-      ui.glyph({ name = ok and "circle-check" or "circle-x", size = 14, color = ok and theme.accent() or theme.colors.error }),
-      uiTree.cell(110, { text = tool, fontSize = theme.font.small }),
+    local icon, key = iconKey(ui.glyph({ name = ok and "circle-check" or "circle-x", size = 14, color = ok and theme.accent() or theme.colors.error }),
+      { text = tool, fontSize = theme.font.small })
+    table.insert(depRows, ui.row({ gap = M.GAP, align = "center" }, {
+      icon,
+      key,
       ui.label({ text = ok and tr("status.found") or (hints[tool] and tr("status.install", { cmd = hints[tool] }) or tr("status.missing")),
         flexGrow = 1, fontSize = theme.font.small, color = ok and theme.colors.muted or theme.colors.error }),
     }))
   end
-  -- Same columns as the tool rows above: an icon-wide gap, the 110 name column, the value.
-  table.insert(depRows, ui.row({ gap = 8, align = "center" }, {
-    ui.column({ width = 14 }, {}),
-    uiTree.cell(110, { text = tr("status.compositor"), fontSize = theme.font.small }),
+  -- Same columns as the tool rows above: an empty icon slot, the key, the value.
+  table.insert(depRows, ui.row({ gap = M.GAP, align = "center" }, {
+    ui.column({ width = M.ICON_W }, {}),
+    uiTree.cell(M.KEY_W - M.ICON_W - M.GAP, { text = tr("status.compositor"), fontSize = theme.font.small }),
     ui.label({ text = tostring(deps.compositor or "?") .. (st.compositorSubscribed and "" or ("  ·  " .. tr("status.no_events"))),
       flexGrow = 1, fontSize = theme.font.small, color = theme.colors.muted }),
   }))
@@ -92,7 +107,7 @@ function M.render(model, view)
   -- One key column for the whole card, wide enough for the category names, so every value
   -- starts at the same x (report 11, S8).
   local function cacheKv(k, v)
-    return ui.row({ gap = 8, align = "center" }, {
+    return ui.row({ gap = M.GAP, align = "center" }, {
       uiTree.cell(CACHE_KEY_W, { text = k, fontSize = theme.font.body, color = theme.colors.muted }),
       ui.label({ text = v, flexGrow = 1, fontSize = theme.font.body, maxLines = 1 }),
     })
@@ -132,7 +147,7 @@ function M.render(model, view)
           end
         end }))
     end
-    table.insert(cacheRows, ui.row({ key = "cache-" .. cat, gap = 8, align = "center" }, {
+    table.insert(cacheRows, ui.row({ key = "cache-" .. cat, gap = M.GAP, align = "center" }, {
       uiTree.cell(CACHE_KEY_W, { text = tr("cache." .. cat), fontSize = theme.font.body, color = theme.colors.muted }),
       uiTree.cell(90, { text = util.humanBytes(totals[cat] or 0), fontSize = theme.font.body }),
       ui.row({ gap = 6 }, buttons),
@@ -162,8 +177,9 @@ function M.render(model, view)
   }
   -- The way back to anything hidden with Never show.
   if (st.hiddenCount or 0) > 0 then
-    table.insert(otherRows, ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tr("status.hidden_count", { count = st.hiddenCount }), fontSize = theme.font.small, flexGrow = 1 }),
+    table.insert(otherRows, ui.row({ gap = M.GAP, align = "center" }, {
+      uiTree.cell(M.KEY_W, { text = tr("status.hidden_key"), fontSize = theme.font.body, color = theme.colors.muted }),
+      ui.label({ text = tostring(st.hiddenCount), fontSize = theme.font.body, flexGrow = 1 }),
       ui.button({ key = "show-hidden", text = tr("tab.hidden"), glyph = "eye-off", controlSize = "sm", variant = "outline", onClick = function()
         if view.showHidden then
           view.showHidden()
@@ -207,10 +223,11 @@ function M.render(model, view)
       ageText and ui.label({ text = ageText, fontSize = theme.font.small, color = theme.colors.muted }) or nil,
     }))
     for _, c in ipairs(report.checks) do
-      table.insert(selfRows, ui.row({ gap = 8 }, {
-        ui.glyph({ name = c.ok and "circle-check" or (c.warn and "alert-triangle" or "circle-x"), size = 13,
-          color = c.ok and theme.accent() or theme.colors.error }),
-        uiTree.cell(170, { text = c.name, fontSize = theme.font.small }),
+      local icon, key = iconKey(ui.glyph({ name = c.ok and "circle-check" or (c.warn and "alert-triangle" or "circle-x"), size = 13,
+        color = c.ok and theme.accent() or theme.colors.error }), { text = c.name, fontSize = theme.font.small })
+      table.insert(selfRows, ui.row({ gap = M.GAP }, {
+        icon,
+        key,
         ui.label({ text = c.detail or "", flexGrow = 1, fontSize = theme.font.small, color = theme.colors.muted, maxLines = 2 }),
       }))
     end

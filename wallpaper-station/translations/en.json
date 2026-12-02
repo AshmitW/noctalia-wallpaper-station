@@ -614,7 +614,7 @@
     "selftest_just_now": "last run just now",
     "awww_idle": "idle (no GIF shown)",
     "gif_frozen": "frozen while fullscreen: {outputs}",
-    "hidden_count": "Hidden wallpapers: {count}"
+    "hidden_key": "Hidden wallpapers"
   },
   "notify": {
     "changed_title": "Wallpaper changed",

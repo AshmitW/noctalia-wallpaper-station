@@ -2398,3 +2398,43 @@ T.test("X2: c on a GIF says GIFs can't be cropped", function()
   T.ok(#n > before, "a notification at once")
   T.eq({ n[#n].a, n[#n].b }, { "action.crop", "reason_short.gifs_cant_crop" })
 end)
+
+T.test("Y1: every Status card puts its values at the same x", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.state.data.never[LIB .. "/img001.jpg"] = true
+  core.selftestReport = { checks = { { name = "a", ok = true } }, summary = "1 passed, 0 warnings, 0 failed", at = noctalia.nowMs() }
+  core.publishStatus()
+  grid.onOpen("status")
+  stub.flush()
+  noctalia.state.set("cache_usage", { total = 1000, totals = { thumbs = 10, wallhaven = 20, retired = 30, other = 40 } })
+  stub.flush()
+  grid.update()
+  stub.flush()
+  local sv = T.plugin("lib/ui/status_view.luau")
+  local want = sv.KEY_W + sv.GAP
+  local xs, rows = {}, 0
+  for _, row in ipairs(stub.find(stub.lastTree, function(n) return n.type == "row" end)) do
+    -- A key row: fixed-width columns (icon slot, key cell) and then the value.
+    local x, sawKey = 0, false
+    for _, ch in ipairs(row.children or {}) do
+      if ch.type == "column" and ch.props.width ~= nil and (ch.children[1] == nil or ch.children[1].type ~= "button") then
+        x = x + ch.props.width + (row.props.gap or 0)
+        if ch.children[1] and ch.children[1].type == "label" then
+          sawKey = true
+          break
+        end
+      else
+        break
+      end
+    end
+    if sawKey then
+      rows = rows + 1
+      xs[x] = (xs[x] or 0) + 1
+    end
+  end
+  T.ok(rows >= 12, "key rows found: " .. rows)
+  for x, n in pairs(xs) do
+    T.eq(x, want, n .. " rows put their value at x=" .. x)
+  end
+end)
