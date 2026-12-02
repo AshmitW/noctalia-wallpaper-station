@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0
+
+- A picture shown recently is never shown again from the queue.
+- A monitor that was turned off is not redrawn, and errors read in plain words ("Left is no longer connected") instead of awww's own text.
+- `convert <file>` right after `close` still opens the converter.
+- Favorites shows at once, also in a large library.
+
 ## 0.16.0
 
 - Next always answers: it shows a picture that is already downloading as soon as it lands, fetches a Wallhaven source with no results right away, shows "Preparing the next wallpaper" once while it waits, and says "Nothing to change to" when nothing can be shown.
