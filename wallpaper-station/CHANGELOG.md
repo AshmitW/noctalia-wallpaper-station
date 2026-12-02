@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0
+
+- Portrait and square monitors get pictures of their shape right away: every picture's size is read from its file header (python3) after each scan, instead of only from thumbnails. While sizes are still being read, a portrait monitor waits instead of taking a landscape picture.
+- On Hyprland a rotated monitor keeps its portrait shape after the first wallpaper is drawn, because its size is now checked against hyprctl's transform.
+- `never`, `favorite` and `keep` act on the picture on screen: a picture counts as current once it is drawn, and the footer says "Preparing next wallpaper…" until then.
+- A cache Clear no longer causes "failed to decode image" warnings: pictures Noctalia has shown stay on disk until it restarts, and Status lists them separately.
+- Enter reads the path in the converter and adds the search in Save this search.
+- `clear-cache` takes one category, for example `clear-cache thumbs`.
+- Status says "1 warning", and the Compositor row lines up with the rows above it.
+
 ## 0.13.0
 
 - Convert works reliably: a command from the panel that gets lost on the way to the core is sent again, the core no longer floods the panels with unchanged updates, and every conversion step is logged and announced. `convert <file> start` converts from the command line.
