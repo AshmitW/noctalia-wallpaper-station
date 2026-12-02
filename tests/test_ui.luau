@@ -550,6 +550,18 @@ T.test("first run card shows until dismissed", function()
   T.eq(core.state.data.ui.firstRunDone, true)
 end)
 
+T.test("welcome card Copy says Copied for two seconds", function()
+  local _, grid = bootBoth(5, {})
+  grid.onOpen(nil)
+  stub.byKey(stub.lastTree, "fr-copy").props.onClick()
+  T.eq(#stub.calls("copyToClipboard"), 1)
+  grid.update()
+  T.eq(stub.byKey(stub.lastTree, "fr-copy").props.text, "firstrun.copied")
+  stub.advance(2100)
+  grid.update()
+  T.eq(stub.byKey(stub.lastTree, "fr-copy").props.text, "firstrun.copy")
+end)
+
 T.test("context menu falls back to an in-panel menu", function()
   local core, grid = bootBoth(5, {})
   core.state.data.ui.firstRunDone = true

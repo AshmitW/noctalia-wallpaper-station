@@ -55,9 +55,13 @@ local function muted(text)
   return ui.label({ text = text, fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3, maxWidth = M.STEP_TEXT_W })
 end
 
+-- The Copy button reads "Copied" this long after a click.
+M.COPIED_MS = 2000
+
 -- The welcome card: what was found, what rotates, rotation on or off, and how to open the
 -- panel next time. Shown until Get started.
 function M.firstRun(model, view)
+  local copied = view.copiedAt ~= nil and noctalia.nowMs() - view.copiedAt < M.COPIED_MS
   local rotationView = require("./rotation_view.luau")
   local deps = model.data.deps or {}
   local found = deps.found or {}
@@ -120,8 +124,10 @@ function M.firstRun(model, view)
       muted(tr("firstrun.open_how")),
       ui.row({ gap = 8, align = "center" }, {
         ui.label({ text = M.TOGGLE_CMD, fontSize = theme.font.small, flexGrow = 1, maxLines = 1 }),
-        ui.button({ key = "fr-copy", text = tr("firstrun.copy"), glyph = "copy", controlSize = "sm", variant = "ghost", onClick = function()
+        ui.button({ key = "fr-copy", text = tr(copied and "firstrun.copied" or "firstrun.copy"), glyph = copied and "check" or "copy",
+          controlSize = "sm", variant = "ghost", onClick = function()
           noctalia.copyToClipboard(M.TOGGLE_CMD, "text/plain")
+          view.copiedAt = noctalia.nowMs()
         end }),
       }),
     }),
