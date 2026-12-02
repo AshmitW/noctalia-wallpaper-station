@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.0
+
+- Switched off by a config reload (an edited or restored settings file), the plugin stops rotating and stops its awww within seconds, and shows Noctalia's wallpaper again where no other tool draws. After any exit its awww stops once another wallpaper tool runs or Noctalia exits, and a leftover daemon is stopped at start.
+- Colors are read for the whole library in the background, so the color ribbon and Color sort work within minutes; a color filter that finds nothing while colors are still being read says how many are known.
+- The crop dialog has its own card, so nothing behind it shows through.
+- `apply` with a missing file says File not found. Typing mistakes in commands show at normal urgency, with one clear message: "There is no monitor called "nowhere"", "… isn't hidden".
+- "Preparing next wallpaper…" ends when a download fails or its queue is rebuilt.
+- Picks stay on in every preset: Local uses your local picks, Wallhaven your Wallhaven picks.
+- Never show takes the card off the grid at once; in the Hidden tab Show again is the first action.
+- A downloaded Wallhaven picture reads "Saved • Show in folder".
+- The converter waits for a video before estimating, and a finished GIF has Show in folder and Apply.
+- A one-monitor `next` and a monitor that changes shape leave the other monitors' queues alone.
+- The widget tooltip names each monitor's picture; the tile shows a preset changed while paused.
+- Smaller fixes: the footer no longer moves when a menu or dialog opens, the header stays whole under a dialog, the same details for a picture in every tab, "1 item" and other singulars, "1 warning" with its space and "last run just now", one value column in the Cache card, a labelled scrubber and a plain search hint in the strip, gallery and deck, and a shorter card tooltip.
+- With debug logging, the parsed hyprctl monitors and every orientation correction are logged.
+
 ## 0.14.0
 
 - Portrait and square monitors get pictures of their shape right away: every picture's size is read from its file header (python3) after each scan, instead of only from thumbnails. While sizes are still being read, a portrait monitor waits instead of taking a landscape picture.
