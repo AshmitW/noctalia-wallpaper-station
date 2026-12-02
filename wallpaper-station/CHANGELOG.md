@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.0
+
+- A folder added on the Rotation screen says "Scanning…" and shows its count as soon as the scan ends.
+- Controls that can't act right now stay clickable, look dimmed, and say why when clicked (Noctalia shows no tooltip on disabled buttons).
+- `apply wallhaven:<id>` with an unknown id says there is no such wallpaper; `save-cached` with nothing to save says so.
+- Previous skips pictures you hid.
+- Monitors with the same name each show their connector, and a command with a shared name lists the monitors instead of picking one.
+- With per-monitor rotation each monitor gets its own change notification, and its Skip changes only that monitor.
+- Converting the same video again writes a numbered GIF instead of replacing the first.
+
 ## 0.22.0
 
 - Pictures outside the library folders, such as saved crops, show their file size in the preview like every other picture.
