@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0
+
+- A disabled menu entry says why in a few words, for example "Crop to monitor (not for GIFs)".
+- Turning off a monitor no longer redraws the other monitors with a fade, and the monitor that was turned off is not tried again.
+
 ## 0.17.0
 
 - A picture shown recently is never shown again from the queue.
