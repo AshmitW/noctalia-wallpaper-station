@@ -271,6 +271,39 @@ local function infoRow(key, glyph, text, buttons, isError)
     border = isError and theme.colors.error or theme.colors.line, borderWidth = 1 }, children)
 end
 
+-- The save error and the conflict rows, shared with the welcome card.
+function M.notices(model, view)
+  local st = model.status()
+  local out = {}
+  -- A switch, interval or scope change that could not be saved says so here.
+  local saveError = view.settings and view.settings.saveError
+  if saveError then
+    table.insert(out, infoRow("rotation-save-error", "alert-triangle", saveError, {
+      ui.button({ key = "rotation-save-error-x", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"), onClick = function()
+        view.settings.saveError = nil
+        M.rerender()
+      end }),
+    }, true))
+  end
+  if st.conflictFixedAt then
+    table.insert(out, infoRow("conflict-fixed", "info-circle", tr("rotation.conflict_fixed"), {
+      ui.button({ key = "conflict-undo", text = tr("action.undo"), controlSize = "sm", variant = "outline", onClick = function()
+        model.send("conflict-undo", { reopen = { screen = "rotation" } })
+      end }),
+      ui.button({ key = "conflict-dismiss", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"), onClick = function()
+        model.send("conflict-dismiss", {})
+      end }),
+    }))
+  elseif st.conflict then
+    table.insert(out, infoRow("conflict", "alert-triangle", tr("notify.conflict_body"), {
+      ui.button({ key = "fix-conflict", text = tr("action.turn_off_noctalia_rotation"), controlSize = "sm", variant = "outline", onClick = function()
+        model.send("fix-conflict", {})
+      end }),
+    }, true))
+  end
+  return out
+end
+
 -- local UI state lives in `view` (owned by the layout): addFolderText, showCollections.
 function M.render(model, view)
   M.rerender = view.rerender or function() end
@@ -320,31 +353,8 @@ function M.render(model, view)
 
   -- The panel footer already shows the status line.
   local top = { ui.row({ gap = 8, align = "center" }, controls) }
-  -- A switch, interval or scope change that could not be saved says so here.
-  local saveError = view.settings and view.settings.saveError
-  if saveError then
-    table.insert(top, infoRow("rotation-save-error", "alert-triangle", saveError, {
-      ui.button({ key = "rotation-save-error-x", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"), onClick = function()
-        view.settings.saveError = nil
-        M.rerender()
-      end }),
-    }, true))
-  end
-  if st.conflictFixedAt then
-    table.insert(top, infoRow("conflict-fixed", "info-circle", tr("rotation.conflict_fixed"), {
-      ui.button({ key = "conflict-undo", text = tr("action.undo"), controlSize = "sm", variant = "outline", onClick = function()
-        model.send("conflict-undo", { reopen = { screen = "rotation" } })
-      end }),
-      ui.button({ key = "conflict-dismiss", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"), onClick = function()
-        model.send("conflict-dismiss", {})
-      end }),
-    }))
-  elseif st.conflict then
-    table.insert(top, infoRow("conflict", "alert-triangle", tr("notify.conflict_body"), {
-      ui.button({ key = "fix-conflict", text = tr("action.turn_off_noctalia_rotation"), controlSize = "sm", variant = "outline", onClick = function()
-        model.send("fix-conflict", {})
-      end }),
-    }, true))
+  for _, n in ipairs(M.notices(model, view)) do
+    table.insert(top, n)
   end
   table.insert(top, ui.row({ gap = 6, align = "center" }, presets))
   table.insert(top, ui.label({ key = "rotation-explain", text = tr("rotation.explain"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }))

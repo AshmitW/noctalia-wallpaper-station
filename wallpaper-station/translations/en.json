@@ -598,7 +598,7 @@
       "other": "{count} pictures found"
     },
     "looking": "Looking for pictures…",
-    "folder_missing": "{folder} doesn't exist yet. Choose the folder your wallpapers are in.",
+    "folder_missing": "That folder doesn't exist yet. Choose the folder your wallpapers are in.",
     "none_found": "No pictures found there yet.",
     "change_folder": "Change folder",
     "rotation_note": "Off by default, so nothing changes until you turn it on. Turning it on also turns off Noctalia's own rotation.",
@@ -608,7 +608,8 @@
     "no_awww": "GIFs show as stills",
     "no_ffmpeg": "no thumbnails or converter",
     "no_python": "no crop",
-    "no_hyprctl": "no fullscreen pause"
+    "no_hyprctl": "no fullscreen pause",
+    "no_gio": "no Move to Trash"
   },
   "status": {
     "starting": "Starting…",

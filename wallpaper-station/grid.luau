@@ -885,7 +885,7 @@ render = function()
     -- Every dialog sits over the dimmed screen it came from, like the action menu.
     content = overlaid(dialog, nil, screenNode(), { fill = true })
   elseif firstRunShowing() then
-    content = dialogs.firstRun(model)
+    content = dialogs.firstRun(model, ui_.view)
   elseif ui_.peek then
     content = peekNode()
   elseif ui_.menu then

@@ -24,7 +24,7 @@ end
 
 M.TOGGLE_CMD = "noctalia msg panel-toggle ashmitw/wallpaper-station:grid"
 -- What a missing tool costs, in a few words.
-local TOOL_EFFECT = { awww = "firstrun.no_awww", ffmpeg = "firstrun.no_ffmpeg", python3 = "firstrun.no_python", hyprctl = "firstrun.no_hyprctl" }
+local TOOL_EFFECT = { awww = "firstrun.no_awww", ffmpeg = "firstrun.no_ffmpeg", python3 = "firstrun.no_python", hyprctl = "firstrun.no_hyprctl", gio = "firstrun.no_gio" }
 
 local function step(n, title, children)
   local body = { ui.label({ text = title, fontSize = theme.font.body, fontWeight = "bold", maxWidth = M.STEP_TEXT_W }) }
@@ -43,13 +43,21 @@ end
 -- step's text width themselves (card 680 - padding 36 - number 26 - gap 12).
 M.STEP_TEXT_W = 600
 
+local function homeShort(text)
+  local home = util.expand("~")
+  if home == nil or home == "" or home == "~" then
+    return text
+  end
+  return (string.gsub(text, "^" .. string.gsub(home, "%p", "%%%0"), "~"))
+end
+
 local function muted(text)
   return ui.label({ text = text, fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3, maxWidth = M.STEP_TEXT_W })
 end
 
 -- The welcome card: what was found, what rotates, rotation on or off, and how to open the
 -- panel next time. Shown until Get started.
-function M.firstRun(model)
+function M.firstRun(model, view)
   local rotationView = require("./rotation_view.luau")
   local deps = model.data.deps or {}
   local found = deps.found or {}
@@ -73,18 +81,31 @@ function M.firstRun(model)
     end, { key = "fr-" .. p, tooltip = tr("rotation.preset_tip." .. p) }))
   end
   local tools = {}
-  for _, t in ipairs({ "awww", "ffmpeg", "python3", "hyprctl" }) do
+  for _, t in ipairs({ "awww", "ffmpeg", "python3", "hyprctl", "gio" }) do
     if found[t] then
       table.insert(tools, "✓ " .. t)
     else
       table.insert(tools, "✗ " .. t .. " (" .. tr(TOOL_EFFECT[t]) .. ")")
     end
   end
+  -- After the switch, the conflict note (with Undo) or a save error replaces the hint.
+  local rotationStep = { ui.row({ gap = 8, align = "center" }, rotationView.controls(model)) }
+  local notices = rotationView.notices(model, view or {})
+  for _, n in ipairs(notices) do
+    table.insert(rotationStep, n)
+  end
+  if #notices == 0 then
+    table.insert(rotationStep, muted(tr("firstrun.rotation_note")))
+  end
   return centered(card({
     ui.label({ text = tr("firstrun.title"), fontSize = theme.font.big, fontWeight = "bold" }),
     step(1, tr("firstrun.step_pictures"), {
       ui.row({ gap = 8, align = "center" }, {
-        ui.label({ text = table.concat(folders, ", ") .. "  ·  " .. picturesText, fontSize = theme.font.small, flexGrow = 1, maxLines = 2, maxWidth = M.STEP_TEXT_W - 140 }),
+        -- The count first: a long folder path must not push it out of the label.
+        ui.column({ flexGrow = 1, gap = 2 }, {
+          ui.label({ key = "fr-count", text = picturesText, fontSize = theme.font.small, maxLines = 2, maxWidth = M.STEP_TEXT_W - 140 }),
+          ui.label({ key = "fr-path", text = homeShort(table.concat(folders, ", ")), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 1, maxWidth = M.STEP_TEXT_W - 140 }),
+        }),
         ui.button({ key = "fr-folder", text = tr("firstrun.change_folder"), controlSize = "sm", variant = "outline", onClick = function()
           nav.openSettings(nil, "library_folders")
         end }),
@@ -94,10 +115,7 @@ function M.firstRun(model)
       ui.row({ gap = 6, align = "center" }, presetRow),
       muted(tr("rotation.explain")),
     }),
-    step(3, tr("firstrun.step_rotation"), {
-      ui.row({ gap = 8, align = "center" }, rotationView.controls(model)),
-      muted(tr("firstrun.rotation_note")),
-    }),
+    step(3, tr("firstrun.step_rotation"), rotationStep),
     step(4, tr("firstrun.step_open"), {
       muted(tr("firstrun.open_how")),
       ui.row({ gap = 8, align = "center" }, {

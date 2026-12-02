@@ -482,29 +482,26 @@ function M.row(st, spec, rerender)
   if err then
     table.insert(foot, small(err, theme.colors.error))
   end
-  local atDefault = configWrite.same(M.current(st, key), spec.default)
-  if changed or not atDefault then
-    local items = {}
-    if changed then
-      table.insert(items, ui.label({ text = tr("settings_ui.changed"), fontSize = theme.font.small, color = theme.accent(), fontWeight = "bold" }))
-    end
-    table.insert(items, ui.spacer({ flexGrow = 1 }))
-    if not atDefault and not spec.secret then
-      table.insert(items, ui.button({ key = "rs-" .. key, glyph = "arrow-back-up", controlSize = "sm", variant = "ghost",
-        tooltip = tr("settings_ui.reset_tip", { value = defaultText(spec) }), onClick = function()
-          M.stage(st, key, util.deepCopy(spec.default))
-          bump(st, key)
-          rerender()
-        end }))
-    end
-    table.insert(foot, ui.row({ gap = 6, align = "center", width = M.CONTROL_W, height = 28 }, items))
-  end
   for _, f in ipairs(foot) do
     table.insert(control, f)
   end
-  local labelCol = {
+  -- "Changed" and the reset button sit on the label line, so they never add a line under
+  -- the control.
+  local head = {
     ui.label({ text = tr(spec.label_key), fontSize = theme.font.body, color = theme.colors.text, fontWeight = changed and "bold" or "normal" }),
   }
+  if changed then
+    table.insert(head, ui.label({ text = tr("settings_ui.changed"), fontSize = theme.font.small, color = theme.accent(), fontWeight = "bold" }))
+  end
+  if not configWrite.same(M.current(st, key), spec.default) and not spec.secret then
+    table.insert(head, ui.button({ key = "rs-" .. key, glyph = "arrow-back-up", controlSize = "sm", height = 22, variant = "ghost",
+      tooltip = tr("settings_ui.reset_tip", { value = defaultText(spec) }), onClick = function()
+        M.stage(st, key, util.deepCopy(spec.default))
+        bump(st, key)
+        rerender()
+      end }))
+  end
+  local labelCol = { ui.row({ gap = 8, align = "center" }, head) }
   if spec.description_key then
     table.insert(labelCol, ui.label({ text = tr(spec.description_key), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 6 }))
   end
