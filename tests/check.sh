@@ -13,6 +13,11 @@ while IFS= read -r -d '' f; do
   luac -p "$f" 2>&1 || fail "$f"
 done < <(find "$plugin" "$root/tests" -name '*.luau' -print0)
 
+step "versions (plugin.toml and catalog.toml)"
+pv=$(grep -m1 '^version' "$plugin/plugin.toml" | sed -E 's/.*"(.*)".*/\1/')
+cv=$(grep -m1 '^version' "$root/catalog.toml" | sed -E 's/.*"(.*)".*/\1/')
+[ "$pv" = "$cv" ] || fail "version: plugin.toml $pv, catalog.toml $cv"
+
 step "luau-analyze"
 if [ -x "$root/tools/luau-lsp" ]; then
   # Nonstrict inference noise is filtered: fields attached after a table literal,
