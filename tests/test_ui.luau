@@ -872,6 +872,13 @@ T.test("the crop box starts on the whole image and zooms down to monitor pixels"
   end)
   T.eq(#header, 1, "apply is shown")
   T.ok(stub.state.crop.height + 120 <= 648, "the dialog fits the panel")
+  local cards = stub.find(stub.lastTree, function(n)
+    return n.type == "column" and n.props.borderWidth == 1 and stub.find(n, function(m)
+      return m.type == "pixelStream"
+    end)[1] ~= nil
+  end)
+  T.eq(#cards, 1, "the crop sits on its own opaque card, like the other dialogs")
+  T.ok(cards[1].props.fill ~= nil, "the card has a background")
 end)
 
 T.test("the converter's length stops at the end of the clip", function()

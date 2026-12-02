@@ -254,7 +254,8 @@ function M.crop(model, view, onClose)
   -- Slider: 0 is the whole image, ZOOM_STEPS the closest zoom.
   local zoomValue = minSize < 1 and math.floor((1 - size) / (1 - minSize) * ZOOM_STEPS + 0.5) or 0
   local width = c.width or 800
-  return ui.column({ flexGrow = 1, align = "center", gap = 8 }, {
+  -- On the same card as the other dialogs, so the screen behind never shows through.
+  return ui.column({ flexGrow = 1, align = "center", justify = "center" }, { card({
     ui.row({ width = width, gap = 8, align = "center" }, {
       ui.label({ text = tr("crop.title", { name = c.name or "", output = model.outputLabel(c.output or ""), w = c.outW or 0, h = c.outH or 0 }),
         fontSize = theme.font.title, fontWeight = "bold", maxLines = 1, flexGrow = 1 }),
@@ -302,7 +303,7 @@ function M.crop(model, view, onClose)
       ui.glyph({ name = "zoom-in", size = 14, color = theme.colors.muted }),
       ui.label({ text = minSize < 1 and tr("crop.hint") or tr("crop.no_zoom"), fontSize = theme.font.body, color = theme.colors.muted, maxLines = 2, flexGrow = 1 }),
     }),
-  })
+  }, width + dialogs.CARD_PAD * 2) })
 end
 
 return M
