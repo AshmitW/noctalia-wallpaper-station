@@ -906,7 +906,19 @@ function M.new(ctx)
           self.publish()
         end
       else
-        local item, why = self.pickFor(slot, {})
+        -- Not the picture already on this monitor, unless it is the only one left: a change
+        -- that shows the same picture looks like nothing happened.
+        local onScreen = {}
+        for _, o in ipairs(list) do
+          local cur = data.current[o.name]
+          if (slot == "*" or slot == o.name) and (only == nil or only == o.name) and type(cur) == "table" and cur.id then
+            onScreen[cur.id] = true
+          end
+        end
+        local item, why = self.pickFor(slot, onScreen)
+        if item == nil and why ~= "pending" and next(onScreen) ~= nil then
+          item, why = self.pickFor(slot, {})
+        end
         if item == nil and why == "pending" then
           pendingPick = true
         end

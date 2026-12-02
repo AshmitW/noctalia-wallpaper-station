@@ -729,3 +729,25 @@ T.test("F6: an ambiguous monitor name in a command lists the matches; long label
   T.ok(string.find(n[#n].b, "notify.ambiguous_monitor{", 1, true) == 1 and string.find(n[#n].b, "DP-5, DP-6", 1, true) ~= nil, tostring(n[#n].b))
   T.eq(#stub.calls("setWallpaper"), sets, "nothing changed")
 end)
+
+T.test("phase 2: next never shows the picture already on screen when another fits", function()
+  local core, _, coreEnv = boot(1, { rotation_enabled = true })
+  for _ = 1, 20 do
+    stub.flush()
+    stub.advance(100)
+    coreEnv.update()
+  end
+  local last = nil
+  for round = 1, 12 do
+    coreEnv.onIpc("next", "")
+    for _ = 1, 20 do
+      stub.flush()
+      stub.advance(100)
+      coreEnv.update()
+    end
+    local cur = core.state.data.current["DP-6"]
+    T.ok(cur ~= nil, "round " .. round .. " shows something")
+    T.ok(cur.id ~= last, "round " .. round .. " changed the picture: " .. tostring(cur.id))
+    last = cur.id
+  end
+end)
