@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+- The last purity or category chip, which can't be turned off, keeps its normal on look.
+- Changing a weight under a preset makes the setup Custom instead of switching to another preset, and undoing the change returns to the preset.
+- Each finished conversion has its own Show in folder and Apply.
+
 ## 0.23.0
 
 - A folder added on the Rotation screen says "Scanning…" and shows its count as soon as the scan ends.
