@@ -482,3 +482,13 @@ T.test("phase 2: an open request after a core restart (numbers start again) stil
   stub.flush()
   T.ok(stub.byKey(stub.lastTree, "rot-enabled") ~= nil, "on Rotation after the restarted core's first request")
 end)
+
+T.test("phase 2: short list entries are chips, and removing one keeps the rest", function()
+  local _, grid = boot({})
+  openSettings(grid, "advanced")
+  T.ok(stub.byKey(stub.lastTree, "li-row-formats-1") ~= nil, "chips in rows")
+  stub.byKey(stub.lastTree, "li-rm-formats-2").props.onClick()
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  local set = configSets()
+  T.ok(string.find(set[#set][2], 'formats = ["jpg", "png", "webp", "gif", "bmp", "jxl", "avif"]', 1, true) ~= nil, set[#set][2])
+end)

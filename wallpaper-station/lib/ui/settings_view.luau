@@ -45,6 +45,7 @@ M.SPECIAL = {
   rescan_hours = { [0] = "settings_ui.special.startup" },
 }
 M.CONTROL_W = 270
+M.CHIPS_PER_ROW = 4
 -- The monitors of the open panel, for the Color source choice.
 M.outputs = {}
 -- An explicit clear fill: a retained row keeps a fill that a later render leaves out.
@@ -431,15 +432,40 @@ local function listControl(st, spec, rerender)
   local key = spec.key
   local list = M.current(st, key) or {}
   local nodes = {}
-  for i, entry in ipairs(list) do
+  local function remove(i)
+    local copy = util.copy(list)
+    table.remove(copy, i)
+    M.stage(st, key, copy)
+    rerender()
+  end
+  -- Short entries (file extensions) sit four to a row as small chips, so the list stays short.
+  local short = #list > 0
+  for _, entry in ipairs(list) do
+    short = short and #tostring(entry) <= 5
+  end
+  if short then
+    local row = nil
+    for i, entry in ipairs(list) do
+      if (i - 1) % M.CHIPS_PER_ROW == 0 then
+        row = {}
+        table.insert(nodes, ui.row({ key = "li-row-" .. key .. "-" .. i, gap = 4, align = "center", width = M.CONTROL_W }, row))
+      end
+      table.insert(row, ui.row({ key = "li-" .. key .. "-" .. i, gap = 0, align = "center", paddingH = 4, radius = theme.radius(8),
+        fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1, width = (M.CONTROL_W - 12) / M.CHIPS_PER_ROW }, {
+        ui.label({ text = entry, fontSize = theme.font.small, flexGrow = 1, maxLines = 1 }),
+        ui.button({ key = "li-rm-" .. key .. "-" .. i, glyph = "x", glyphSize = 11, width = 16, height = 22, variant = "ghost", tooltip = tr("settings_ui.remove_entry"),
+          onClick = function()
+            remove(i)
+          end }),
+      }))
+    end
+  end
+  for i, entry in ipairs(short and {} or list) do
     table.insert(nodes, ui.row({ key = "li-" .. key .. "-" .. i, gap = 4, align = "center", width = M.CONTROL_W }, {
       ui.label({ text = entry, fontSize = theme.font.small, flexGrow = 1, maxLines = 1, maxWidth = M.CONTROL_W - 40 }),
       ui.button({ key = "li-rm-" .. key .. "-" .. i, glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("settings_ui.remove_entry"),
         onClick = function()
-          local copy = util.copy(list)
-          table.remove(copy, i)
-          M.stage(st, key, copy)
-          rerender()
+          remove(i)
         end }),
     }))
   end
