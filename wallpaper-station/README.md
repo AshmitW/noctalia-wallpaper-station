@@ -15,7 +15,7 @@ One place for your wallpapers: browse your folders and Wallhaven, rotate through
 - Local library with thumbnails, favorites, never-show, folder tags, sorting and a color ribbon.
 - Wallhaven search with purity, category, toplist, ratio and color filters, saved searches and collections.
 - Weighted rotation over folders, saved searches, collections and Picks (wallpapers you add by hand), with Local, Wallhaven, Mixed and Picks only presets. Picks stay on in every preset: Local uses your local picks, Wallhaven your Wallhaven picks, Mixed both.
-- Select several wallpapers (the circle on a card, `s`, Shift with the arrow keys, Ctrl+A) and favorite, add to Picks, hide, save or move them to the Trash together.
+- Select several wallpapers (the circle on a card, `s`, Shift with the arrow keys, `a`) and favorite, add to Picks, hide, save or move them to the Trash together.
 - A Settings screen in the panel with every setting in tabs, a search, and changes that are saved together.
 - Per-monitor wallpapers matched to each monitor's shape, with the theme colors taken from the monitor you choose.
 - GIFs play through awww and are pre-scaled per monitor; rotation pauses while a window is fullscreen, and a GIF can freeze on the monitor that shows the fullscreen window while the others keep animating (off by default).
@@ -46,7 +46,7 @@ On its first start the plugin sends one notification with an Open button, and th
 
 The control center tile pauses rotation on click and cycles presets on right click; with rotation off it reads "Rotation off" and a click opens the Rotation screen. Noctalia shows at most 6 control center shortcuts, so add the tile in place of a default one. In the grid, arrows or `hjkl` move, Enter applies, Shift+Enter applies to the focused monitor, Space previews, `f` favorites, `p` adds to Picks, Ctrl+K keeps, `x` hides ("Never show"; hidden items move to a Hidden tab, where `x` or Show again brings them back), `c` crops, `/` searches and `.` opens the actions (arrows or `jk` and Enter pick one). The crop box starts as the largest monitor-shaped box that fits the image; drag to move it and scroll or use the slider to zoom in.
 
-Selecting several: hover a card and click the circle at its top-left, or press `s` (or Insert). While anything is selected, a click on a card adds or removes it (it never applies), Shift with the arrow keys, Home, End, Page Up or Page Down selects a range, Ctrl+A selects everything in the view (again clears), and `f`, `p` and `x` act on the whole selection. The pane on the right lists what can be done to all of them; `.` opens the same actions plus Select up to here. Noctalia does not tell plugins whether Ctrl or Shift is held during a click, so Ctrl+click and Shift+click work like a plain click.
+Selecting several: hover a card and click the circle at its top-left, or press `s` (or Insert). While anything is selected, a click on a card adds or removes it (it never applies), Shift with the arrow keys, Home, End, Page Up or Page Down selects a range, `a` selects everything in the view (again clears), and `f`, `p` and `x` act on the whole selection. The pane on the right lists what can be done to all of them; `.` opens the same actions plus Select up to here. Noctalia does not tell plugins whether Ctrl or Shift is held during a click, so Ctrl+click and Shift+click work like a plain click.
 
 ## Settings
 

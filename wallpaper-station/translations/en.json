@@ -990,7 +990,7 @@
       "other": "Select all {count}"
     },
     "select_range": "Select up to here",
-    "hint": "Click cards to add or remove them. Shift with the arrow keys selects a range, Ctrl+A selects all, and f, p or x act on the whole selection.",
+    "hint": "Click cards to add or remove them. Shift with the arrow keys selects a range, a selects all, and f, p or x act on the whole selection.",
     "action": {
       "favorite-add": "Favorite",
       "favorite-remove": "Remove from favorites",

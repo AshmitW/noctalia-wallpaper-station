@@ -1060,7 +1060,9 @@ function onKey(chord, pressed)
     select(to, true)
     return
   end
-  if chord == "ctrl+a" then
+  -- A plain key, not Ctrl+A: a captured chord is taken from a focused text field, and Ctrl+A
+  -- there must select the text.
+  if chord == "a" then
     if not ui_.searchActive then
       selection.toggleAll(ui_.sel)
       render()

@@ -6,7 +6,7 @@
 - Noctalia's settings page lists the most important settings first, keeps rare ones under "show advanced", and shows dependent ones only when they matter.
 - The Rotation screen has the rotation switch, the interval and the scope. Turning rotation on also turns off Noctalia's own rotation, says so, and offers Undo.
 - Choosing what rotates is explained on the Rotation screen: what sources, Picks and weights are, with tooltips. New Picks only preset. "Add to rotation" is now "Add to Picks".
-- Select several wallpapers (circle on a card, `s`, Shift with the arrow keys, Ctrl+A) and favorite, add to Picks, hide, save or move them to the Trash together. Move to Trash is also in a single wallpaper's actions.
+- Select several wallpapers (circle on a card, `s`, Shift with the arrow keys, `a`) and favorite, add to Picks, hide, save or move them to the Trash together. Move to Trash is also in a single wallpaper's actions.
 - First start: one notification with an Open button, and a welcome card that walks through the folder, what rotates, the rotation switch and how to open the panel next time.
 
 ## 0.25.0

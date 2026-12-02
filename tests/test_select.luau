@@ -98,9 +98,9 @@ T.test("bulk Add to Picks adds every selected card and turns the Picks source on
   T.ok(stub.byKey(stub.lastTree, "bulk-result") ~= nil, "says what it did")
 end)
 
-T.test("Ctrl+A covers cards that were never loaded, and f favorites all of them", function()
+T.test("a covers cards that were never loaded, and f favorites all of them", function()
   local core, grid = boot(300)
-  grid.onKey("ctrl+a", true)
+  grid.onKey("a", true)
   grid.onKey("f", true)
   settle(core)
   local n = 0
@@ -108,13 +108,13 @@ T.test("Ctrl+A covers cards that were never loaded, and f favorites all of them"
     n = n + 1
   end
   T.eq(n, 300)
-  grid.onKey("ctrl+a", true)
-  T.eq(stub.byKey(stub.lastTree, "sel-clear"), nil, "Ctrl+A again clears")
+  grid.onKey("a", true)
+  T.eq(stub.byKey(stub.lastTree, "sel-clear"), nil, "a again clears")
 end)
 
 T.test("Select all except a few: the core leaves those out", function()
   local core, grid = boot(10)
-  grid.onKey("ctrl+a", true)
+  grid.onKey("a", true)
   image(2).props.onClick()
   grid.onKey("p", true)
   settle(core)
@@ -288,4 +288,9 @@ T.test("phase 2: a bulk save notifies once, at the end, and says how many", func
   T.eq(got, { "notify.bulk_saved_title#3" }, "one notification for the batch")
   T.eq(stub.state.bulk_result.action, "download-done")
   T.eq(stub.state.bulk_result.count, 3)
+end)
+
+T.test("phase 2: Ctrl+A is not captured, so text fields keep select-all", function()
+  local text = stub.pluginFiles["plugin.toml"]
+  T.eq(string.find(text, '"ctrl+a"', 1, true), nil)
 end)
