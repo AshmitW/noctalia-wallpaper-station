@@ -144,6 +144,11 @@ function M.selectionPane(model, opts)
       ui.button({ key = "sel-clear", text = tr("bulk.clear"), controlSize = "sm", variant = "ghost", onClick = opts.onClear }),
     }),
   }
+  -- The result of the last bulk action sits under the title, where it is always in view.
+  if opts.result then
+    table.insert(children, ui.label({ key = "bulk-result", text = opts.result.text, fontSize = theme.font.small,
+      color = opts.result.error and theme.colors.error or theme.colors.muted, maxLines = 3 }))
+  end
   -- Up to six thumbnails, three to a row.
   local thumbs, rowCells = {}, {}
   local tw = math.floor((inner - 8) / 3)
@@ -182,10 +187,6 @@ function M.selectionPane(model, opts)
     table.insert(children, ui.separator({}))
     table.insert(children, ui.button({ key = "sel-all", text = util.trn("bulk.select_all", model.total, { count = util.formatCount(model.total) }), glyph = "select-all",
       controlSize = "sm", variant = "ghost", contentAlign = "start", onClick = opts.onSelectAll }))
-  end
-  if opts.result then
-    table.insert(children, ui.label({ key = "bulk-result", text = opts.result.text, fontSize = theme.font.small,
-      color = opts.result.error and theme.colors.error or theme.colors.muted, maxLines = 3 }))
   end
   table.insert(children, ui.label({ text = tr("bulk.hint"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 4 }))
   return ui.column({ key = "preview-pane", width = width }, {

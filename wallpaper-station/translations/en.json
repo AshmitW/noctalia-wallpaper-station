@@ -306,7 +306,7 @@
     },
     "monitor_names": {
       "label": "Monitor names",
-      "description": "Fixed names for monitors, one per line as CONNECTOR=Name (for example DP-6=Desk). Without them, names follow position (Left, Right, Monitor 2) and change when a monitor is added or moved. Commands accept these names as well as connector names. Default: none."
+      "description": "Fixed names for monitors, each entry as CONNECTOR=Name (for example DP-6=Desk). Without them, names follow position (Left, Right, Monitor 2) and change when a monitor is added or moved. Commands accept these names as well as connector names. Default: none."
     }
   },
   "action": {

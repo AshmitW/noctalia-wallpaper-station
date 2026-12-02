@@ -314,3 +314,23 @@ T.test("phase 2: select all on a fully loaded view offers only the actions that 
   T.ok(stub.byKey(stub.lastTree, "bulk-favorite-remove") ~= nil, table.concat(keys, ","))
   T.eq(stub.byKey(stub.lastTree, "bulk-favorite-add"), nil, "all four are favorites already")
 end)
+
+T.test("the bulk result sits under the selection title, before the actions", function()
+  local _, grid = boot(3)
+  local preview = T.plugin("lib/ui/preview.luau")
+  local modelLib = T.plugin("lib/ui/model.luau")
+  local model = modelLib.new("test", function() end)
+  local pane = preview.selectionPane(model, {
+    width = 260, count = 2, cards = {}, onAction = function() end, onClear = function() end,
+    actions = { { id = "favorite-add", glyph = "heart" }, { id = "trash", glyph = "trash" } },
+    result = { text = "Couldn't move 2 of 2", error = true },
+  })
+  local order = {}
+  for _, n in ipairs(stub.find(pane, function(x)
+    return x.props and (x.props.key == "bulk-result" or x.props.key == "bulk-favorite-add" or x.props.key == "sel-clear")
+  end)) do
+    table.insert(order, n.props.key)
+  end
+  T.eq(order, { "sel-clear", "bulk-result", "bulk-favorite-add" })
+  T.ok(grid ~= nil)
+end)
