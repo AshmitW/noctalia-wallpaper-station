@@ -659,7 +659,6 @@
     "no_custom_body": "Custom brings back the source switches you set by hand before choosing a preset; none were saved.",
     "search_added_title": "Search added to rotation",
     "search_exists_title": "This search is already in rotation",
-    "ipc_error_title": "Wallpaper Station did not understand the command",
     "keep_local_title": "Already in your library",
     "already_kept_title": "Already saved",
     "need_save_folder": "Set a save folder in the plugin settings first.",
@@ -680,7 +679,6 @@
     "restored_body": "Noctalia draws the wallpaper on every monitor again; awww is stopped.",
     "collection_added_title": "Collection added to rotation",
     "collection_exists_title": "This collection is already in rotation",
-    "no_such_monitor_title": "No such monitor",
     "no_such_monitor": "There is no monitor called \"{name}\". Monitors: {monitors}.",
     "converting_title": "Converting to GIF",
     "preparing_title": "Preparing the next wallpaper",
@@ -784,5 +782,27 @@
   },
   "identify": {
     "hint": "Names follow position and can change when a monitor is added. Give fixed names under Monitor names in the plugin settings."
+  },
+  "ipc": {
+    "title": "Wallpaper Station",
+    "no_args": "\"{verb}\" takes nothing after it.",
+    "one_monitor": "\"{verb}\" takes one monitor name at most, for example \"left\" or \"DP-6\".",
+    "bad_monitor": "That is not a monitor name. Use a name such as \"left\" or a connector such as \"DP-6\".",
+    "need_target": "Give a picture: a full path, a path starting with ~/, or wallhaven:<id>.",
+    "bad_wallhaven_id": "\"{id}\" is not a Wallhaven id.",
+    "bad_path": "That path is not valid.",
+    "need_full_path": "\"{path}\" is not a full path. Use a full path, a path starting with ~/, or wallhaven:<id>.",
+    "usage_open": "Use: open [grid|deck|strip|gallery] [tab].",
+    "unknown_layout": "Unknown layout \"{name}\". Use grid, deck, strip or gallery.",
+    "unknown_tab": "Unknown tab \"{name}\". Use local, wallhaven, favorites, picks, history, hidden, rotation or status.",
+    "usage_preset": "Use: preset local, wallhaven, mixed or custom.",
+    "unknown_preset": "Unknown preset \"{name}\". Use local, wallhaven, mixed or custom.",
+    "usage_apply": "Use: apply <path or wallhaven:id> [monitor].",
+    "usage_convert": "Use: convert <video file> [start].",
+    "convert_file": "convert takes a video file, not a Wallhaven id.",
+    "usage_unhide": "Use: unhide <path, wallhaven:id or all>.",
+    "unknown_cache": "Unknown cache \"{name}\". Use {names}, or nothing for all.",
+    "no_verb": "No command given.",
+    "unknown_verb": "Unknown command \"{verb}\". The README lists every command."
   }
 }

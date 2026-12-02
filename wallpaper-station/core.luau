@@ -537,7 +537,7 @@ local function runParsed(parsed)
       for _, o in ipairs(outputsList()) do
         table.insert(names, o.label and o.label ~= o.name and (o.label .. " (" .. o.name .. ")") or o.name)
       end
-      core.notifyUsage(util.tr("notify.no_such_monitor_title"),
+      core.notifyUsage(util.tr("ipc.title"),
         util.tr("notify.no_such_monitor", { name = args.output, monitors = table.concat(names, ", ") }))
       return
     end
@@ -557,7 +557,7 @@ function onIpc(event, payload)
   if parsed == nil then
     -- `noctalia msg` shows nothing of what a plugin answers, so a rejected command is
     -- reported where the user will see it.
-    core.notifyUsage(util.tr("notify.ipc_error_title"), tostring(err))
+    core.notifyUsage(util.tr("ipc.title"), tostring(err))
     return
   end
   runParsed(parsed)

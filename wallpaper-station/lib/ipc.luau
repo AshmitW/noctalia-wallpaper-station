@@ -1,5 +1,6 @@
 --!nonstrict
 local util = require("./util.luau")
+local tr = util.tr
 
 local M = {}
 
@@ -54,21 +55,24 @@ local function optionalOutput(tokens, index)
   end
   -- A connector or a monitor name ("left", "Monitor2"); the core resolves it.
   if type(out) ~= "string" or #out > 64 or string.find(out, "[%c/]") then
-    return false, "invalid output name"
+    return false, tr("ipc.bad_monitor")
   end
   return true, out
 end
 
+-- Errors are whole sentences for the notification, each naming what to type instead
+-- (report 12, T4). M.parse sets parsingVerb for the messages that name the command.
+local parsingVerb = ""
 local function noArgs(tokens)
   if #tokens > 0 then
-    return nil, "takes no arguments"
+    return nil, tr("ipc.no_args", { verb = parsingVerb })
   end
   return {}
 end
 
 local function outputOnly(tokens)
   if #tokens > 1 then
-    return nil, "takes at most one output"
+    return nil, tr("ipc.one_monitor", { verb = parsingVerb })
   end
   local ok, out = optionalOutput(tokens, 1)
   if not ok then
@@ -79,22 +83,22 @@ end
 
 function M.parseTarget(target)
   if type(target) ~= "string" or target == "" then
-    return nil, "missing target"
+    return nil, tr("ipc.need_target")
   end
   local id = string.match(target, "^wallhaven:(.+)$")
   if id ~= nil then
     if not util.isValidId(id) then
-      return nil, "invalid wallhaven id"
+      return nil, tr("ipc.bad_wallhaven_id", { id = id })
     end
     return { kind = "wallhaven", id = id }
   end
   if string.find(target, "\n", 1, true) then
-    return nil, "invalid path"
+    return nil, tr("ipc.bad_path")
   end
   if util.startsWith(target, "~/") or util.isAbsolute(target) then
     return { kind = "file", path = target }
   end
-  return nil, "path must be absolute, start with ~/ or be wallhaven:<id>"
+  return nil, tr("ipc.need_full_path", { path = target })
 end
 
 -- `noctalia msg` joins its arguments, so an unquoted path with spaces arrives as several
@@ -124,17 +128,17 @@ end
 M.verbs = {
   open = function(tokens)
     if #tokens > 2 then
-      return nil, "usage: open [layout] [tab]"
+      return nil, tr("ipc.usage_open")
     end
     local layout, tab = tokens[1], tokens[2]
     if layout ~= nil and not util.contains(M.LAYOUTS, layout) then
       if util.contains(M.TABS, layout) and tab == nil then
         return { layout = nil, tab = layout }
       end
-      return nil, "unknown layout"
+      return nil, tr("ipc.unknown_layout", { name = layout })
     end
     if tab ~= nil and not util.contains(M.TABS, tab) then
-      return nil, "unknown tab"
+      return nil, tr("ipc.unknown_tab", { name = tab })
     end
     return { layout = layout, tab = tab }
   end,
@@ -145,8 +149,11 @@ M.verbs = {
   resume = noArgs,
   ["toggle-pause"] = noArgs,
   preset = function(tokens)
-    if #tokens ~= 1 or not (util.contains(M.PRESETS, tokens[1]) or tokens[1] == "custom") then
-      return nil, "usage: preset local|wallhaven|mixed|custom"
+    if #tokens ~= 1 then
+      return nil, tr("ipc.usage_preset")
+    end
+    if not (util.contains(M.PRESETS, tokens[1]) or tokens[1] == "custom") then
+      return nil, tr("ipc.unknown_preset", { name = tokens[1] })
     end
     return { preset = tokens[1] }
   end,
@@ -158,7 +165,7 @@ M.verbs = {
   apply = function(tokens)
     tokens = joinPath(tokens, true)
     if #tokens < 1 or #tokens > 2 then
-      return nil, "usage: apply <path|wallhaven:id> [output]"
+      return nil, tr("ipc.usage_apply")
     end
     local target, err = M.parseTarget(tokens[1])
     if target == nil then
@@ -181,11 +188,11 @@ M.verbs = {
     end
     tokens = joinPath(tokens, false)
     if #tokens ~= 1 then
-      return nil, "usage: convert <file> [start]"
+      return nil, tr("ipc.usage_convert")
     end
     local target, err = M.parseTarget(tokens[1])
     if target == nil or target.kind ~= "file" then
-      return nil, err or "convert needs a file path"
+      return nil, err or tr("ipc.convert_file")
     end
     return { path = target.path, start = now or nil }
   end,
@@ -195,7 +202,7 @@ M.verbs = {
     end
     tokens = joinPath(tokens, false)
     if #tokens ~= 1 then
-      return nil, "usage: unhide <path|wallhaven:id|all>"
+      return nil, tr("ipc.usage_unhide")
     end
     return M.parseTarget(tokens[1])
   end,
@@ -210,7 +217,7 @@ M.verbs = {
     if #tokens == 1 and util.contains(cats, tokens[1]) then
       return { category = tokens[1] }
     end
-    return nil, "usage: clear-cache [" .. table.concat(cats, "|") .. "]"
+    return nil, tr("ipc.unknown_cache", { name = table.concat(tokens, " "), names = table.concat(cats, ", ") })
   end,
   ["save-cached"] = noArgs,
   selftest = noArgs,
@@ -219,15 +226,16 @@ M.verbs = {
 
 function M.parse(event, payload)
   if type(event) ~= "string" then
-    return nil, "missing verb"
+    return nil, tr("ipc.no_verb")
   end
   local parser = M.verbs[event]
   if parser == nil then
-    return nil, "unknown verb '" .. event .. "'"
+    return nil, tr("ipc.unknown_verb", { verb = event })
   end
+  parsingVerb = event
   local args, err = parser(M.tokenize(payload))
   if args == nil then
-    return nil, event .. ": " .. err
+    return nil, err
   end
   return { verb = event, args = args }
 end
