@@ -215,7 +215,12 @@ function M.build(core)
   end
   h.apply = function(args)
     if args.kind == "file" then
-      station.applyItem(core.localRef(util.expand(args.path)), args.output)
+      local path = util.expand(args.path)
+      if not noctalia.fileExists(path) then
+        core.notifyError(util.tr("notify.file_not_found_title"), tostring(args.path))
+        return
+      end
+      station.applyItem(core.localRef(path), args.output)
     elseif args.kind == "wallhaven" then
       core.applyRemote(args.id, args.output)
     end

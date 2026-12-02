@@ -647,6 +647,7 @@
     "already_kept_title": "Already saved",
     "need_save_folder": "Set a save folder in the plugin settings first.",
     "file_missing": "{name} no longer exists.",
+    "file_not_found_title": "File not found",
     "conflict_fixed_title": "Noctalia rotation is off",
     "conflict_fixed_body": "Wallpaper Station now rotates on its own. Turn it back on in Noctalia Settings → Wallpaper → Automation if you change your mind.",
     "favorited_title": "Added to favorites",
