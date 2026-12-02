@@ -303,6 +303,12 @@ function M.pane(model, c, opts)
     M.picture(c, imgW, imgH),
     ui.label({ text = c.name or "", fontSize = theme.font.title, fontWeight = "bold", maxLines = 2 }),
   }
+  -- The result of an action on several pictures, or of Move to Trash, first so the pane's
+  -- scroll never hides it.
+  if opts.notice then
+    table.insert(children, 1, ui.label({ key = "bulk-result", text = opts.notice.text, fontSize = theme.font.small,
+      color = opts.notice.error and theme.colors.error or theme.colors.text, maxLines = 3, maxWidth = imgW }))
+  end
   if c.width and c.height then
     table.insert(children, row(tr("preview.resolution"), string.format("%dx%d", c.width, c.height)))
   end
@@ -348,11 +354,6 @@ function M.pane(model, c, opts)
   end
   table.insert(children, ui.separator({}))
   table.insert(children, ui.column({ gap = 2 }, buttons))
-  -- The result of an action on several pictures, or of Move to Trash (opts.notice).
-  if opts.notice then
-    table.insert(children, ui.label({ key = "bulk-result", text = opts.notice.text, fontSize = theme.font.small,
-      color = opts.notice.error and theme.colors.error or theme.colors.muted, maxLines = 3, maxWidth = imgW }))
-  end
   -- Per-monitor fit after the actions, so more monitors never push the actions down.
   table.insert(children, ui.separator({}))
   local outs = model.outputs()
