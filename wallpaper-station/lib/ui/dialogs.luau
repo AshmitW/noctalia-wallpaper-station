@@ -22,40 +22,102 @@ local function centered(node)
   return ui.column({ flexGrow = 1, align = "center", justify = "center" }, { node })
 end
 
+M.TOGGLE_CMD = "noctalia msg panel-toggle ashmitw/wallpaper-station:grid"
+-- What a missing tool costs, in a few words.
+local TOOL_EFFECT = { awww = "firstrun.no_awww", ffmpeg = "firstrun.no_ffmpeg", python3 = "firstrun.no_python", hyprctl = "firstrun.no_hyprctl" }
+
+local function step(n, title, children)
+  local body = { ui.label({ text = title, fontSize = theme.font.body, fontWeight = "bold", maxWidth = M.STEP_TEXT_W }) }
+  for _, c in ipairs(children) do
+    table.insert(body, c)
+  end
+  return ui.row({ key = "fr-step-" .. n, gap = 12, align = "start" }, {
+    ui.column({ width = 26, height = 26, radius = 13, fill = theme.accent(), align = "center", justify = "center" }, {
+      ui.label({ text = tostring(n), fontSize = theme.font.small, fontWeight = "bold", color = theme.onAccent() }),
+    }),
+    ui.column({ flexGrow = 1, gap = 4 }, body),
+  })
+end
+
+-- Labels inside a step sit in a row, which tree.fitText does not follow, so they get the
+-- step's text width themselves (card 680 - padding 36 - number 26 - gap 12).
+M.STEP_TEXT_W = 600
+
+local function muted(text)
+  return ui.label({ text = text, fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3, maxWidth = M.STEP_TEXT_W })
+end
+
+-- The welcome card: what was found, what rotates, rotation on or off, and how to open the
+-- panel next time. Shown until Get started.
 function M.firstRun(model)
+  local rotationView = require("./rotation_view.luau")
   local deps = model.data.deps or {}
   local found = deps.found or {}
-  local folders = noctalia.getConfig("library_folders") or {}
-  local tools = {}
-  for _, t in ipairs({ "awww", "ffmpeg", "python3", "hyprctl" }) do
-    table.insert(tools, (found[t] and "✓ " or "✗ ") .. t)
-  end
-  local wallDir = noctalia.wallpaperDirectory()
-  local presetRow = {}
   local st = model.status()
+  local folders = noctalia.getConfig("library_folders") or {}
+  local count = st.libraryCount or 0
+  local picturesText
+  if count > 0 then
+    picturesText = util.trn("firstrun.found", count, { count = util.formatCount(count) })
+  elseif st.scanning then
+    picturesText = tr("firstrun.looking")
+  elseif #folders > 0 and noctalia.fileInfo(util.expand(folders[1])) == nil then
+    picturesText = tr("firstrun.folder_missing", { folder = folders[1] })
+  else
+    picturesText = tr("firstrun.none_found")
+  end
+  local presetRow = {}
   for _, p in ipairs({ "local", "wallhaven", "mixed" }) do
     table.insert(presetRow, toolbar.chip(tr("preset." .. p), st.preset == p, function()
       model.send("preset", { preset = p })
-    end, { key = "fr-" .. p }))
+    end, { key = "fr-" .. p, tooltip = tr("rotation.preset_tip." .. p) }))
+  end
+  local tools = {}
+  for _, t in ipairs({ "awww", "ffmpeg", "python3", "hyprctl" }) do
+    if found[t] then
+      table.insert(tools, "✓ " .. t)
+    else
+      table.insert(tools, "✗ " .. t .. " (" .. tr(TOOL_EFFECT[t]) .. ")")
+    end
   end
   return centered(card({
     ui.label({ text = tr("firstrun.title"), fontSize = theme.font.big, fontWeight = "bold" }),
-    ui.label({ text = tr("firstrun.body"), color = theme.colors.muted, maxLines = 4 }),
-    ui.label({ text = tr("firstrun.folders", { folders = table.concat(folders, ", ") }), fontSize = theme.font.small, maxLines = 3 }),
-    wallDir and ui.label({ text = tr("firstrun.noctalia_dir", { dir = wallDir }), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 2 }) or ui.spacer({ height = 0 }),
-    ui.label({ text = tr("firstrun.tools", { tools = table.concat(tools, "   ") }), fontSize = theme.font.small }),
-    ui.label({ text = tr("firstrun.key"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }),
-    ui.row({ gap = 6, align = "center" }, presetRow),
+    step(1, tr("firstrun.step_pictures"), {
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = table.concat(folders, ", ") .. "  ·  " .. picturesText, fontSize = theme.font.small, flexGrow = 1, maxLines = 2, maxWidth = M.STEP_TEXT_W - 140 }),
+        ui.button({ key = "fr-folder", text = tr("firstrun.change_folder"), controlSize = "sm", variant = "outline", onClick = function()
+          nav.openSettings(nil, "library_folders")
+        end }),
+      }),
+    }),
+    step(2, tr("firstrun.step_what"), {
+      ui.row({ gap = 6, align = "center" }, presetRow),
+      muted(tr("rotation.explain")),
+    }),
+    step(3, tr("firstrun.step_rotation"), {
+      ui.row({ gap = 8, align = "center" }, rotationView.controls(model)),
+      muted(tr("firstrun.rotation_note")),
+    }),
+    step(4, tr("firstrun.step_open"), {
+      muted(tr("firstrun.open_how")),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.label({ text = M.TOGGLE_CMD, fontSize = theme.font.small, flexGrow = 1, maxLines = 1 }),
+        ui.button({ key = "fr-copy", text = tr("firstrun.copy"), glyph = "copy", controlSize = "sm", variant = "ghost", onClick = function()
+          noctalia.copyToClipboard(M.TOGGLE_CMD, "text/plain")
+        end }),
+      }),
+    }),
+    muted(tr("firstrun.tools", { tools = table.concat(tools, "   ") })),
     ui.row({ gap = 8 }, {
-      ui.button({ key = "b-dialogs-1", text = tr("action.open_settings"), glyph = "settings", variant = "outline", onClick = function()
-        noctalia.openSettings()
+      ui.button({ key = "b-dialogs-1", text = tr("firstrun.all_settings"), glyph = "settings", variant = "outline", onClick = function()
+        nav.openSettings("general")
       end }),
       ui.spacer({ flexGrow = 1 }),
       ui.button({ key = "b-dialogs-2", text = tr("firstrun.done"), variant = "primary", onClick = function()
         model.send("first-run-done", {})
       end }),
     }),
-  }))
+  }, 680))
 end
 
 -- state: { name } owned by the layout; onClose() hides the dialog.

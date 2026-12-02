@@ -276,3 +276,33 @@ T.test("the interval control writes at once and keeps other staged settings", fu
   stub.flush()
   T.eq(configSets(), { { configWrite.PATH, "{ card_size = 250, interval_minutes = 5 }" } })
 end)
+
+T.test("the first start says once how to open the plugin, with an Open button", function()
+  stub.commands = { find = true }
+  local coreEnv = T.entry("core.luau")
+  local sent = stub.calls("notify")
+  T.eq(#sent, 1)
+  T.eq(sent[1].a, "firstrun.notice_title")
+  T.eq(sent[1].c.onAction, "onReadyNoticeAction")
+  coreEnv.onReadyNoticeAction("open", nil)
+  T.ok(#stub.calls("togglePanel") == 1, "Open opens the panel")
+  coreEnv.wallpaperStation.state.flush()
+  T.entry("core.luau")
+  T.eq(#stub.calls("notify"), 1, "not again on the next start")
+end)
+
+T.test("the welcome card walks through folder, presets, rotation and how to open it", function()
+  stub.commands = { find = true }
+  local coreEnv = T.entry("core.luau")
+  coreEnv.wallpaperStation.publishStatus()
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  grid.onOpen(nil)
+  for n = 1, 4 do
+    T.ok(stub.byKey(stub.lastTree, "fr-step-" .. n) ~= nil, "step " .. n)
+  end
+  T.ok(stub.byKey(stub.lastTree, "rot-enabled") ~= nil, "the rotation switch is right there")
+  stub.byKey(stub.lastTree, "fr-copy").props.onClick()
+  T.eq(stub.calls("copyToClipboard")[1].a, "noctalia msg panel-toggle ashmitw/wallpaper-station:grid")
+  stub.byKey(stub.lastTree, "fr-folder").props.onClick()
+  T.ok(stub.byKey(stub.lastTree, "set-library_folders") ~= nil, "Change folder opens Settings at the folders")
+end)

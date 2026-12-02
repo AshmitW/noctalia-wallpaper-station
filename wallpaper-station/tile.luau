@@ -9,8 +9,8 @@ local enabled = false
 local FLASH_MS = 3000
 local lastPreset, flashUntil = nil, 0
 
--- Always clickable: with rotation off, left click opens the Rotation screen (whose banner
--- links to the setting) and right click still cycles the preset.
+-- Always clickable: with rotation off, left click opens the Rotation screen (which has the
+-- rotation switch) and right click still cycles the preset.
 local function render()
   local st = noctalia.state.get("status") or {}
   enabled = st.enabled == true

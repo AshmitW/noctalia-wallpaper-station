@@ -982,5 +982,21 @@ core.publishStatus()
 -- Noctalia's state store outlives the plugin; overwrite a queue left by an earlier run.
 station.publishQueue()
 
+-- The first start ever: enabling a plugin gives no hint of where it went, so say how to
+-- open it, once, with a button that does.
+function onReadyNoticeAction(id)
+  if id == "open" or id == "default" then
+    core.run({ verb = "open", args = { layout = "grid" } })
+  end
+end
+if not core.disabled and state.data.ui.firstRunDone ~= true and state.data.ui.readyNoticeShown ~= true then
+  state.data.ui.readyNoticeShown = true
+  state.markDirty()
+  noctalia.notify(util.tr("firstrun.notice_title"), util.tr("firstrun.notice_body"), {
+    actions = { { id = "open", label = util.tr("firstrun.notice_open") }, { id = "later", label = util.tr("firstrun.notice_later") } },
+    onAction = "onReadyNoticeAction",
+  })
+end
+
 -- Exposed for tests; the host ignores extra globals.
 wallpaperStation = core
