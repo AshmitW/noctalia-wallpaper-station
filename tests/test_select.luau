@@ -294,3 +294,23 @@ T.test("phase 2: Ctrl+A is not captured, so text fields keep select-all", functi
   local text = stub.pluginFiles["plugin.toml"]
   T.eq(string.find(text, '"ctrl+a"', 1, true), nil)
 end)
+
+T.test("phase 2: select all on a fully loaded view offers only the actions that apply", function()
+  local core, grid = boot(4)
+  core.state.data.favorites[path(1)] = true
+  core.state.data.favorites[path(2)] = true
+  core.state.data.favorites[path(3)] = true
+  core.state.data.favorites[path(4)] = true
+  core.views.invalidate()
+  core.views.republishAll()
+  settle(core)
+  grid.update()
+  stub.flush()
+  grid.onKey("a", true)
+  local keys = {}
+  for _, n in ipairs(stub.find(stub.lastTree, function(n) return type(n.props.key) == "string" and string.sub(n.props.key, 1, 5) == "bulk-" end)) do
+    table.insert(keys, n.props.key)
+  end
+  T.ok(stub.byKey(stub.lastTree, "bulk-favorite-remove") ~= nil, table.concat(keys, ","))
+  T.eq(stub.byKey(stub.lastTree, "bulk-favorite-add"), nil, "all four are favorites already")
+end)

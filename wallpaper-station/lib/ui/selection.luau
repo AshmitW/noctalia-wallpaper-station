@@ -136,7 +136,12 @@ function M.actions(sel, cards, total, tab, features)
     anyLocal = anyLocal or c.kind == "local"
     anyRemote = anyRemote or (c.kind == "wallhaven" and c.savedPath == nil)
   end
-  if sel.all then
+  -- With every card of the view loaded, their states are known; otherwise offer both forms.
+  local allLoaded = true
+  for i = 1, total or 0 do
+    allLoaded = allLoaded and cards[i] ~= nil
+  end
+  if sel.all and not allLoaded then
     anyFav, anyNotFav, anyPick, anyNotPick = true, true, true, true
     anyLocal = anyLocal or tab ~= "wallhaven"
     anyRemote = anyRemote or tab == "wallhaven"
