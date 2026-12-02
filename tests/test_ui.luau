@@ -2198,7 +2198,7 @@ T.test("T2: no slider inside the Rotation screen's scroll area; weights step wit
     { 55, 45, 5, 1, 100, 50, 45 })
 end)
 
-T.test("T3: Convert waits for a readable video, old jobs stay with their video, job actions share the button row", function()
+T.test("T3: Convert waits for a readable video, old jobs stay with their video, each job has its actions", function()
   local core, grid = bootBoth(3, {})
   stub.commands.ffmpeg = true
   core.state.data.ui.firstRunDone = true
@@ -2229,10 +2229,10 @@ T.test("T3: Convert waits for a readable video, old jobs stay with their video, 
   noctalia.state.set("convert_jobs", { { id = "j1", kind = "convert", label = "clip.gif", state = "done", progress = 1, output = out, input = clip } })
   refresh()
   T.ok((convertButton().props.opacity or 1) == 1, "enabled once read")
-  local row = stub.find(stub.lastTree, function(n)
-    return n.type == "row" and stub.byKey(n, "b-media_view-4") ~= nil and #n.children <= 6
-  end)[1]
-  T.ok(row ~= nil and stub.byKey(row, "job-apply-j1") ~= nil and stub.byKey(row, "job-show-j1") ~= nil, "Show in folder and Apply beside Close and Convert")
+  -- G3: each finished job has its own actions on its own row, no extra row below it.
+  local row = stub.byKey(stub.lastTree, "job-j1")
+  T.ok(row ~= nil and stub.byKey(row, "job-apply-j1") ~= nil and stub.byKey(row, "job-show-j1") ~= nil, "Show in folder and Apply on the job's row")
+  T.eq(stub.byKey(row, "job-apply-j1").props.tooltip, "convert.apply_file{name=clip.gif}", "naming the file")
   -- Another video in the field: the finished row of clip.mp4 goes.
   local other = "/home/test/Videos/other.mp4"
   stub.fs[other] = { content = "v" }
@@ -2591,4 +2591,31 @@ T.test("F1: finished candidate lists publish the status at once", function()
   core.station.onCandidatesReady()
   core.markDirty = real
   T.ok(marks > 0, "the new counts are published")
+end)
+
+T.test("G3: two finished jobs each have their own Show in folder and Apply", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  local clip = "/home/test/Videos/long.mp4"
+  stub.fs[clip] = { content = "v" }
+  core.run({ verb = "convert", args = { path = clip } })
+  local dir = "/home/test/Pictures/Wallpapers/GIFs/"
+  noctalia.state.set("convert_jobs", {
+    { id = "a", kind = "convert", label = "long.gif", state = "done", progress = 1, output = dir .. "long.gif", input = clip },
+    { id = "b", kind = "convert", label = "long-2.gif", state = "done", progress = 1, output = dir .. "long-2.gif", input = clip },
+  })
+  stub.flush()
+  grid.update()
+  for _, id in ipairs({ "a", "b" }) do
+    local row = stub.byKey(stub.lastTree, "job-" .. id)
+    T.ok(stub.byKey(row, "job-apply-" .. id) ~= nil, id .. ": Apply on its row")
+  end
+  stub.fs[dir .. "long.gif"] = { content = "gif" }
+  stub.byKey(stub.lastTree, "job-apply-a").props.onClick()
+  stub.flush()
+  T.eq(stub.state.cmd.args.card.path, dir .. "long.gif", "the first row applies the first GIF")
 end)

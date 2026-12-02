@@ -722,6 +722,8 @@
     "no_info": "Pick a video to see its size, frame rate and length.",
     "pick_first": "Pick a video first to see the estimate.",
     "need_read": "Read the video first (Enter or Read file).",
+    "show_file": "Show {name} in its folder",
+    "apply_file": "Apply {name}",
     "probe_failed": "Could not read this file.",
     "start": "Start {s} s",
     "length": "Length {s} s",

@@ -234,7 +234,6 @@ function M.converter(model, view, onClose)
   -- Jobs for the video in the field; a running one for another video stays listed, with
   -- its source (report 12, T3: an old finished row stayed under a new path).
   local current = util.expand(util.trim(c.path or ""))
-  local actions = {}
   for _, j in ipairs(model.data.convert_jobs or {}) do
     local mine = j.input == nil or j.input == current
     if j.kind == "convert" and (mine or j.state == "running") then
@@ -243,27 +242,36 @@ function M.converter(model, view, onClose)
         label = util.basename(j.input) .. " → " .. label
       end
       -- The job name in the form's label column, so the progress bar starts where the
-      -- controls above do.
-      table.insert(children, ui.row({ key = "job-" .. j.id, gap = 12, align = "center" }, {
+      -- controls above do. A finished GIF has its own Show in folder and Apply on its row,
+      -- so with several it is clear which they act on (round 20, G3).
+      local tail = { ui.spacer({ width = 1 }) }
+      if j.state == "running" then
+        tail = { ui.button({ key = "b-media_view-2", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.stop"), onClick = function()
+          model.send("convert-cancel", { id = j.id })
+        end }) }
+      elseif j.state == "done" and type(j.output) == "string" and j.output ~= "" then
+        local ref = { id = j.output, kind = "local", path = j.output, gif = true }
+        local name = util.basename(j.output)
+        tail = {
+          ui.button({ key = "job-show-" .. j.id, glyph = "folder", controlSize = "sm", variant = "ghost",
+            tooltip = tr("convert.show_file", { name = name }), onClick = function()
+              model.reveal(ref)
+            end }),
+          ui.button({ key = "job-apply-" .. j.id, glyph = "check", controlSize = "sm", variant = "outline",
+            tooltip = tr("convert.apply_file", { name = name }), onClick = function()
+              model.apply(ref, nil)
+            end }),
+        }
+      end
+      local cells = {
         uiTree.cell(M.LABEL_COL, { text = label, maxLines = 1, fontSize = theme.font.small }),
         ui.progress({ progress = j.progress or 0, flexGrow = 1, height = 6 }),
         uiTree.cell(80, { text = tr("job." .. tostring(j.state)), fontSize = theme.font.small, color = j.state == "failed" and theme.colors.error or theme.colors.muted }),
-        (j.state == "running") and ui.button({ key = "b-media_view-2", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.stop"), onClick = function()
-          model.send("convert-cancel", { id = j.id })
-        end }) or ui.spacer({ width = 1 }),
-      }))
-      -- A finished GIF can be used right here (report 11, S22), from the button row.
-      if j.state == "done" and type(j.output) == "string" and j.output ~= "" then
-        local ref = { id = j.output, kind = "local", path = j.output, gif = true }
-        actions = {
-          ui.button({ key = "job-show-" .. j.id, text = tr("action.show_in_folder"), glyph = "folder", controlSize = "sm", variant = "ghost", onClick = function()
-            model.reveal(ref)
-          end }),
-          ui.button({ key = "job-apply-" .. j.id, text = tr("action.apply"), glyph = "check", controlSize = "sm", variant = "outline", onClick = function()
-            model.apply(ref, nil)
-          end }),
-        }
+      }
+      for _, b in ipairs(tail) do
+        table.insert(cells, b)
       end
+      table.insert(children, ui.row({ key = "job-" .. j.id, gap = 12, align = "center" }, cells))
     end
   end
   -- Convert only once the video was read: an unreadable path cannot be converted.
@@ -276,11 +284,7 @@ function M.converter(model, view, onClose)
   elseif info == nil then
     why = tr("convert.need_read")
   end
-  local buttons = {}
-  for _, b in ipairs(actions) do
-    table.insert(buttons, b)
-  end
-  table.insert(buttons, ui.spacer({ flexGrow = 1 }))
+  local buttons = { ui.spacer({ flexGrow = 1 }) }
   table.insert(buttons, ui.button({ key = "b-media_view-3", text = tr("action.close"), variant = "ghost", onClick = onClose }))
   table.insert(buttons, ui.button(uiTree.blocked({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", variant = "primary",
     onClick = function()
