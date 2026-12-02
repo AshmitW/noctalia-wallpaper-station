@@ -242,8 +242,10 @@ function M.converter(model, view, onClose)
       if not mine and j.input then
         label = util.basename(j.input) .. " → " .. label
       end
-      table.insert(children, ui.row({ key = "job-" .. j.id, gap = 8, align = "center" }, {
-        uiTree.cell(260, { text = label, maxLines = 1, fontSize = theme.font.small }),
+      -- The job name in the form's label column, so the progress bar starts where the
+      -- controls above do.
+      table.insert(children, ui.row({ key = "job-" .. j.id, gap = 12, align = "center" }, {
+        uiTree.cell(M.LABEL_COL, { text = label, maxLines = 1, fontSize = theme.font.small }),
         ui.progress({ progress = j.progress or 0, flexGrow = 1, height = 6 }),
         uiTree.cell(80, { text = tr("job." .. tostring(j.state)), fontSize = theme.font.small, color = j.state == "failed" and theme.colors.error or theme.colors.muted }),
         (j.state == "running") and ui.button({ key = "b-media_view-2", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.stop"), onClick = function()

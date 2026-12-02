@@ -2460,3 +2460,21 @@ T.test("sweep: Up next state labels sit in one fixed column", function()
     T.eq(w, 110)
   end
 end)
+
+T.test("sweep: a converter job row's progress starts where the form's controls do", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  local clip = "/home/test/Videos/clip.mp4"
+  stub.fs[clip] = { content = "v" }
+  core.run({ verb = "convert", args = { path = clip } })
+  noctalia.state.set("convert_jobs", { { id = "j1", kind = "convert", label = "clip.gif", state = "running", progress = 0.5, input = clip } })
+  stub.flush()
+  grid.update()
+  local media = T.plugin("lib/ui/media_view.luau")
+  local row = stub.byKey(stub.lastTree, "job-j1")
+  T.eq({ row.children[1].props.width, row.props.gap }, { media.LABEL_COL, 12 })
+end)
