@@ -3,6 +3,7 @@ local theme = require("./theme.luau")
 local toolbar = require("./toolbar.luau")
 local util = require("../util.luau")
 local uiTree = require("./tree.luau")
+local nav = require("./nav.luau")
 local sources = require("../sources.luau")
 
 local M = {}
@@ -78,7 +79,7 @@ function M.sourceRow(model, src, counts)
   elseif src.fromSettings then
     table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "settings", variant = "ghost", controlSize = "sm",
       tooltip = tr("rotation.folder_in_settings"), onClick = function()
-        noctalia.openSettings()
+        nav.openSettings(nil, "library_folders")
       end }))
   elseif M.confirmRemove == src.id then
     -- Removing loses the source's settings, so it takes a second click.
@@ -104,8 +105,8 @@ function M.sourceRow(model, src, counts)
       model.send("source-update", { id = src.id, enabled = v == "true" })
     end }),
     ui.glyph({ name = KIND_GLYPH[src.kind] or "photo", size = 16, color = theme.colors.muted }),
-    ui.column({ flexGrow = 1, gap = 2 }, {
-      ui.label({ text = sourceLabel(src), maxLines = 1, fontSize = theme.font.body }),
+    ui.column({ flexGrow = 1, gap = 2, tooltip = src.kind == "picks" and tr("rotation.picks_tip") or nil }, {
+      ui.label({ text = src.kind == "picks" and tr("tab.picks") or sourceLabel(src), maxLines = 1, fontSize = theme.font.body }),
       ui.label({
         text = (fetching and tr("rotation.fetching") or (scanning and tr("rotation.scanning")) or (count ~= nil and util.trn("rotation.items", count) or "")) .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
         fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
@@ -114,7 +115,7 @@ function M.sourceRow(model, src, counts)
     -- Minus and plus instead of a slider: the page scrolls under the pointer, and a slider
     -- there took the wheel and changed the weight (report 12, T2). Usable while the source
     -- is off too, so its share can be set before switching it on.
-    ui.row({ key = "w-" .. src.id, width = M.WEIGHT_COL, gap = 4, align = "center" }, {
+    ui.row({ key = "w-" .. src.id, width = M.WEIGHT_COL, gap = 4, align = "center", tooltip = tr("rotation.weight_tip") }, {
       ui.button({ key = "w-down-" .. src.id, glyph = "minus", controlSize = "sm", variant = "ghost", tooltip = tr("rotation.weight_down"),
         enabled = (src.weight or 50) > M.WEIGHT_MIN,
         onClick = function()
@@ -174,15 +175,138 @@ function M.queueList(model)
   return rows
 end
 
+-- Interval choices in minutes; a value set elsewhere is listed too.
+M.INTERVALS = { 1, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440 }
+
+function M.intervalLabel(minutes)
+  minutes = math.floor(tonumber(minutes) or 10)
+  if minutes >= 1440 and minutes % 1440 == 0 then
+    return util.trn("rotation.interval_days", minutes // 1440, { n = minutes // 1440 })
+  elseif minutes >= 60 and minutes % 60 == 0 then
+    return tr("rotation.interval_hours", { n = minutes // 60 })
+  end
+  return tr("rotation.interval_minutes", { n = minutes })
+end
+
+-- Values written from this screen that the panel has not seen come back yet: the controls
+-- show them while the write and Noctalia's reload run (the panel closes and reopens).
+M.pending = {}
+
+local function setting(key)
+  if M.pending[key] ~= nil then
+    return M.pending[key]
+  end
+  return noctalia.getConfig(key)
+end
+
+local function write(key, value)
+  M.pending[key] = value
+  if nav.saveSettings then
+    nav.saveSettings({ [key] = value }, "rotation")
+  end
+  M.rerender()
+end
+
+-- Rotation switch, interval and scope: the settings people change most, written at once.
+function M.controls(model)
+  local on = setting("rotation_enabled") == true
+  local interval = math.floor(tonumber(setting("interval_minutes")) or 10)
+  local values, labels, chosen = {}, {}, 1
+  for _, m in ipairs(M.INTERVALS) do
+    table.insert(values, m)
+  end
+  if not util.contains(values, interval) then
+    table.insert(values, interval)
+    table.sort(values)
+  end
+  for i, m in ipairs(values) do
+    labels[i] = M.intervalLabel(m)
+    if m == interval then
+      chosen = i
+    end
+  end
+  local row = {
+    ui.toggle({ key = "rot-enabled", checked = on, onChange = function(v)
+      write("rotation_enabled", v == "true")
+    end }),
+    ui.label({ text = on and tr("rotation.on") or tr("rotation.off"), fontSize = theme.font.body, fontWeight = "bold" }),
+    ui.label({ text = tr("rotation.every"), fontSize = theme.font.body, color = theme.colors.muted }),
+    ui.select({ key = "rot-interval", options = labels, selectedIndex = chosen - 1, controlSize = "sm", width = 110,
+      onChange = function(i)
+        local m = values[(tonumber(i) or 0) + 1]
+        if m and m ~= interval then
+          write("interval_minutes", m)
+        end
+      end }),
+  }
+  -- Scope only means something with more than one monitor.
+  if model.multiMonitor() then
+    local scopes = { "all", "per-monitor" }
+    local scope = setting("scope")
+    table.insert(row, ui.select({ key = "rot-scope", controlSize = "sm", width = 150,
+      options = { tr("settings.scope.options.all"), tr("settings.scope.options.per-monitor") },
+      selectedIndex = (util.indexOf(scopes, scope) or 1) - 1,
+      onChange = function(i)
+        local v = scopes[(tonumber(i) or 0) + 1]
+        if v and v ~= scope then
+          write("scope", v)
+        end
+      end }))
+  end
+  return row
+end
+
+local PRESET_TIPS = { ["local"] = "rotation.preset_tip.local", wallhaven = "rotation.preset_tip.wallhaven",
+  mixed = "rotation.preset_tip.mixed", picks = "rotation.preset_tip.picks", custom = "rotation.preset_tip.custom" }
+
+local function infoRow(key, glyph, text, buttons, isError)
+  local children = {
+    ui.glyph({ name = glyph, size = 16, color = isError and theme.colors.error or theme.colors.muted }),
+    ui.label({ text = text, color = isError and theme.colors.error or theme.colors.text, flexGrow = 1, fontSize = theme.font.body, maxLines = 3 }),
+  }
+  for _, b in ipairs(buttons or {}) do
+    table.insert(children, b)
+  end
+  return ui.row({ key = key, gap = 10, align = "center", padding = 10, radius = theme.radius(8), fill = theme.colors.raised,
+    border = isError and theme.colors.error or theme.colors.line, borderWidth = 1 }, children)
+end
+
 -- local UI state lives in `view` (owned by the layout): addFolderText, showCollections.
 function M.render(model, view)
   M.rerender = view.rerender or function() end
   local st = model.status()
-  local presets = {}
-  for _, p in ipairs({ "local", "wallhaven", "mixed" }) do
+  -- A write the panel now sees has landed.
+  for k, v in pairs(M.pending) do
+    if noctalia.getConfig(k) == v then
+      M.pending[k] = nil
+    end
+  end
+
+  local controls = M.controls(model)
+  table.insert(controls, ui.spacer({ flexGrow = 1 }))
+  table.insert(controls, ui.button(uiTree.blocked({ key = "rot-pause", text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
+    controlSize = "sm", variant = "outline", onClick = function()
+      model.send("toggle-pause", {})
+    end }, st.enabled == false and tr("rotation.off_hint") or nil)))
+  table.insert(controls, ui.button(uiTree.blocked({ key = "rot-prev", text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline",
+    onClick = function()
+      model.send("prev", {})
+    end }, st.canPrev == false and tr("notify.no_prev_body") or nil, tr("notify.no_prev_title"))))
+  table.insert(controls, ui.button({ key = "b-rotation_view-2", text = tr("action.next"), glyph = "player-skip-forward", controlSize = "sm", variant = "primary", onClick = function()
+    model.send("next", {})
+  end }))
+
+  local presets = { ui.label({ text = tr("rotation.what_rotates"), fontSize = theme.font.body, color = theme.colors.muted }) }
+  local picksCount = (st.sourceCounts or {}).picks or 0
+  local names = { "local", "wallhaven", "mixed" }
+  -- Picks only is offered once there is something to pick from.
+  if picksCount > 0 or st.preset == "picks" then
+    table.insert(names, "picks")
+  end
+  for _, p in ipairs(names) do
     table.insert(presets, toolbar.chip(tr("preset." .. p), st.preset == p, function()
       model.send("preset", { preset = p })
-    end, { key = "preset-" .. p }))
+    end, { key = "preset-" .. p, tooltip = tr(PRESET_TIPS[p]) }))
   end
   -- Custom is the hand-set state: shown while active, or after a preset replaced it, when a
   -- click brings the hand-set switches and weights back.
@@ -191,41 +315,29 @@ function M.render(model, view)
       if st.preset ~= "custom" then
         model.send("preset", { preset = "custom" })
       end
-    end, { key = "preset-custom", tooltip = st.preset ~= "custom" and tr("rotation.restore_custom") or nil }))
+    end, { key = "preset-custom", tooltip = st.preset ~= "custom" and tr("rotation.restore_custom") or tr(PRESET_TIPS.custom) }))
   end
-  table.insert(presets, ui.spacer({ flexGrow = 1 }))
-  table.insert(presets, ui.button(uiTree.blocked({ key = "rot-pause", text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
-    controlSize = "sm", variant = "outline", onClick = function()
-      model.send("toggle-pause", {})
-    end }, st.enabled == false and tr("rotation.disabled_hint") or nil)))
-  table.insert(presets, ui.button(uiTree.blocked({ key = "rot-prev", text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline",
-    onClick = function()
-      model.send("prev", {})
-    end }, st.canPrev == false and tr("notify.no_prev_body") or nil, tr("notify.no_prev_title"))))
-  table.insert(presets, ui.button({ key = "b-rotation_view-2", text = tr("action.next"), glyph = "player-skip-forward", controlSize = "sm", variant = "primary", onClick = function()
-    model.send("next", {})
-  end }))
 
   -- The panel footer already shows the status line.
-  local top = { ui.row({ gap = 6, align = "center" }, presets) }
-  if not st.enabled then
-    -- Off is the default, not a failure: an info row in the neutral container style.
-    table.insert(top, ui.row({ key = "rotation-off", gap = 10, align = "center", padding = 10, radius = theme.radius(8), fill = theme.colors.raised, border = theme.colors.line, borderWidth = 1 }, {
-      ui.glyph({ name = "info-circle", size = 16, color = theme.colors.muted }),
-      ui.label({ text = tr("rotation.disabled_hint"), color = theme.colors.text, flexGrow = 1, fontSize = theme.font.body, maxLines = 2 }),
-      ui.button({ key = "rotation-off-settings", text = tr("action.open_settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
-        noctalia.openSettings()
+  local top = { ui.row({ gap = 8, align = "center" }, controls) }
+  if st.conflictFixedAt then
+    table.insert(top, infoRow("conflict-fixed", "info-circle", tr("rotation.conflict_fixed"), {
+      ui.button({ key = "conflict-undo", text = tr("action.undo"), controlSize = "sm", variant = "outline", onClick = function()
+        model.send("conflict-undo", { reopen = { screen = "rotation" } })
+      end }),
+      ui.button({ key = "conflict-dismiss", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"), onClick = function()
+        model.send("conflict-dismiss", {})
       end }),
     }))
-  end
-  if st.conflict then
-    table.insert(top, ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = tr("notify.conflict_howto"), color = theme.colors.error, fontSize = theme.font.small, maxLines = 3, flexGrow = 1 }),
+  elseif st.conflict then
+    table.insert(top, infoRow("conflict", "alert-triangle", tr("notify.conflict_body"), {
       ui.button({ key = "fix-conflict", text = tr("action.turn_off_noctalia_rotation"), controlSize = "sm", variant = "outline", onClick = function()
         model.send("fix-conflict", {})
       end }),
-    }))
+    }, true))
   end
+  table.insert(top, ui.row({ gap = 6, align = "center" }, presets))
+  table.insert(top, ui.label({ key = "rotation-explain", text = tr("rotation.explain"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 3 }))
 
   -- The path field is uncontrolled: once the folder it asked for shows up as a source, a new
   -- key gives an empty field. A rejected path keeps its text for correcting.
@@ -301,25 +413,24 @@ function M.render(model, view)
     end
   end
 
-  -- Scope and the color-source monitor only mean something with more than one monitor.
-  local summary
-  if model.multiMonitor() then
-    summary = tr("rotation.summary", {
-      interval = tostring(noctalia.getConfig("interval_minutes")),
-      scope = tr("settings.scope.options." .. tostring(noctalia.getConfig("scope"))),
-      monitor = model.outputLabel(st.colorSource or "-"),
-    })
-  else
-    summary = tr("rotation.summary_one", { interval = tostring(noctalia.getConfig("interval_minutes")) })
+  local nothingOn = true
+  for _, src in ipairs(model.data.rotation_sources or {}) do
+    if src.enabled == true then
+      nothingOn = false
+    end
   end
-  local cfgRows = {
-    ui.label({ text = summary, fontSize = theme.font.body, color = theme.colors.muted, maxLines = 3 }),
-    ui.row({ gap = 6 }, {
-      ui.button({ key = "b-rotation_view-8", text = tr("action.open_settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
-        noctalia.openSettings()
+  if nothingOn and #(model.data.rotation_sources or {}) > 0 then
+    table.insert(srcRows, 1, ui.label({ key = "nothing-on", text = tr("rotation.nothing_on"), color = theme.colors.error, fontSize = theme.font.small, maxLines = 2 }))
+  end
+  -- Which monitor's wallpaper sets the theme colors, with more than one monitor.
+  if model.multiMonitor() then
+    table.insert(top, ui.row({ key = "color-source", gap = 6, align = "center" }, {
+      ui.label({ text = tr("rotation.colors_from", { monitor = model.outputLabel(st.colorSource or "-") }), fontSize = theme.font.small, color = theme.colors.muted }),
+      ui.button({ key = "color-source-change", text = tr("action.change"), controlSize = "sm", variant = "ghost", onClick = function()
+        nav.openSettings(nil, "color_source_output")
       end }),
-    }),
-  }
+    }))
+  end
 
   -- Presets and Pause/Previous/Next stay put; only the sections scroll, inside a clipping
   -- column so scrolled content never shows between the header and the first card.
@@ -328,7 +439,6 @@ function M.render(model, view)
     ui.scroll({ key = "rotation-scroll", flexGrow = 1, gap = 12 }, {
       section(tr("rotation.sources"), srcRows),
       section(tr("rotation.queue"), M.queueList(model)),
-      section(tr("rotation.schedule"), cfgRows),
     }),
   })
 end

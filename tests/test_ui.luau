@@ -527,7 +527,7 @@ T.test("rotation and status screens render", function()
   core.publishStatus()
   grid.onOpen("rotation")
   T.ok(stub.byKey(stub.lastTree, "preset-local") ~= nil, "preset chips on rotation screen")
-  local toggle = stub.find(stub.lastTree, function(n)
+  local toggle = stub.find(stub.byKey(stub.lastTree, "src-" .. core.state.data.rotation.sources[1].id), function(n)
     return n.type == "toggle"
   end)[1]
   toggle.props.onChange("false")
@@ -1434,15 +1434,17 @@ T.test("N2/P3: the menu backdrop uses the theme scrim; one highlight that follow
   T.eq(menuEntry("favorite").props.selected, true, "a real pointer move takes it again")
 end)
 
-T.test("N7: rotation off is an info row, not an error", function()
+T.test("N7: rotation off shows as the switch, not as an error", function()
   local core, grid = bootBoth(3, { rotation_enabled = false })
   core.state.data.ui.firstRunDone = true
   core.publishStatus()
   grid.onOpen("rotation")
   stub.flush()
-  local row = stub.byKey(stub.lastTree, "rotation-off")
-  T.ok(row ~= nil)
-  T.ok(row.props.fill ~= "errorBox" and string.find(tostring(row.props.fill), "error", 1, true) == nil, "no error colour: " .. tostring(row.props.fill))
+  T.eq(stub.byKey(stub.lastTree, "rot-enabled").props.checked, false)
+  T.eq(#stub.find(stub.lastTree, function(n)
+    return n.type == "label" and n.props.text == "rotation.off"
+  end), 1, "says it is off")
+  T.eq(stub.byKey(stub.lastTree, "conflict"), nil, "no error row")
 end)
 
 T.test("N8: converter sliders fill their column, dropdowns share one width, and cards stretch their rows", function()
