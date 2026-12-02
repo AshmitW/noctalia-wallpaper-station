@@ -575,3 +575,17 @@ T.test("S4: at start a daemon no output uses is stopped, one in use is kept", fu
   pump2()
   T.eq(find("run", isRun("kill"), mark + 1), nil, "a daemon drawing a GIF stays")
 end)
+
+T.test("U2: no redraw on a monitor that is gone, and no raw awww text for people", function()
+  fakeAwww({ up = true })
+  local r, pump = setup("hybrid")
+  local mark = #stub.log
+  r.reconcile({ ["DP-9"] = "/w/a.gif" })
+  pump()
+  for i = mark + 1, #stub.log do
+    local e = stub.log[i]
+    T.ok(not (e.kind == "run" and type(e.a) == "table" and e.a[1] == "awww" and e.a[2] == "img"), "no awww img for a gone output")
+  end
+  T.eq(renderer.friendlyError('Error: "none of the requested outputs are valid"', "Left"), "renderer.output_gone{output=Left}")
+  T.eq(renderer.friendlyError("Error: something else", "Left"), "renderer.img_failed{output=Left}")
+end)

@@ -112,9 +112,20 @@ end
 -- opts: host (noctalia-like), timers, config() -> {mode, filter, transition, duration, fps},
 -- prepare(output, file, cb(path)), dryRun() -> bool, notifyError(title, body), onChange(),
 -- stillFor(gif, cb(png|nil)) for freezing one output's GIF
+-- What a person reads in the footer and Status; awww's own text goes to the log only.
+function M.friendlyError(raw, outputLabel)
+  if string.find(raw or "", "none of the requested outputs are valid", 1, true) then
+    return util.tr("renderer.output_gone", { output = outputLabel })
+  end
+  return util.tr("renderer.img_failed", { output = outputLabel })
+end
+
 function M.new(opts)
   local host = opts.host or noctalia
   local timers = opts.timers
+  local function label(output)
+    return opts.label and opts.label(output) or output
+  end
   local self = {
     owned = {},
     wanted = {},
@@ -183,7 +194,7 @@ function M.new(opts)
       end
     else
       d.failures = d.failures + 1
-      self.lastError = "awww-daemon did not start"
+      self.lastError = util.tr("renderer.daemon_failed")
       if d.failures == M.NOTIFY_AFTER_FAILURES and opts.notifyError then
         opts.notifyError(util.tr("notify.awww_failed_title"), util.tr("notify.awww_failed_body"))
       end
@@ -360,7 +371,7 @@ function M.new(opts)
       opts.notifyError(util.tr("notify.awww_failed_title"), util.tr("notify.awww_failed_body"))
     end
     if d.restartIndex > #M.RESTART_BACKOFF_MS then
-      self.lastError = "awww-daemon keeps failing"
+      self.lastError = util.tr("renderer.daemon_failing")
       self.wanted = {}
       changed()
       return
@@ -409,7 +420,9 @@ function M.new(opts)
               return
             end
             if res == nil or (res.exitCode ~= 0 and not res.timedOut) then
-              self.lastError = res and util.trim(res.stderr or "") or "awww img failed"
+              local raw = res and util.trim(res.stderr or "") or ""
+              util.log("wallpaper-station: awww img on " .. output .. " failed: " .. (raw ~= "" and raw or "no answer"))
+              self.lastError = M.friendlyError(raw, label(output))
               onAwwwFailure(output)
               done(false, "img")
               return
@@ -423,7 +436,7 @@ function M.new(opts)
               end
               if not shown then
                 dbg("%s: awww did not confirm %s; Noctalia stays", output, path)
-                self.lastError = "awww did not confirm " .. output
+                self.lastError = util.tr("renderer.not_confirmed", { output = label(output) })
                 self.wanted[output] = nil
                 releaseOutput(output)
                 changed()
@@ -575,8 +588,23 @@ function M.new(opts)
       return
     end
     local mode = cfg().mode or "noctalia"
+    -- Only outputs that still exist: Noctalia keeps the wallpaper of a monitor that was
+    -- turned off, and drawing there fails (report 13, U2).
+    local present = nil
+    if opts.outputs then
+      present = {}
+      for _, name in ipairs(opts.outputs()) do
+        present[name] = true
+      end
+    end
     for output, file in pairs(current) do
-      if type(file) == "string" and file ~= "" and M.needsAwww(mode, file) and host.fileExists(file) then
+      if present ~= nil and not present[output] then
+        if self.owned[output] ~= nil or self.wanted[output] ~= nil then
+          dbg("%s: gone; not drawing there", output)
+          self.owned[output] = nil
+          self.wanted[output] = nil
+        end
+      elseif type(file) == "string" and file ~= "" and M.needsAwww(mode, file) and host.fileExists(file) then
         self.apply(output, file, { skipSet = true })
       elseif self.owned[output] ~= nil or self.wanted[output] ~= nil then
         self.gen[output] = (self.gen[output] or 0) + 1

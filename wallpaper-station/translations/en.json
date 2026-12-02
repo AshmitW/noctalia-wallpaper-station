@@ -804,5 +804,12 @@
     "unknown_cache": "Unknown cache \"{name}\". Use {names}, or nothing for all.",
     "no_verb": "No command given.",
     "unknown_verb": "Unknown command \"{verb}\". The README lists every command."
+  },
+  "renderer": {
+    "output_gone": "{output} is no longer connected.",
+    "img_failed": "awww could not draw on {output}; Noctalia shows it instead.",
+    "not_confirmed": "awww did not show the picture on {output}; Noctalia shows it instead.",
+    "daemon_failed": "awww could not be started.",
+    "daemon_failing": "awww keeps stopping; Noctalia draws every monitor."
   }
 }

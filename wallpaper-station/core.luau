@@ -215,6 +215,10 @@ local renderer = rendererLib.new({
   outputs = function()
     return outputs.names(outputsList())
   end,
+  label = function(name)
+    local o = outputs.byName(outputsList(), name)
+    return o and o.label or name
+  end,
   stillFor = function(file, cb)
     if core.gifStill then
       core.gifStill(file, cb)
