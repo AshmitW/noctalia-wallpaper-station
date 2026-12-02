@@ -210,7 +210,7 @@ function M.build(core)
     if core.setHidden({ id = id }, false) then
       noctalia.notify(util.tr("notify.unhidden_title"), util.basename(id))
     else
-      core.notifyError(util.tr("notify.unhidden_title"), util.tr("notify.not_hidden", { name = util.basename(id) }))
+      core.notifyUsage(util.tr("notify.not_hidden_title"), util.tr("notify.not_hidden", { name = util.basename(id) }))
     end
   end
   h["open-source"] = function(args)
@@ -220,7 +220,7 @@ function M.build(core)
     if args.kind == "file" then
       local path = util.expand(args.path)
       if not noctalia.fileExists(path) then
-        core.notifyError(util.tr("notify.file_not_found_title"), tostring(args.path))
+        core.notifyUsage(util.tr("notify.file_not_found_title"), tostring(args.path))
         return
       end
       station.applyItem(core.localRef(path), args.output)

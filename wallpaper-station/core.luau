@@ -167,6 +167,13 @@ function core.notifyError(title, body)
   noctalia.notifyError(title, body)
 end
 
+-- A mistake in what someone typed (a command, a monitor or file name): logged, and shown
+-- at normal urgency, without the error sound (report 11, S20).
+function core.notifyUsage(title, body)
+  util.log("wallpaper-station: " .. tostring(title) .. ": " .. tostring(body))
+  noctalia.notify(title, body)
+end
+
 local library = libraryLib.new({
   timers = timers,
   jobs = jobs,
@@ -518,7 +525,12 @@ local function runParsed(parsed)
   if type(args) == "table" and type(args.output) == "string" then
     local conn = outputs.resolve(outputsList(), args.output)
     if conn == nil then
-      core.notifyError(util.tr("notify.ipc_error_title"), util.tr("notify.no_such_monitor", { name = args.output }))
+      local names = {}
+      for _, o in ipairs(outputsList()) do
+        table.insert(names, o.label and o.label ~= o.name and (o.label .. " (" .. o.name .. ")") or o.name)
+      end
+      core.notifyUsage(util.tr("notify.no_such_monitor_title"),
+        util.tr("notify.no_such_monitor", { name = args.output, monitors = table.concat(names, ", ") }))
       return
     end
     args.output = conn
@@ -534,7 +546,7 @@ function onIpc(event, payload)
   if parsed == nil then
     -- `noctalia msg` shows nothing of what a plugin answers, so a rejected command is
     -- reported where the user will see it.
-    core.notifyError(util.tr("notify.ipc_error_title"), tostring(err))
+    core.notifyUsage(util.tr("notify.ipc_error_title"), tostring(err))
     return
   end
   runParsed(parsed)

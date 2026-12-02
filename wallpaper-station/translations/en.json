@@ -668,7 +668,8 @@
     "favorited_title": "Added to favorites",
     "unfavorited_title": "Removed from favorites",
     "unhidden_title": "Shown again",
-    "not_hidden": "{name} is not hidden.",
+    "not_hidden_title": "Nothing to show again",
+    "not_hidden": "{name} isn't hidden.",
     "unhidden_count": {
       "one": "{count} hidden wallpaper is back.",
       "other": "{count} hidden wallpapers are back."
@@ -677,7 +678,8 @@
     "restored_body": "Noctalia draws the wallpaper on every monitor again; awww is stopped.",
     "collection_added_title": "Collection added to rotation",
     "collection_exists_title": "This collection is already in rotation",
-    "no_such_monitor": "There is no monitor called {name}.",
+    "no_such_monitor_title": "No such monitor",
+    "no_such_monitor": "There is no monitor called \"{name}\". Monitors: {monitors}.",
     "converting_title": "Converting to GIF",
     "preparing_title": "Preparing the next wallpaper",
     "preparing_body": "It is downloading or being picked; it will be shown as soon as it is ready.",
