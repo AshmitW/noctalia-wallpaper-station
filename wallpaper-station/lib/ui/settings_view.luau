@@ -37,6 +37,13 @@ M.UNITS = {
   convert_custom_width = "px", card_size = "px", card_rounding = "px", rescan_hours = "h",
   convert_default_fps = "fps", awww_transition_fps = "fps",
 }
+-- Number values with a meaning of their own, named next to the field.
+M.SPECIAL = {
+  grid_columns = { [0] = "settings_ui.special.auto" },
+  card_rounding = { [-1] = "settings_ui.special.shell" },
+  animation_speed = { [0] = "settings_ui.special.off" },
+  rescan_hours = { [0] = "settings_ui.special.startup" },
+}
 M.CONTROL_W = 270
 -- The monitors of the open panel, for the Color source choice.
 M.outputs = {}
@@ -262,7 +269,10 @@ local function numberControl(st, spec, rerender)
         stepNumber(st, spec, 1, rerender)
       end }),
   }
-  if M.UNITS[key] then
+  local special = M.SPECIAL[key] and M.SPECIAL[key][v]
+  if special and st.raw[key] == nil then
+    table.insert(nodes, ui.label({ key = "sp-" .. key, text = tr(special), fontSize = theme.font.small, color = theme.colors.muted }))
+  elseif M.UNITS[key] then
     table.insert(nodes, ui.label({ text = tr("settings_ui.unit." .. M.UNITS[key]), fontSize = theme.font.small, color = theme.colors.muted }))
   end
   return { ui.row({ gap = 4, align = "center" }, nodes) }

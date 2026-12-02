@@ -959,6 +959,12 @@
     "desc": {
       "categories_default": "Categories selected when the Wallhaven tab opens. Changing them also resets the Wallhaven tab. Default: all three.",
       "color_source_output": "Monitor whose wallpaper sets the shell colors. Only matters with more than one monitor. Default: the largest monitor."
+    },
+    "special": {
+      "auto": "auto",
+      "shell": "as shell",
+      "off": "off",
+      "startup": "at start only"
     }
   },
   "bulk": {

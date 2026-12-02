@@ -431,3 +431,10 @@ T.test("phase 2: Color source monitor is a choice of the connected monitors", fu
   local set = configSets()
   T.ok(string.find(set[#set][2], 'color_source_output = "DP-6"', 1, true) ~= nil)
 end)
+
+T.test("phase 2: special number values are named next to the field", function()
+  local _, grid = boot({ grid_columns = 0, card_rounding = 8 })
+  openSettings(grid, "general")
+  T.eq(stub.byKey(stub.lastTree, "sp-grid_columns").props.text, "settings_ui.special.auto")
+  T.eq(stub.byKey(stub.lastTree, "sp-card_rounding"), nil, "8 is a plain value")
+end)
