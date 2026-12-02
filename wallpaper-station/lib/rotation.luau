@@ -3,7 +3,9 @@ local util = require("./util.luau")
 
 local M = {}
 
+-- The presets cycle-preset steps through. "picks" (only the Picks source) is chosen by hand.
 M.PRESETS = { "local", "wallhaven", "mixed" }
+M.ALL_PRESETS = { "local", "wallhaven", "mixed", "picks" }
 M.LOCAL_KINDS = { folder = true }
 M.WALLHAVEN_KINDS = { wallhaven_search = true, wallhaven_collection = true }
 M.MIN_INTERVAL_MIN = 1
@@ -25,7 +27,9 @@ end
 -- Sets switches and weights for a preset in place. Returns the sources table.
 function M.applyPreset(sources, preset)
   for _, s in ipairs(sources) do
-    if s.kind == "picks" and (preset == "local" or preset == "wallhaven") then
+    if preset == "picks" then
+      s.enabled = s.kind == "picks"
+    elseif s.kind == "picks" and (preset == "local" or preset == "wallhaven") then
       s.enabled = true
     elseif preset == "local" then
       s.enabled = M.isLocalKind(s.kind)
@@ -51,6 +55,16 @@ function M.presetMatches(sources, name)
       end
     end
     return #sources > 0
+  end
+  if name == "picks" then
+    local picksOn = false
+    for _, s in ipairs(sources) do
+      if (s.enabled == true) ~= (s.kind == "picks") then
+        return false
+      end
+      picksOn = picksOn or s.kind == "picks"
+    end
+    return picksOn
   end
   if name ~= "local" and name ~= "wallhaven" then
     return false
@@ -81,7 +95,7 @@ function M.detectPreset(sources, current)
   if current ~= nil and current ~= "custom" then
     return M.presetMatches(sources, current) and current or "custom"
   end
-  for _, name in ipairs({ "mixed", "local", "wallhaven" }) do
+  for _, name in ipairs({ "mixed", "local", "wallhaven", "picks" }) do
     if M.presetMatches(sources, name) then
       return name
     end

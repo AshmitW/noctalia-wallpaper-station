@@ -5,7 +5,7 @@ local ipc = require("./lib/ipc.luau")
 local send = ipc.newSender("widget:" .. tostring(barWidget.outputName() or "bar"))
 local tr = util.tr
 
-local PRESET_GLYPH = { ["local"] = "folder", wallhaven = "world", mixed = "arrows-shuffle", custom = "adjustments" }
+local PRESET_GLYPH = { ["local"] = "folder", wallhaven = "world", mixed = "arrows-shuffle", picks = "pin", custom = "adjustments" }
 
 local function render()
   local st = noctalia.state.get("status") or {}

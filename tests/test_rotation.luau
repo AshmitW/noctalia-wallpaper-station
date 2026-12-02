@@ -279,7 +279,11 @@ T.test("S6: the Picks source gives the picks of the preset's kind", function()
   T.eq(ids(rotation.picksKind("wallhaven")), { "wallhaven:abc123" })
   T.eq(ids(rotation.picksKind("mixed")), { "/w/a/1.jpg", "wallhaven:abc123" })
   local only = { { id = "picks", kind = "picks", enabled = true }, { id = "f", kind = "folder", enabled = false } }
-  T.eq(rotation.detectPreset(only), "custom", "only Picks on is no preset")
+  T.eq(rotation.detectPreset(only), "picks", "only Picks on is the Picks only preset")
+  T.eq(rotation.picksKind("picks"), nil, "Picks only uses every pick")
+  local srcs = { { id = "picks", kind = "picks", enabled = false }, { id = "f", kind = "folder", enabled = true } }
+  rotation.applyPreset(srcs, "picks")
+  T.eq({ srcs[1].enabled, srcs[2].enabled }, { true, false })
 end)
 
 T.test("G2: a weight change under Mixed reads as Custom, and back to 50 as Mixed again", function()

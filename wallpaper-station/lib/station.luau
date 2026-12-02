@@ -1130,7 +1130,7 @@ function M.new(ctx)
       self.restoreCustom()
       return
     end
-    if not util.contains(rotation.PRESETS, name) then
+    if not util.contains(rotation.ALL_PRESETS, name) then
       return
     end
     if rotation.detectPreset(data.rotation.sources, data.rotation.preset) == "custom" then
