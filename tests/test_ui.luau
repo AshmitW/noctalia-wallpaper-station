@@ -1919,7 +1919,7 @@ T.test("S10: the body keeps one height with or without a menu or dialog, so the 
   stub.flush()
   local function heights()
     local root = stub.lastTree
-    local body = stub.byKey(root, "body") or stub.byKey(root, "overlay-wrap")
+    local body = stub.byKey(root, "body")
     return { body and body.props.height, root.children[1].props.height }
   end
   local plain = heights()
@@ -2618,4 +2618,37 @@ T.test("G3: two finished jobs each have their own Show in folder and Apply", fun
   stub.byKey(stub.lastTree, "job-apply-a").props.onClick()
   stub.flush()
   T.eq(stub.state.cmd.args.card.path, dir .. "long.gif", "the first row applies the first GIF")
+end)
+
+T.test("H1: the grid's scroll keeps its place in the tree with the menu open and after", function()
+  local core, grid = bootBoth(60, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  -- The chain of (type, key) from the root down to the grid's scroll: the host keeps a
+  -- node (and a scroll's offset) only while that chain stays the same.
+  local function pathToScroll(node, acc)
+    acc = acc or {}
+    table.insert(acc, tostring(node.type) .. ":" .. tostring(node.props and node.props.key))
+    if node.type == "scroll" and string.sub(tostring(node.props.key), 1, 12) == "grid-scroll-" then
+      return table.concat(acc, " > ")
+    end
+    for i, ch in ipairs(node.children or {}) do
+      local copy = { table.unpack(acc) }
+      table.insert(copy, "#" .. i)
+      local found = pathToScroll(ch, copy)
+      if found then
+        return found
+      end
+    end
+    return nil
+  end
+  local plain = pathToScroll(stub.lastTree)
+  T.ok(plain ~= nil, "grid scroll found")
+  grid.onKey("period", true)
+  T.ok(stub.byKey(stub.lastTree, "overlay") ~= nil, "menu open")
+  T.eq(pathToScroll(stub.lastTree), plain, "same place with the menu open")
+  grid.onKey("period", true)
+  T.eq(pathToScroll(stub.lastTree), plain, "and after it closes")
 end)

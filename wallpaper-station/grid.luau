@@ -502,7 +502,11 @@ local function overlaid(node, onScrim, backdrop, opts)
   body.props.height = BODY_H
   body.props.flexGrow = 0
   local fill = opts and opts.fill
-  return ui.column({ key = "overlay-wrap", height = BODY_H, clip = true }, {
+  -- The same wrapper (key "body") as a screen without an overlay, so the screen behind keeps
+  -- its place in the tree and the host keeps its scroll container and offset: a different
+  -- wrapper made a new scroll at offset 0, and the rows built for the old offset left the
+  -- grid blank (second full check, H1).
+  return ui.column({ key = "body", height = BODY_H, clip = true }, {
     body,
     -- The scrim takes every click, so nothing behind a dialog can be clicked through it.
     ui.column({ key = "overlay", height = BODY_H, translateY = -BODY_H, fill = theme.colors.scrim .. "/0.55",
@@ -589,8 +593,8 @@ render = function()
   ui_.focusSearch = false
   -- Every screen gets the body height an overlay gets, so opening a menu or dialog never
   -- moves the footer.
-  if content ~= nil and content.props and content.props.key ~= "overlay-wrap" then
-    content = ui.column({ key = "body", height = BODY_H }, { content })
+  if content ~= nil and content.props and content.props.key ~= "body" then
+    content = ui.column({ key = "body", height = BODY_H, clip = true }, { content })
   end
   local header = toolbar.tabs(model, ui_.screen, function(screen)
     -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).
