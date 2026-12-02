@@ -827,6 +827,8 @@ end
 -- The size each queue was picked for. An output event drops only the queues of monitors
 -- that are gone or changed size, so the others keep what they had (report 11, S24).
 local queuedSizes = {}
+local M_OUTPUT_SETTLE_MS = 1500
+local appearedPending = {}
 function onOutputsChanged()
   if core.disabled then
     return
@@ -845,15 +847,41 @@ function onOutputsChanged()
       station.queues[name] = nil
     end
   end
+  local appeared = {}
   for name in pairs(sizes) do
     if queuedSizes[name] == nil then
       anyChanged = true
+      table.insert(appeared, name)
     end
   end
   if anyChanged then
     station.queues["*"] = nil
   end
   queuedSizes = sizes
+  -- A monitor that appears (plugged in, or turned on again after awww lost it) gets its
+  -- current picture drawn again, by awww for a GIF: Noctalia alone shows a GIF frozen on its
+  -- first frame (report 15, W1). A moment later, so awww has made its surface there.
+  for _, name in ipairs(appeared) do
+    appearedPending[name] = true
+  end
+  if #appeared > 0 then
+    timers.after(M_OUTPUT_SETTLE_MS, function()
+      local all = core.configuredWallpapers()
+      local subset, names = {}, {}
+      for name in pairs(appearedPending) do
+        if all[name] ~= nil then
+          subset[name] = all[name]
+          table.insert(names, name)
+        end
+      end
+      appearedPending = {}
+      if next(subset) ~= nil then
+        table.sort(names)
+        util.debug("outputs: drawing again on " .. table.concat(names, ", "))
+        renderer.reconcile(subset)
+      end
+    end, "outputs-appeared")
+  end
   station.refill()
   core.statusDirty = true
 end

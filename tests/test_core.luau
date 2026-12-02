@@ -856,3 +856,36 @@ T.test("U1: a queued picture shown since it was queued is not shown again", func
   settle(env, 600)
   T.ok(core.state.data.current["DP-6"].id ~= head.item.id, "the remembered picture is skipped")
 end)
+
+T.test("W1: a monitor that comes back gets its picture drawn again", function()
+  seedLibrary(4)
+  local env, core = boot({})
+  settle(env, 300)
+  local calls = {}
+  local real = core.renderer.reconcile
+  core.renderer.reconcile = function(current)
+    table.insert(calls, current)
+    return real(current)
+  end
+  local saved = stub.outputsList[2]
+  table.remove(stub.outputsList, 2)
+  env.onOutputsChanged()
+  settle(env, 2000)
+  local before = #calls
+  table.insert(stub.outputsList, saved)
+  env.onOutputsChanged()
+  settle(env, 2000)
+  core.renderer.reconcile = real
+  local found = nil
+  for i = before + 1, #calls do
+    if calls[i][saved.name] ~= nil then
+      found = calls[i]
+    end
+  end
+  T.ok(found ~= nil, saved.name .. " is reconciled once it is back")
+  local keys = {}
+  for k in pairs(found or {}) do
+    table.insert(keys, k)
+  end
+  T.eq(keys, { saved.name }, "only the monitor that came back")
+end)
