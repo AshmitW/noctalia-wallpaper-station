@@ -1934,3 +1934,41 @@ T.test("S12: x takes the card off the grid before the core answers", function()
   T.ok(not labels["img001.jpg"], "the hidden card's name is gone")
   T.ok(labels["img002.jpg"], "the next card is shown")
 end)
+
+T.test("S14: a local picture shows the same details in Local and Picks", function()
+  local core, _, coreEnv = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  local path = LIB .. "/img001.jpg"
+  local item = core.library.get(path)
+  item.size, item.tags = 123456, { "sea" }
+  table.insert(core.state.data.picks, { id = path, kind = "local", path = path })
+  local function cardIn(tab)
+    core.views.query({ tab = tab, offset = 0, limit = 10, reqId = 1 }, "probe")
+    for _ = 1, 5 do
+      stub.flush()
+      coreEnv.update()
+      stub.advance(100)
+    end
+    for _, c in ipairs((stub.state["result:probe"] or {}).items or {}) do
+      if c.id == path then
+        return c
+      end
+    end
+    return nil
+  end
+  local a, b = cardIn("local"), cardIn("picks")
+  T.ok(a ~= nil and b ~= nil, "found in both")
+  T.eq({ b.size, b.width, b.tags }, { a.size, a.width, a.tags })
+end)
+
+T.test("S13: on a hidden picture Show again is the first action", function()
+  local preview = T.plugin("lib/ui/preview.luau")
+  local model = { feature = function() return { ok = true } end }
+  local list = preview.actionList(model, { id = "/w/a.jpg", kind = "local", path = "/w/a.jpg", never = true })
+  T.eq(list[1].id, "unhide")
+  T.eq(list[1].primary, true)
+  for i = 2, #list do
+    T.ok(not list[i].primary, "one primary action")
+  end
+  T.eq(preview.actionList(model, { id = "/w/b.jpg", kind = "local", path = "/w/b.jpg" })[1].id, "apply")
+end)

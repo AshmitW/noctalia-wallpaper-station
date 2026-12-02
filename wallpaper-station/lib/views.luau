@@ -333,6 +333,20 @@ function M.new(core)
     end)
   end
 
+  -- A local picture shows the same details in every tab: Picks, History and Hidden hold
+  -- stored refs, so they take size and tags from the library item (report 11, S14).
+  local function refCard(ref, extra)
+    local it = ref.kind == "local" and ref.path and core.library.get(ref.path) or nil
+    if it == nil then
+      return M.card(ref, data, extra)
+    end
+    local more = { tags = it.tags, source = ref.source }
+    for k, v in pairs(extra or {}) do
+      more[k] = v
+    end
+    return M.card(sources.itemFromLocal(it), data, more)
+  end
+
   function self.build(args, sender, republish)
     local offset, limit = M.clampWindow(args.offset, args.limit)
     local tab = args.tab or "local"
@@ -356,7 +370,7 @@ function M.new(core)
         local base = #list
         result.total = base + #extra
         for i = math.max(offset + 1, base + 1), math.min(result.total, offset + limit) do
-          table.insert(result.items, M.card(extra[i - base], data))
+          table.insert(result.items, refCard(extra[i - base]))
         end
       end
       result.scanning = core.library.scanning
@@ -384,13 +398,13 @@ function M.new(core)
       end)
       result.total = #list
       result.items = slice(list, offset, limit, function(ref)
-        return M.card(ref, data)
+        return refCard(ref)
       end)
       result.empty = result.total == 0 and "no_hidden" or nil
     elseif tab == "picks" then
       result.total = #data.picks
       result.items = slice(data.picks, offset, limit, function(ref)
-        return M.card(ref, data)
+        return refCard(ref)
       end)
       result.empty = result.total == 0 and "no_picks" or nil
     elseif tab == "history" then
@@ -409,7 +423,7 @@ function M.new(core)
       end
       result.total = #flat
       result.items = slice(flat, offset, limit, function(e)
-        return M.card(e.ref, data, { at = e.at, outputs = e.outputs })
+        return refCard(e.ref, { at = e.at, outputs = e.outputs })
       end)
       result.empty = result.total == 0 and "no_history" or nil
     elseif tab == "wallhaven" then
