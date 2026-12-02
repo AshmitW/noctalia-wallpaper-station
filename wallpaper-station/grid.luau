@@ -32,6 +32,7 @@ local PAGE_VIEWPORT = PANEL_H - 200
 local FULL_RENDER_MAX = 240
 -- Requests from `convert` and `open` older than this are leftovers, not something to act on.
 local CONVERT_REQUEST_MAX_AGE_MS = 10000
+local CONVERT_CLOSING_MS = 1500
 
 local ui_ = {
   screen = "browse",
@@ -97,8 +98,19 @@ local function handleConvertRequest()
   local fresh = type(req.at) == "number" and noctalia.nowMs() - req.at <= CONVERT_REQUEST_MAX_AGE_MS
   model.send("convert-request-done", { seq = req.seq })
   if fresh then
-    -- The core clears the request right away, so the dialog gets its own copy.
+    -- The core clears the request right away, so the dialog gets its own copy. It is kept
+    -- until the dialog is shown in an open panel: a request that arrives while the panel is
+    -- closing would otherwise be wiped by onClose (report 13, U3).
     ui_.view.convertRequest = { seq = req.seq, path = req.path }
+    ui_.pendingConvert = { at = noctalia.nowMs() }
+    ui_.dialog = "convert"
+  end
+end
+
+-- On open: a converter request that the closing panel dropped is shown now.
+local function resumeConvertRequest()
+  local p = ui_.pendingConvert
+  if p ~= nil and ui_.dialog == nil and noctalia.nowMs() - p.at <= CONVERT_REQUEST_MAX_AGE_MS then
     ui_.dialog = "convert"
   end
 end
@@ -527,6 +539,7 @@ render = function()
   elseif ui_.dialog == "convert" then
     dialog = mediaView.converter(model, ui_.view, function()
       ui_.dialog = nil
+      ui_.pendingConvert = nil
       render()
     end)
   elseif ui_.dialog == "crop" then
@@ -739,6 +752,7 @@ function onOpen(context)
   resetScroll()
   handleOpenRequest()
   handleConvertRequest()
+  resumeConvertRequest()
   if type(context) == "string" then
     if util.contains(modelLib.TABS, context) then
       ui_.screen = "browse"
@@ -763,6 +777,11 @@ function onClose()
   panel.setWantsSecondTicks(false)
   model.send("ui-closed", { layout = "grid" })
   model.persist()
+  -- A converter request that arrived just now was for the next open, not this closing
+  -- panel; one older than that was seen and closed with the panel.
+  if ui_.pendingConvert and noctalia.nowMs() - ui_.pendingConvert.at > CONVERT_CLOSING_MS then
+    ui_.pendingConvert = nil
+  end
   -- Noctalia keeps a closed panel's last tree and can lay it out again later (an output
   -- added, the plugin list changed), asking for its images again; by then a Clear or a
   -- removed cache may have deleted them, and a failed path stays failed for the shell's

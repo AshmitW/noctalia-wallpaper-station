@@ -2231,3 +2231,27 @@ T.test("T3: Convert waits for a readable video, old jobs stay with their video, 
   T.eq(stub.byKey(stub.lastTree, "job-j1"), nil, "the old finished job is not shown under a new path")
   T.eq(stub.byKey(stub.lastTree, "job-apply-j1"), nil)
 end)
+
+T.test("U3: convert right after close still opens the converter", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  -- The request reaches the panel while it is still closing.
+  core.run({ verb = "convert", args = { path = "/home/test/Videos/clip.mp4" } })
+  stub.flush()
+  grid.onClose()
+  stub.advance(100)
+  grid.onOpen(nil)
+  stub.flush()
+  T.ok(stub.byKey(stub.lastTree, "conv-len") ~= nil, "the converter shows on the next open")
+  -- Closed after being seen: not brought back.
+  stub.advance(3000)
+  grid.onClose()
+  grid.onOpen(nil)
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "conv-len"), nil, "a seen converter does not come back")
+end)
