@@ -21,7 +21,7 @@ end
 M.LABEL_COL = 170
 M.CONTROL_W = 760 - 36 - M.LABEL_COL - 12
 -- One width for every dropdown, so they line up on the right too.
-M.SELECT_W = 300
+M.SELECT_W = 200
 
 local function field(label, control)
   -- The row spans the card (it stretches its children), and a slider with flexGrow fills
@@ -31,6 +31,21 @@ local function field(label, control)
       ui.label({ text = label, fontSize = theme.font.body, color = theme.colors.muted, maxWidth = M.LABEL_COL, maxLines = 1 }),
     }),
     control,
+  })
+end
+
+-- Two labelled controls in one row: the first lines up with field(), the second follows.
+M.PAIR_LABEL_COL = 110
+local function pair(label1, control1, label2, control2)
+  return ui.row({ gap = 12, align = "center" }, {
+    ui.column({ width = M.LABEL_COL }, {
+      ui.label({ text = label1, fontSize = theme.font.body, color = theme.colors.muted, maxWidth = M.LABEL_COL, maxLines = 1 }),
+    }),
+    control1,
+    ui.column({ width = M.PAIR_LABEL_COL }, {
+      ui.label({ text = label2, fontSize = theme.font.body, color = theme.colors.muted, maxWidth = M.PAIR_LABEL_COL, maxLines = 1 }),
+    }),
+    control2,
   })
 end
 
@@ -188,11 +203,14 @@ function M.converter(model, view, onClose)
         c.fps = math.floor(tonumber(v) or c.fps)
         rerender()
       end })),
-    -- "Per monitor" only differs from "Largest" with more than one monitor.
-    field(tr("convert.size_label"), select("conv-size", model.multiMonitor() and SIZES or { "largest", "custom" }, "settings.convert_default_size.options.", c.size, function(v)
+    -- "Per monitor" only differs from "Largest" with more than one monitor. Smooth loop
+    -- shares the row.
+    pair(tr("convert.size_label"), select("conv-size", model.multiMonitor() and SIZES or { "largest", "custom" }, "settings.convert_default_size.options.", c.size, function(v)
       c.size = v
       rerender()
-    end)),
+    end), tr("convert.loop"), ui.toggle({ checked = c.loopSmooth, onChange = function(v)
+      c.loopSmooth = v == "true"
+    end })),
   }
   if c.size == "custom" then
     table.insert(children, field(tr("convert.width"), ui.input({ key = "conv-width", value = tostring(c.customWidth), controlSize = "sm", width = 120,
@@ -201,57 +219,74 @@ function M.converter(model, view, onClose)
         rerender()
       end })))
   end
-  table.insert(children, field(tr("convert.position"), select("conv-pos", POSITIONS, "convert.positions.", c.position, function(v)
+  -- Position and quality share a row, so the dialog fits the panel without scrolling (a
+  -- scroll area would take the wheel over the sliders, report 12, T2 and T3).
+  table.insert(children, pair(tr("convert.position"), select("conv-pos", POSITIONS, "convert.positions.", c.position, function(v)
     c.position = v
-  end)))
-  table.insert(children, field(tr("convert.quality"), select("conv-dither", DITHERS, "convert.dithers.", c.dither, function(v)
+  end), tr("convert.quality"), select("conv-dither", DITHERS, "convert.dithers.", c.dither, function(v)
     c.dither = v
   end)))
-  table.insert(children, field(tr("convert.loop"), ui.toggle({ checked = c.loopSmooth, onChange = function(v)
-    c.loopSmooth = v == "true"
-  end })))
   -- Frames, file size and memory each on their own line under one heading.
   table.insert(children, field(tr("convert.estimate"), ui.column({ gap = 4 }, estRow)))
   if info ~= nil and est.suggestion and est.ramWarn then
     table.insert(children, ui.label({ text = tr("convert.suggest", { s = est.suggestion.length, fps = est.suggestion.fps }), fontSize = theme.font.small, color = theme.colors.error }))
   end
-  local jobs = model.data.convert_jobs or {}
-  for _, j in ipairs(jobs) do
-    if j.kind == "convert" then
+  -- Jobs for the video in the field; a running one for another video stays listed, with
+  -- its source (report 12, T3: an old finished row stayed under a new path).
+  local current = util.expand(util.trim(c.path or ""))
+  local actions = {}
+  for _, j in ipairs(model.data.convert_jobs or {}) do
+    local mine = j.input == nil or j.input == current
+    if j.kind == "convert" and (mine or j.state == "running") then
+      local label = j.label or ""
+      if not mine and j.input then
+        label = util.basename(j.input) .. " → " .. label
+      end
       table.insert(children, ui.row({ key = "job-" .. j.id, gap = 8, align = "center" }, {
-        uiTree.cell(220, { text = j.label or "", maxLines = 1, fontSize = theme.font.small }),
+        uiTree.cell(260, { text = label, maxLines = 1, fontSize = theme.font.small }),
         ui.progress({ progress = j.progress or 0, flexGrow = 1, height = 6 }),
         uiTree.cell(80, { text = tr("job." .. tostring(j.state)), fontSize = theme.font.small, color = j.state == "failed" and theme.colors.error or theme.colors.muted }),
         (j.state == "running") and ui.button({ key = "b-media_view-2", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.stop"), onClick = function()
           model.send("convert-cancel", { id = j.id })
         end }) or ui.spacer({ width = 1 }),
       }))
-      -- A finished GIF can be used right here (report 11, S22).
+      -- A finished GIF can be used right here (report 11, S22), from the button row.
       if j.state == "done" and type(j.output) == "string" and j.output ~= "" then
         local ref = { id = j.output, kind = "local", path = j.output, gif = true }
-        table.insert(children, ui.row({ key = "job-actions-" .. j.id, gap = 6 }, {
-          ui.spacer({ flexGrow = 1 }),
+        actions = {
           ui.button({ key = "job-show-" .. j.id, text = tr("action.show_in_folder"), glyph = "folder", controlSize = "sm", variant = "ghost", onClick = function()
             model.reveal(ref)
           end }),
           ui.button({ key = "job-apply-" .. j.id, text = tr("action.apply"), glyph = "check", controlSize = "sm", variant = "outline", onClick = function()
             model.apply(ref, nil)
           end }),
-        }))
+        }
       end
     end
   end
-  table.insert(children, ui.row({ gap = 8 }, {
-    ui.spacer({ flexGrow = 1 }),
-    ui.button({ key = "b-media_view-3", text = tr("action.close"), variant = "ghost", onClick = onClose }),
-    ui.button({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", variant = "primary", enabled = c.path ~= "" and model.feature("converter").ok,
-      tooltip = (not model.feature("converter").ok) and tr(model.feature("converter").reason or "reason.no_ffmpeg")
-        or (c.path == "" and tr("convert.need_path") or nil), onClick = function()
+  -- Convert only once the video was read: an unreadable path cannot be converted.
+  local ready = info ~= nil and model.feature("converter").ok
+  local why = nil
+  if not model.feature("converter").ok then
+    why = tr(model.feature("converter").reason or "reason.no_ffmpeg")
+  elseif c.path == "" then
+    why = tr("convert.need_path")
+  elseif info == nil then
+    why = tr("convert.need_read")
+  end
+  local buttons = {}
+  for _, b in ipairs(actions) do
+    table.insert(buttons, b)
+  end
+  table.insert(buttons, ui.spacer({ flexGrow = 1 }))
+  table.insert(buttons, ui.button({ key = "b-media_view-3", text = tr("action.close"), variant = "ghost", onClick = onClose }))
+  table.insert(buttons, ui.button({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", variant = "primary", enabled = ready,
+    tooltip = why, onClick = function()
       local args = util.copy(c)
       args.length = est.length
       model.send("convert-start", args)
-    end }),
-  }))
+    end }))
+  table.insert(children, ui.row({ gap = 8, align = "center" }, buttons))
   return ui.scroll({ flexGrow = 1, align = "center" }, { card(children) })
 end
 

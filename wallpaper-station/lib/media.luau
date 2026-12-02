@@ -326,7 +326,8 @@ function M.extend(core, h)
     end
     local input = util.expand(util.trim(tostring(args.path or "")))
     if not util.isAbsolute(input) or not noctalia.fileExists(input) then
-      core.notifyError(tr("notify.convert_failed"), tr("notify.file_missing", { name = tostring(args.path) }))
+      -- Never there, or gone: "not found" fits both (report 12, T3).
+      core.notifyUsage(tr("notify.file_not_found_title"), tostring(args.path))
       return
     end
     local length = util.clamp(tonumber(args.length) or cfg("convert_default_seconds") or 6, 0.5, 60)
@@ -342,7 +343,7 @@ function M.extend(core, h)
       local out = uniquePath(folder, stem, suffix)
       util.log("wallpaper-station: converting " .. input .. " -> " .. out)
       runner.start({
-        kind = "convert", label = util.basename(out), output = out, duration = length, dir = tmpDir("convert-tmp"),
+        kind = "convert", label = util.basename(out), output = out, input = input, duration = length, dir = tmpDir("convert-tmp"),
         argvFor = function(part, progress)
           return convert.convertArgv({
             input = input, output = part, start = start, length = length, fps = fps, width = t.width, height = t.height,

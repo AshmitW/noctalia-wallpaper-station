@@ -265,7 +265,7 @@ function M.newRunner(opts)
       if j and not j.hidden then
         table.insert(out, {
           id = j.id, kind = j.kind, label = j.label, state = j.state, progress = j.progress,
-          output = j.output, error = j.error,
+          output = j.output, error = j.error, input = j.input,
         })
       end
     end
@@ -339,7 +339,7 @@ function M.newRunner(opts)
     local dir = spec.dir
     noctalia.mkdirAll(dir)
     local job = {
-      id = id, kind = spec.kind, label = spec.label, state = "running", progress = 0, output = spec.output,
+      id = id, kind = spec.kind, label = spec.label, state = "running", progress = 0, output = spec.output, input = spec.input,
       duration = spec.duration, hidden = spec.hidden, onDone = spec.onDone,
       partFile = spec.output .. ".part",
       progressFile = util.joinPath(dir, id .. ".progress"),

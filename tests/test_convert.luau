@@ -299,7 +299,8 @@ end)
 T.test("converter start writes into the output folder and notifies with actions", function()
   local env, core = boot({})
   noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "convert-start", args = { path = LIB .. "/clip.mp4", length = 4, fps = 12, size = "per_monitor" } })
-  T.eq(#stub.calls("notifyError"), 1, "missing input reported")
+  local n0 = stub.calls("notify")
+  T.eq({ n0[#n0].a, n0[#n0].b }, { "notify.file_not_found_title", LIB .. "/clip.mp4" }, "T3: a missing input is not found, not 'no longer exists'")
   stub.fs[LIB .. "/clip.mp4"] = { content = "video" }
   noctalia.state.set("cmd", { id = "g:2", sender = "grid", verb = "convert-start", args = { path = LIB .. "/clip.mp4", length = 4, fps = 12, size = "per_monitor" } })
   local outs = {}

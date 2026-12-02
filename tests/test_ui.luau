@@ -1614,8 +1614,8 @@ T.test("Q1: convert <file> start converts right away with the defaults, and says
   local n = stub.calls("notify")
   T.eq(n[#n].a, "notify.converting_title")
   coreEnv.onIpc("convert", "/home/test/Videos/missing.mp4 start")
-  local e = stub.calls("notifyError")
-  T.eq(e[#e].a, "notify.convert_failed", "a missing file says so")
+  n = stub.calls("notify")
+  T.eq(n[#n].a, "notify.file_not_found_title", "a missing file says so")
 end)
 
 T.test("P1: a cache Clear retires every image path before its file is deleted, open or closed", function()
@@ -2191,4 +2191,43 @@ T.test("T2: no slider inside the Rotation screen's scroll area; weights step wit
   local rv = T.plugin("lib/ui/rotation_view.luau")
   T.eq({ rv.stepWeight(50, 1), rv.stepWeight(50, -1), rv.stepWeight(1, 1), rv.stepWeight(5, -1), rv.stepWeight(100, 1), rv.stepWeight(47, 1), rv.stepWeight(47, -1) },
     { 55, 45, 5, 1, 100, 50, 45 })
+end)
+
+T.test("T3: Convert waits for a readable video, old jobs stay with their video, job actions share the button row", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  local clip = "/home/test/Videos/clip.mp4"
+  stub.fs[clip] = { content = "v" }
+  core.run({ verb = "convert", args = { path = clip } })
+  local function convertButton()
+    return stub.byKey(stub.lastTree, "b-media_view-4")
+  end
+  local function refresh()
+    stub.flush()
+    grid.update()
+  end
+  noctalia.state.set("convert_probe", { path = clip, error = "unreadable" })
+  refresh()
+  T.eq(convertButton().props.enabled, false, "not for a file that could not be read")
+  T.eq(convertButton().props.tooltip, "convert.need_read")
+  noctalia.state.set("convert_probe", { path = clip, info = { width = 1280, height = 720, fps = 24, duration = 3 } })
+  local out = "/home/test/Pictures/Wallpapers/GIFs/clip.gif"
+  noctalia.state.set("convert_jobs", { { id = "j1", kind = "convert", label = "clip.gif", state = "done", progress = 1, output = out, input = clip } })
+  refresh()
+  T.eq(convertButton().props.enabled, true, "enabled once read")
+  local row = stub.find(stub.lastTree, function(n)
+    return n.type == "row" and stub.byKey(n, "b-media_view-4") ~= nil and #n.children <= 6
+  end)[1]
+  T.ok(row ~= nil and stub.byKey(row, "job-apply-j1") ~= nil and stub.byKey(row, "job-show-j1") ~= nil, "Show in folder and Apply beside Close and Convert")
+  -- Another video in the field: the finished row of clip.mp4 goes.
+  local other = "/home/test/Videos/other.mp4"
+  stub.fs[other] = { content = "v" }
+  core.run({ verb = "convert", args = { path = other } })
+  refresh()
+  T.eq(stub.byKey(stub.lastTree, "job-j1"), nil, "the old finished job is not shown under a new path")
+  T.eq(stub.byKey(stub.lastTree, "job-apply-j1"), nil)
 end)
