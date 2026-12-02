@@ -86,7 +86,7 @@ function M.sourceRow(model, src, counts)
     ui.column({ flexGrow = 1, gap = 2 }, {
       ui.label({ text = sourceLabel(src), maxLines = 1, fontSize = theme.font.body }),
       ui.label({
-        text = (count ~= nil and tr("rotation.items", { count = count }) or "") .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
+        text = (count ~= nil and util.trn("rotation.items", count) or "") .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
         fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
       }),
     }),

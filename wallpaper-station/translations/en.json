@@ -519,7 +519,10 @@
     "queue": "Up next",
     "schedule": "Schedule",
     "subfolders": "Subfolders",
-    "items": "{count} items",
+    "items": {
+      "one": "{count} item",
+      "other": "{count} items"
+    },
     "all_outputs": "All monitors",
     "queue_empty": "Nothing queued.",
     "disabled_hint": "Rotation is off. Turn it on in settings to change wallpapers on a schedule.",
@@ -590,7 +593,10 @@
     "ok": "OK",
     "unknown": "unknown",
     "library": "Library",
-    "library_count": "{count} wallpapers",
+    "library_count": {
+      "one": "{count} wallpaper",
+      "other": "{count} wallpapers"
+    },
     "conflict": "Noctalia rotation",
     "no_conflict": "No conflict",
     "scan_error": "Scan error",
@@ -613,9 +619,15 @@
     "conflict_body": "Turn off Noctalia's wallpaper automation to let Wallpaper Station rotate.",
     "conflict_howto": "Open Noctalia Settings → Wallpaper → Automation and switch it off.",
     "cache_cleared": "Cache cleared",
-    "files_removed": "{count} files removed. Pictures Noctalia has shown are deleted when it restarts.",
+    "files_removed": {
+      "one": "{count} file removed. Pictures Noctalia has shown are deleted when it restarts.",
+      "other": "{count} files removed. Pictures Noctalia has shown are deleted when it restarts."
+    },
     "saved_cached": "Saving cached wallpapers",
-    "files_saved": "{count} files copied to the save folder",
+    "files_saved": {
+      "one": "{count} file copied to the save folder",
+      "other": "{count} files copied to the save folder"
+    },
     "folder_invalid": "Not a folder",
     "keep_failed": "Could not save the wallpaper",
     "kept_title": "Saved to your library",
@@ -655,7 +667,10 @@
     "unfavorited_title": "Removed from favorites",
     "unhidden_title": "Shown again",
     "not_hidden": "{name} is not hidden.",
-    "unhidden_count": "{count} hidden wallpapers are back.",
+    "unhidden_count": {
+      "one": "{count} hidden wallpaper is back.",
+      "other": "{count} hidden wallpapers are back."
+    },
     "restored_title": "Handed back to Noctalia",
     "restored_body": "Noctalia draws the wallpaper on every monitor again; awww is stopped.",
     "collection_added_title": "Collection added to rotation",
@@ -702,7 +717,10 @@
     "position": "Crop position",
     "quality": "Dithering",
     "loop": "Smooth the loop",
-    "frames": "{count} frames",
+    "frames": {
+      "one": "{count} frame",
+      "other": "{count} frames"
+    },
     "ram": "awww about {mb} MB",
     "suggest": "Large for awww. Try {s} s at {fps} fps.",
     "positions": {

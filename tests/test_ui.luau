@@ -719,6 +719,13 @@ T.test("every static translation key exists in en.json", function()
         table.insert(missing, key)
       end
     end
+    -- S9: counts use the one/other forms.
+    for key in string.gmatch(src, 'trn%("([%w_.%-]+)"[,)]') do
+      local node = resolve(key)
+      if type(node) ~= "table" or type(node.one) ~= "string" or type(node.other) ~= "string" then
+        table.insert(missing, key .. " (one/other)")
+      end
+    end
     for key in string.gmatch(src, '"(reason%.[%w_]+)"') do
       if type(resolve(key)) ~= "string" then
         table.insert(missing, key)
@@ -1865,4 +1872,21 @@ T.test("S8: every Cache row has its value in one column", function()
   for k, w in pairs(widths) do
     T.eq(w, widths["cache.thumbs"], k)
   end
+end)
+
+T.test("S9: a source with one item says 1 item", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  table.insert(core.state.data.picks, { id = "/w/one.jpg", kind = "local", path = "/w/one.jpg" })
+  core.publishStatus()
+  grid.onOpen("rotation")
+  for _ = 1, 5 do
+    stub.flush()
+    stub.advance(100)
+    grid.update()
+  end
+  local found = stub.find(stub.lastTree, function(n)
+    return n.type == "label" and type(n.props.text) == "string" and string.find(n.props.text, "rotation.items#1", 1, true) == 1
+  end)
+  T.ok(#found > 0, "the Picks row counts through Noctalia's plural lookup")
 end)

@@ -555,4 +555,12 @@ function M.tr(key, subst)
   return key
 end
 
+-- A count string: the translation's "one" or "other" form (noctalia.trp).
+function M.trn(key, n, subst)
+  if noctalia ~= nil and noctalia.trp ~= nil then
+    return noctalia.trp(key, n, subst)
+  end
+  return key
+end
+
 return M

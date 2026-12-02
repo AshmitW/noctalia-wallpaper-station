@@ -200,7 +200,7 @@ function M.build(core)
     if args.all then
       local n = util.count(data.never)
       core.unhideAll()
-      noctalia.notify(util.tr("notify.unhidden_title"), util.tr("notify.unhidden_count", { count = n }))
+      noctalia.notify(util.tr("notify.unhidden_title"), util.trn("notify.unhidden_count", n))
       return
     end
     local id = args.kind == "wallhaven" and ("wallhaven:" .. tostring(args.id)) or util.expand(tostring(args.path or ""))
@@ -228,7 +228,7 @@ function M.build(core)
   h["clear-cache"] = function(args)
     core.cache.clear(args.category, core.protectedPaths(), function(n)
       refreshViews()
-      noctalia.notify(util.tr("notify.cache_cleared"), util.tr("notify.files_removed", { count = n }))
+      noctalia.notify(util.tr("notify.cache_cleared"), util.trn("notify.files_removed", n))
     end, function()
       -- Before any file goes: library thumbnails are made again under the new names, and
       -- every UI drops the cards it holds and asks again (see model, cache_epoch).
@@ -270,7 +270,7 @@ function M.build(core)
         i = i + 1
         local t = todo[i]
         if t == nil then
-          noctalia.notify(util.tr("notify.saved_cached"), util.tr("notify.files_saved", { count = #todo }))
+          noctalia.notify(util.tr("notify.saved_cached"), util.trn("notify.files_saved", #todo))
           core.rescan()
           return
         end

@@ -157,7 +157,7 @@ function M.render(model, view)
   }
 
   local otherRows = {
-    kv(tr("status.library"), tr("status.library_count", { count = st.libraryCount or 0 }) .. (st.scanning and ("  ·  " .. tr("status.scanning")) or "")),
+    kv(tr("status.library"), util.trn("status.library_count", st.libraryCount or 0) .. (st.scanning and ("  ·  " .. tr("status.scanning")) or "")),
     kv(tr("status.conflict"), st.conflict and tr("notify.conflict_howto") or tr("status.no_conflict"), st.conflict and theme.colors.error or nil),
   }
   -- The way back to anything hidden with Never show.

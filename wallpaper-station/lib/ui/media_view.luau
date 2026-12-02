@@ -144,7 +144,7 @@ function M.converter(model, view, onClose)
   end
 
   local estRow = {
-    ui.label({ text = tr("convert.frames", { count = est.frames }), fontSize = theme.font.body }),
+    ui.label({ text = util.trn("convert.frames", est.frames), fontSize = theme.font.body }),
     ui.label({ text = est.measured and tr("convert.size_measured", { size = util.humanBytes(est.bytesLow), high = util.humanBytes(est.bytes) })
         or tr(sampling and "convert.size_sampling" or "convert.size_max", { high = util.humanBytes(est.bytes) }),
       fontSize = theme.font.body, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
