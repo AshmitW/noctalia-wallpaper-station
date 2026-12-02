@@ -959,7 +959,8 @@
       "s": "s",
       "px": "px",
       "h": "h",
-      "fps": "fps"
+      "fps": "fps",
+      "times": "×"
     },
     "refused_generic": "Noctalia refused the new values.",
     "cant_save": "This value can't be saved",
@@ -975,7 +976,9 @@
       "shell": "as shell",
       "off": "off",
       "startup": "at start only"
-    }
+    },
+    "at_min": "Already at the lowest value, {value}.",
+    "at_max": "Already at the highest value, {value}."
   },
   "bulk": {
     "selected": {

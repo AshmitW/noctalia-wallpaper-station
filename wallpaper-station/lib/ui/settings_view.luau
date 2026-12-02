@@ -35,7 +35,7 @@ M.UNITS = {
   interval_minutes = "min", cache_max_mb = "mb", gif_ram_warning_mb = "mb", convert_warn_ram_mb = "mb",
   convert_warn_size_mb = "mb", convert_default_seconds = "s", awww_transition_duration = "s",
   convert_custom_width = "px", card_size = "px", card_rounding = "px", rescan_hours = "h",
-  convert_default_fps = "fps", awww_transition_fps = "fps",
+  convert_default_fps = "fps", awww_transition_fps = "fps", animation_speed = "times",
 }
 -- Number values with a meaning of their own, named next to the field.
 M.SPECIAL = {
@@ -244,10 +244,11 @@ local function numberControl(st, spec, rerender)
   local key = spec.key
   local v = tonumber(M.current(st, key)) or 0
   local nodes = {
-    ui.button({ key = "dn-" .. key, glyph = "minus", controlSize = "sm", variant = "ghost", tooltip = tr("settings_ui.less"),
-      enabled = spec.min == nil or v > spec.min, onClick = function()
+    -- At a limit the button stays visible, dimmed, and says why instead of looking broken.
+    ui.button(uiTree.blocked({ key = "dn-" .. key, glyph = "minus", controlSize = "sm", variant = "ghost", tooltip = tr("settings_ui.less"),
+      onClick = function()
         stepNumber(st, spec, -1, rerender)
-      end }),
+      end }, (spec.min ~= nil and v <= spec.min) and tr("settings_ui.at_min", { value = formatNumber(spec, spec.min) }) or nil, tr(spec.label_key))),
     -- A refused value keeps its text, so a field rebuilt by a tab change still shows what
     -- the error is about.
     ui.input({ key = fieldKey(st, key), value = st.raw[key] or formatNumber(spec, v), controlSize = "sm", width = 90,
@@ -265,10 +266,10 @@ local function numberControl(st, spec, rerender)
         end
         rerender()
       end }),
-    ui.button({ key = "up-" .. key, glyph = "plus", controlSize = "sm", variant = "ghost", tooltip = tr("settings_ui.more"),
-      enabled = spec.max == nil or v < spec.max, onClick = function()
+    ui.button(uiTree.blocked({ key = "up-" .. key, glyph = "plus", controlSize = "sm", variant = "ghost", tooltip = tr("settings_ui.more"),
+      onClick = function()
         stepNumber(st, spec, 1, rerender)
-      end }),
+      end }, (spec.max ~= nil and v >= spec.max) and tr("settings_ui.at_max", { value = formatNumber(spec, spec.max) }) or nil, tr(spec.label_key))),
   }
   local special = M.SPECIAL[key] and M.SPECIAL[key][v]
   if special and st.raw[key] == nil then

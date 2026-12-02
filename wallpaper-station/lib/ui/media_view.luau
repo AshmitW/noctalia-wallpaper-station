@@ -172,8 +172,11 @@ function M.converter(model, view, onClose)
         fontSize = theme.font.body, color = est.ramWarn and theme.colors.error or theme.colors.text }),
     }
   end
+  -- Close and Convert sit on the title row, as in the crop dialog: job rows below never push
+  -- them out of view.
+  local titleRow = { ui.label({ text = tr("convert.title"), fontSize = theme.font.title, fontWeight = "bold", flexGrow = 1 }) }
   local children = {
-    ui.label({ text = tr("convert.title"), fontSize = theme.font.title, fontWeight = "bold" }),
+    ui.row({ gap = 8, align = "center" }, titleRow),
     ui.row({ gap = 8, align = "center" }, {
       ui.input({ key = "conv-path-" .. tostring(view.convertKey or 0), value = c.path, placeholder = tr("convert.path"), controlSize = "sm", flexGrow = 1,
         onChange = function(t)
@@ -284,15 +287,13 @@ function M.converter(model, view, onClose)
   elseif info == nil then
     why = tr("convert.need_read")
   end
-  local buttons = { ui.spacer({ flexGrow = 1 }) }
-  table.insert(buttons, ui.button({ key = "b-media_view-3", text = tr("action.close"), variant = "ghost", onClick = onClose }))
-  table.insert(buttons, ui.button(uiTree.blocked({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", variant = "primary",
+  table.insert(titleRow, ui.button({ key = "b-media_view-3", text = tr("action.close"), controlSize = "sm", variant = "ghost", onClick = onClose }))
+  table.insert(titleRow, ui.button(uiTree.blocked({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", controlSize = "sm", variant = "primary",
     onClick = function()
       local args = util.copy(c)
       args.length = est.length
       model.send("convert-start", args)
     end }, (not ready) and why or nil)))
-  table.insert(children, ui.row({ gap = 8, align = "center" }, buttons))
   return ui.scroll({ flexGrow = 1, align = "center" }, { card(children) })
 end
 
