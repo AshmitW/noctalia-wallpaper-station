@@ -2524,7 +2524,8 @@ T.test("F2: the last purity chip stays clickable and says why it cannot be turne
   stub.flush()
   -- Only SFW on (the default): it is the last one.
   local chip = stub.byKey(stub.lastTree, "p-sfw")
-  T.eq(chip.props.opacity, 0.45)
+  T.ok((chip.props.opacity or 1) == 1, "G1: the on chip keeps full contrast")
+  T.eq(chip.props.variant, "primary", "and its on style")
   local before = #stub.calls("notify")
   chip.props.onClick()
   local n = stub.calls("notify")

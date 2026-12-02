@@ -19,6 +19,11 @@ function M.chip(label, active, onClick, opts)
   }
   if opts.enabled == false and opts.tooltip then
     uiTree.blocked(props, opts.tooltip, label)
+    -- An "on" chip that must stay on (the last purity or category) keeps its full on style:
+    -- dimmed, SFW read as off (round 20, G1). The click still says why.
+    if active then
+      props.opacity = nil
+    end
   end
   return ui.button(props)
 end
