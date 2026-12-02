@@ -2438,3 +2438,25 @@ T.test("Y1: every Status card puts its values at the same x", function()
     T.eq(x, want, n .. " rows put their value at x=" .. x)
   end
 end)
+
+T.test("sweep: Up next state labels sit in one fixed column", function()
+  local core, grid, coreEnv = bootBoth(6, { rotation_enabled = true, prefetch_count = 3 })
+  core.state.data.ui.firstRunDone = true
+  for _ = 1, 6 do
+    stub.flush()
+    stub.advance(200)
+    coreEnv.update()
+  end
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local widths = {}
+  for _, row in ipairs(stub.find(stub.lastTree, function(n) return n.type == "row" and string.sub(tostring(n.props.key), 1, 2) == "q-" end)) do
+    local state = row.children[2]
+    table.insert(widths, state and state.type == "column" and state.props.width or "label")
+  end
+  T.ok(#widths >= 2, "queue rows: " .. #widths)
+  for _, w in ipairs(widths) do
+    T.eq(w, 110)
+  end
+end)
