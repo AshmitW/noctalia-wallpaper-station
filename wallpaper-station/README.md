@@ -24,9 +24,9 @@ One place for your wallpapers: browse your folders and Wallhaven, rotate through
 
 - `find` and `coreutils` for the library scan and cache (required).
 - `awww` for GIFs. Without it, everything is drawn by Noctalia and GIFs show their first frame.
-- `ffmpeg` and `ffprobe` for thumbnails, GIF preparation, the converter and cropping.
+- `ffmpeg` and `ffprobe` for thumbnails, picture colors (read in the background for the color ribbon and sort), GIF preparation, the converter and cropping.
 - `python3` for the crop tool, and to read picture sizes from file headers (so portrait monitors get portrait pictures from the start; without it sizes come from thumbnails, slowly).
-- `hyprctl` for the fullscreen check on Hyprland.
+- `hyprctl` for the fullscreen check on Hyprland, and to keep a rotated monitor's shape right.
 - `xdg-open` to open Wallhaven pages (otherwise the link is copied).
 
 Fedora: `sudo dnf install awww ffmpeg python3` · Arch: `sudo pacman -S awww ffmpeg python`
@@ -75,7 +75,7 @@ hl.bind(mainMod .. "+ALT+M", hl.dsp.exec_cmd(ws .. "cycle-preset"))
 
 Escape always closes the whole panel (Noctalia keeps it); `.` closes the action menu and Space the large preview.
 
-When you disable the plugin, awww keeps drawing until Noctalia restarts. Run `restore` first for a clean hand-back.
+When you disable the plugin, its awww keeps drawing until another wallpaper tool starts or Noctalia exits, so no monitor is left blank. Run `restore` first for a clean hand-back.
 
 ## Notes
 
@@ -83,6 +83,6 @@ What this plugin does on your system:
 
 - Network: only `wallhaven.cc` (API), `w.wallhaven.cc` (images) and `th.wallhaven.cc` (thumbnails). The API key is sent only in the `X-API-Key` header. Noctalia 5.6.0 shows the key in plain text on the settings page (the `secret` flag only keeps it out of exported configs), so mind screen sharing while that page is open. The plugin never writes it to its own state, cache or logs.
 - Writes: its data folder (state and library index), the cache folder (default `~/.cache/wallpaper-station`), the save folder when you keep or download, and the converter output folder.
-- Runs: `sh` (bundled scan script, process wrapper), `awww-daemon` and `awww` in their own `wallpaper-station` namespace, `ffmpeg`/`ffprobe`, `find`, `cp`, `chmod`, `kill` (to cancel conversions), `hyprctl`, `python3` (bundled crop helper and size reader), `xdg-open`, and `noctalia msg config-set wallpaper.automation.enabled false` only when you click "Turn off Noctalia rotation".
+- Runs: `sh` (bundled scan and color scripts, process wrapper, and a small watcher that stops the plugin's awww after a disable, using `setsid`, `pgrep` and `pkill`), `awww-daemon` and `awww` in their own `wallpaper-station` namespace, `ffmpeg`/`ffprobe`, `find`, `cp`, `chmod`, `kill` (to cancel conversions), `hyprctl`, `python3` (bundled crop helper and size reader), `xdg-open`, and `noctalia msg config-set wallpaper.automation.enabled false` only when you click "Turn off Noctalia rotation".
 
 Credits: Wallhaven API handling and the crop helper are adapted from the official `noctalia/wallhaven` plugin (MIT). License: MIT.
