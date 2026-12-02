@@ -179,6 +179,9 @@ local library = libraryLib.new({
   canSize = function()
     return core.found ~= nil and core.found.python3 == true
   end,
+  canColor = function()
+    return core.found ~= nil and core.found.ffmpeg == true
+  end,
   onChange = function()
     core.libraryChanged = true
   end,

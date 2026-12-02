@@ -235,6 +235,17 @@ function M.humanBytes(bytes)
   return string.format("%.1f GB", bytes / (1024 * 1024 * 1024))
 end
 
+-- 3422 -> "3,422".
+function M.formatCount(n)
+  local s = tostring(math.floor(tonumber(n) or 0))
+  local out = s
+  repeat
+    local k
+    out, k = string.gsub(out, "^(%-?%d+)(%d%d%d)", "%1,%2")
+  until k == 0
+  return out
+end
+
 function M.formatCountdown(seconds)
   seconds = math.max(0, math.floor(seconds or 0))
   local h = math.floor(seconds / 3600)

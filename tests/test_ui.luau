@@ -2038,3 +2038,62 @@ T.test("S16: a downloaded Wallhaven picture says Saved and shows its copy", func
   local a = ids(r.items[1])
   T.ok(a["show-saved"] and not a.keep, "Saved • Show in folder instead of Download")
 end)
+
+T.test("S17: a color filter with colors still unread says how many are known", function()
+  local core, _, coreEnv = bootBoth(4, {})
+  core.state.data.ui.firstRunDone = true
+  core.library.items[1].color = "#204080"
+  core.library.listVersion = core.library.listVersion + 1
+  core.views.query({ tab = "local", offset = 0, limit = 10, reqId = 7, hue = 1 }, "probe")
+  for _ = 1, 5 do
+    stub.flush()
+    coreEnv.update()
+    stub.advance(100)
+  end
+  local r = stub.state["result:probe"]
+  T.eq(r.total, 0)
+  T.eq({ r.empty, r.colorsKnown, r.colorsTotal }, { "colors_pending", 1, 4 })
+  local util = T.plugin("lib/util.luau")
+  T.eq({ util.formatCount(3422), util.formatCount(128), util.formatCount(1234567) }, { "3,422", "128", "1,234,567" })
+end)
+
+T.test("S17: the color pass reads every picture's color", function()
+  local core, _, coreEnv = bootBoth(5, {})
+  stub.commands.ffmpeg = true
+  core.refreshDeps()
+  local runs = {}
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "sh" and string.find(argv[2], "scripts/colors.sh", 1, true) then
+      local list = stub.fs[argv[3]] and stub.fs[argv[3]].content or ""
+      table.insert(runs, list)
+      local out = {}
+      for path in string.gmatch(list, "[^\n]+") do
+        table.insert(out, "#336699\t" .. path)
+      end
+      return { exitCode = 0, stdout = table.concat(out, "\n") .. "\n", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  for _ = 1, 10 do
+    stub.flush()
+    coreEnv.update()
+    stub.advance(100)
+  end
+  -- The boot pass ran before colors.sh answered here: start over.
+  T.eq(core.library.coloring, 0, "the boot pass finished")
+  for _, it in ipairs(core.library.items) do
+    it.color = nil
+  end
+  core.library.colorTried = {}
+  core.library.colorCursor = 1
+  core.library.startColors()
+  for _ = 1, 10 do
+    stub.flush()
+    coreEnv.update()
+    stub.advance(100)
+  end
+  T.ok(#runs >= 1, "colors.sh ran")
+  for _, it in ipairs(core.library.items) do
+    T.eq(it.color, "#336699", it.path)
+  end
+end)

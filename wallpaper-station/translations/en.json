@@ -468,6 +468,7 @@
   "empty": {
     "no_folders": "No folders yet. Add a library folder in settings.",
     "no_results": "No results. Try loosening the filters.",
+    "colors_pending": "Colors are still being read: known for {known} of {total} pictures. More match as the rest are read.",
     "no_picks": "No picks yet. Use Add to rotation on any wallpaper.",
     "no_history": "Nothing applied yet.",
     "no_key": "No API key. Paste one in settings to unlock NSFW and collections.",

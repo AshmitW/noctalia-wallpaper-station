@@ -78,6 +78,33 @@ while IFS=$'\t' read -r w h f; do
   esac
 done < "$sizes_dir/out"
 
+# Average colors (scripts/colors.sh): solid pictures come back as their own color, a JPEG
+# read at an eighth of its size included.
+colors_dir="$work/colors"
+mkdir -p "$colors_dir"
+: > "$colors_dir/list"
+for spec in jpg:0xc03020 png:0x2080e0 webp:0x40a060; do
+  ext=${spec%%:*}
+  col=${spec#*:}
+  ffmpeg -loglevel error -y -f lavfi -i "color=c=$col:s=1920x1080" -frames:v 1 "$colors_dir/c.$ext" && printf '%s\n' "$colors_dir/c.$ext" >> "$colors_dir/list"
+done
+printf '%s\n' "$colors_dir/missing.jpg" >> "$colors_dir/list"
+sh "$root/wallpaper-station/scripts/colors.sh" "$colors_dir/list" > "$colors_dir/out"
+near() {
+  python3 -I -c 'import sys
+a, b = sys.argv[1].lstrip("#"), sys.argv[2].lstrip("#").replace("0x", "")
+sys.exit(0 if all(abs(int(a[i:i+2], 16) - int(b[i:i+2], 16)) <= 12 for i in (0, 2, 4)) else 1)' "$1" "$2"
+}
+while IFS=$'\t' read -r c f; do
+  case "$f" in
+    *missing.jpg) [ "$c" = "-" ] && ok "colors: missing file is -" || bad "colors: missing file got $c" ;;
+    *.jpg) near "$c" 0xc03020 && ok "colors jpg $c" || bad "colors jpg got $c want #c03020" ;;
+    *.png) near "$c" 0x2080e0 && ok "colors png $c" || bad "colors png got $c want #2080e0" ;;
+    *.webp) near "$c" 0x40a060 && ok "colors webp $c" || bad "colors webp got $c want #40a060" ;;
+  esac
+done < "$colors_dir/out"
+[ "$(wc -l < "$colors_dir/out")" -eq 4 ] && ok "colors: one line per file" || bad "colors: $(wc -l < "$colors_dir/out") lines for 4 files"
+
 if [ -f "$root/wallpaper-station/lib/convert.luau" ]; then
   # shellcheck source=/dev/null
   source "$root/tests/media_convert.sh"

@@ -125,6 +125,9 @@ function M.status(model)
     if model.loading or model.scanning then
       return tr("status.loading")
     end
+    if model.empty == "colors_pending" then
+      return tr("empty.colors_pending", { known = util.formatCount(model.colorsKnown or 0), total = util.formatCount(model.colorsTotal or 0) })
+    end
     return tr("empty." .. tostring(model.empty or "no_results"))
   end
   return nil

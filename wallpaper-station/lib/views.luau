@@ -92,14 +92,17 @@ function M.new(core)
     local base = self.baseCache
     if base == nil or base.key ~= key then
       self.building = key
+      -- With a color filter, how many pictures have no color yet (see colors_pending).
+      local stats = args.hue ~= nil and { total = 0, noColor = 0 } or nil
       local list = libraryLib.query(core.library.items, {
+        stats = stats,
         type = args.type, orientation = args.orientation, folder = args.folder,
         hue = tonumber(args.hue), sort = args.sort, seed = args.seed, lastUsed = data.lastUsed,
         favoritesOnly = favoritesOnly, favorites = data.favorites, never = data.never,
         includeGifs = cfg("include_gifs") ~= false or args.showGifs == true,
       }, step)
       self.building = nil
-      base = { key = key, list = list, texts = { [""] = list }, order = {} }
+      base = { key = key, list = list, texts = { [""] = list }, order = {}, stats = stats }
       self.baseCache = base
     end
     local hit = base.texts[text]
@@ -384,6 +387,14 @@ function M.new(core)
       result.empty = #core.library.items == 0 and "no_folders" or (result.total == 0 and "no_results" or nil)
       if tab == "favorites" and result.total == 0 and (args.text or "") == "" and next(data.favorites) == nil then
         result.empty = "no_favorites"
+      end
+      -- A color filter that finds nothing while colors are still being read says so instead
+      -- of No results (report 11, S17).
+      local stats = self.baseCache and self.baseCache.stats
+      if result.empty == "no_results" and stats and stats.noColor > 0 then
+        result.empty = "colors_pending"
+        result.colorsKnown = stats.total - stats.noColor
+        result.colorsTotal = stats.total
       end
     elseif tab == "hidden" then
       local list = {}

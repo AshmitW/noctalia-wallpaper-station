@@ -103,7 +103,7 @@ end
 function M.empty(kind, onAction, opts)
   opts = opts or {}
   local key = "empty." .. tostring(kind)
-  local text = tr(key)
+  local text = opts.text or tr(key)
   -- Any error code without its own text (http_429, http_503, ...) still reads as a sentence.
   if text == key then
     text = tr("empty.error", { code = tostring(kind) })
@@ -141,6 +141,12 @@ function M.emptyFor(model, kind)
     return M.empty(kind, function()
       model.refresh()
     end, { actionLabel = tr("action.retry") })
+  end
+  if kind == "colors_pending" then
+    local text = tr("empty.colors_pending", { known = util.formatCount(model.colorsKnown or 0), total = util.formatCount(model.colorsTotal or 0) })
+    return M.empty(kind, function()
+      model.clearFilters()
+    end, { text = text, actionLabel = tr("empty.action.no_results") })
   end
   if kind == "no_results" and model.hasFilters and model.hasFilters() then
     return M.empty(kind, function()

@@ -130,6 +130,7 @@ function M.new(sender, onChange, opts)
     self.loading = r.loading == true
     self.error = r.error
     self.empty = r.empty
+    self.colorsKnown, self.colorsTotal = r.colorsKnown, r.colorsTotal
     self.hasMore = r.hasMore
     self.scanning = r.scanning
     if self.stale then

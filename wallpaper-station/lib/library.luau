@@ -220,6 +220,12 @@ function M.query(items, opts, step)
       step(8 * 40)
     end
     local keep = true
+    if opts.stats then
+      opts.stats.total = opts.stats.total + 1
+      if it.color == nil then
+        opts.stats.noColor = opts.stats.noColor + 1
+      end
+    end
     if opts.never and opts.never[it.path] and not opts.showNever then
       keep = false
     elseif opts.includeGifs == false and it.gif then
@@ -291,6 +297,10 @@ function M.new(opts)
     -- The size pass (see startSizing): running, and the paths it could not read this session.
     sizing = false,
     sizeTried = {},
+    -- The color pass (see startColors): batches running, and paths it could not read.
+    coloring = 0,
+    colorTried = {},
+    canColor = opts.canColor,
     version = 0,
     -- Changes only when the item list changes (load, scan) or when the periodic index save
     -- folds in new colors and sizes; thumbnail progress alone does not invalidate queries.
@@ -363,6 +373,8 @@ function M.new(opts)
       self.warmSearch()
       touch()
       self.startSizing()
+      self.colorCursor = 1
+      self.startColors()
     end)
   end
 
@@ -442,6 +454,8 @@ function M.new(opts)
         self.itemsVersion = self.itemsVersion + 1
         self.warmSearch()
         self.startSizing()
+        self.colorCursor = 1
+        self.startColors()
       else
         self.scanError = tostring(err)
       end
@@ -648,9 +662,104 @@ function M.new(opts)
           self.timers.after(0, self.startSizing, "library-sizes")
         else
           self.flushIndex(true)
+          self.startColors()
         end
       end)
     end, 120000)
+  end
+
+  -- Average colors for the whole library (scripts/colors.sh, ffmpeg with JPEGs decoded at
+  -- an eighth of their size), in batches after the size pass, so the color ribbon and sort
+  -- work long before every thumbnail exists (report 11, S17: 128 of 3,422 after minutes).
+  M.COLOR_BATCH = 60
+  M.COLOR_JOBS = 2
+  M.COLOR_SCAN = 120
+  M.COLOR_PUBLISH_MS = 10000
+
+  function self.colorProgress()
+    local known = 0
+    for _, it in ipairs(self.items) do
+      if it.color ~= nil then
+        known = known + 1
+      end
+    end
+    return known, #self.items
+  end
+
+  function self.startColors()
+    if self.sizing or self.coloring >= M.COLOR_JOBS or (self.canColor ~= nil and not self.canColor()) then
+      return
+    end
+    local claimed = self.colorClaimed or {}
+    self.colorClaimed = claimed
+    -- A cursor through the items, a bounded number per call, one batch per call: each
+    -- callback stays small in a library of thousands.
+    local batch, looked = {}, 0
+    local i = self.colorCursor or 1
+    while #batch < M.COLOR_BATCH and looked < M.COLOR_SCAN and i <= #self.items do
+      local it = self.items[i]
+      if it.color == nil and not self.colorTried[it.path] and not claimed[it.path] then
+        table.insert(batch, it.path)
+        claimed[it.path] = true
+      end
+      i = i + 1
+      looked = looked + 1
+    end
+    self.colorCursor = i
+    if #batch == 0 then
+      if i <= #self.items then
+        self.timers.after(0, self.startColors, "library-colors-scan")
+      end
+      return
+    end
+    self.coloring = self.coloring + 1
+    self.colorSeq = (self.colorSeq or 0) + 1
+    local seq = self.colorSeq
+    noctalia.mkdirAll(self.cacheDir())
+    local list = util.joinPath(self.cacheDir(), "colors-list-" .. seq .. ".txt")
+    noctalia.writeFile(list, table.concat(batch, "\n") .. "\n")
+    local argv = { "sh", util.joinPath(noctalia.pluginDir() or ".", "scripts/colors.sh"), list }
+    util.run(argv, function(res)
+      local text = res ~= nil and res.exitCode == 0 and res.stdout or ""
+      if noctalia.fileExists(list) then
+        noctalia.removeFile(list)
+      end
+      background("library-colors-" .. seq, function()
+        local n = 0
+        for line in string.gmatch(text, "[^\n]+") do
+          n = n + 1
+          if n % 16 == 0 then
+            step(16 * 10)
+          end
+          local color, path = string.match(line, "^(#%x%x%x%x%x%x)\t(.+)$")
+          local it = path and self.byPath[path]
+          if it and it.color == nil then
+            it.color = color
+          end
+        end
+        for _, path in ipairs(batch) do
+          claimed[path] = nil
+          self.colorTried[path] = true
+        end
+      end, function(ok, err)
+        util.debug(string.format("library: color pass read %d files%s", #batch, ok and "" or (", failed: " .. tostring(err))))
+        self.coloring = self.coloring - 1
+        self.dirtyIndex = true
+        -- Queries see the new colors; at most every few seconds, since a new list version
+        -- also rebuilds rotation's candidate lists.
+        local now = util.nowMs()
+        if self.coloring == 0 or now - (self.colorBumpAt or 0) >= M.COLOR_PUBLISH_MS then
+          self.colorBumpAt = now
+          self.listVersion = self.listVersion + 1
+        end
+        touch()
+        self.timers.after(0, self.startColors, "library-colors-next-" .. seq)
+      end)
+    end, 600000)
+    -- The second batch starts on a later tick.
+    if self.coloring < M.COLOR_JOBS then
+      self.timers.after(0, self.startColors, "library-colors-more")
+    end
   end
 
   -- Calls cb once the item's size is known: the thumbnail pass reads it. Calls it right away
