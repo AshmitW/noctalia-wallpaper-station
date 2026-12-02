@@ -6,9 +6,23 @@ local uiTree = require("./tree.luau")
 local sources = require("../sources.luau")
 
 local M = {}
+
+M.WEIGHT_MIN, M.WEIGHT_MAX, M.WEIGHT_STEP = 1, 100, 5
+M.WEIGHT_COL = 160
+
+-- 50 -> 55 or 45; from 1 the first step up lands on 5, and the ends are 1 and 100.
+function M.stepWeight(w, dir)
+  w = math.floor(tonumber(w) or 50)
+  local nextW
+  if dir > 0 then
+    nextW = (math.floor(w / M.WEIGHT_STEP) + 1) * M.WEIGHT_STEP
+  else
+    nextW = (math.ceil(w / M.WEIGHT_STEP) - 1) * M.WEIGHT_STEP
+  end
+  return math.max(M.WEIGHT_MIN, math.min(M.WEIGHT_MAX, nextW))
+end
 local tr = util.tr
 
-M.pendingWeight = {}
 M.SUBFOLDER_COL = 112
 M.ACTION_COL = 170
 -- Source id whose Remove waits for its confirming click, or false.
@@ -90,20 +104,22 @@ function M.sourceRow(model, src, counts)
         fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
       }),
     }),
-    uiTree.cell(28, { text = tostring(src.weight or 50), fontSize = theme.font.small, color = theme.colors.muted }),
-    -- Usable while the source is off too, so its share can be set before switching it on.
-    ui.slider({ key = "w-" .. src.id, min = 1, max = 100, step = 1, value = src.weight or 50, width = 160, controlSize = "sm",
-      onChange = function(v)
-        M.pendingWeight[src.id] = tonumber(v)
-      end,
-      -- onDragEnd carries no value, so the last onChange value is sent.
-      onDragEnd = function()
-        local w = M.pendingWeight[src.id]
-        if w then
-          M.pendingWeight[src.id] = nil
-          model.send("source-update", { id = src.id, weight = w })
-        end
-      end }),
+    -- Minus and plus instead of a slider: the page scrolls under the pointer, and a slider
+    -- there took the wheel and changed the weight (report 12, T2). Usable while the source
+    -- is off too, so its share can be set before switching it on.
+    ui.row({ key = "w-" .. src.id, width = M.WEIGHT_COL, gap = 4, align = "center" }, {
+      ui.button({ key = "w-down-" .. src.id, glyph = "minus", controlSize = "sm", variant = "ghost", tooltip = tr("rotation.weight_down"),
+        enabled = (src.weight or 50) > M.WEIGHT_MIN,
+        onClick = function()
+          model.send("source-update", { id = src.id, weight = M.stepWeight(src.weight or 50, -1) })
+        end }),
+      uiTree.cell(36, { text = tostring(src.weight or 50), fontSize = theme.font.body, textAlign = "center" }),
+      ui.button({ key = "w-up-" .. src.id, glyph = "plus", controlSize = "sm", variant = "ghost", tooltip = tr("rotation.weight_up"),
+        enabled = (src.weight or 50) < M.WEIGHT_MAX,
+        onClick = function()
+          model.send("source-update", { id = src.id, weight = M.stepWeight(src.weight or 50, 1) })
+        end }),
+    }),
     ui.column({ key = "sub-" .. src.id, width = M.SUBFOLDER_COL }, subfolders),
     ui.column({ key = "act-" .. src.id, width = M.ACTION_COL }, { ui.row({ gap = 4 }, right) }),
   })

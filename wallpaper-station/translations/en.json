@@ -521,6 +521,8 @@
     "queue": "Up next",
     "schedule": "Schedule",
     "subfolders": "Subfolders",
+    "weight_down": "Lower weight (less often)",
+    "weight_up": "Higher weight (more often)",
     "items": {
       "one": "{count} item",
       "other": "{count} items"

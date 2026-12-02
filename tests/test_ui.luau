@@ -2174,3 +2174,21 @@ T.test("S23: the card tooltip is short enough to show whole", function()
   local chars = utf8.len(rest)
   T.ok(chars <= 40, "tooltip without the name: " .. chars .. " characters")
 end)
+
+T.test("T2: no slider inside the Rotation screen's scroll area; weights step with minus and plus", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local scroll = stub.byKey(stub.lastTree, "rotation-scroll")
+  T.eq(#stub.find(scroll, function(n) return n.type == "slider" end), 0, "the wheel always scrolls the page")
+  local src = core.state.data.rotation.sources[1]
+  local w = src.weight or 50
+  stub.byKey(stub.lastTree, "w-up-" .. src.id).props.onClick()
+  stub.flush()
+  T.eq(src.weight, w + 5)
+  local rv = T.plugin("lib/ui/rotation_view.luau")
+  T.eq({ rv.stepWeight(50, 1), rv.stepWeight(50, -1), rv.stepWeight(1, 1), rv.stepWeight(5, -1), rv.stepWeight(100, 1), rv.stepWeight(47, 1), rv.stepWeight(47, -1) },
+    { 55, 45, 5, 1, 100, 50, 45 })
+end)
