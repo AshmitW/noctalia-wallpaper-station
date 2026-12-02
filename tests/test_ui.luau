@@ -1842,3 +1842,27 @@ T.test("S7: the self-test summary keeps each count with its word, and a fresh ru
   T.ok(labels["1\u{00A0}passed, 1\u{00A0}warning, 0\u{00A0}failed"], "no-break spaces")
   T.ok(labels["status.selftest_just_now"], "just now")
 end)
+
+T.test("S8: every Cache row has its value in one column", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("status")
+  stub.flush()
+  noctalia.state.set("cache_usage", { total = 1000, totals = { thumbs = 10, wallhaven = 20, retired = 30, other = 40 } })
+  stub.flush()
+  grid.update()
+  stub.flush()
+  local widths = {}
+  for _, col in ipairs(stub.find(stub.lastTree, function(n)
+    return n.type == "column" and n.props.width ~= nil and n.children and n.children[1] and n.children[1].type == "label"
+      and type(n.children[1].props.text) == "string"
+      and (string.sub(n.children[1].props.text, 1, 6) == "cache." or n.children[1].props.text == "status.cache_total")
+  end)) do
+    widths[col.children[1].props.text] = col.props.width
+  end
+  T.ok(widths["cache.retired"] ~= nil and widths["cache.other"] ~= nil and widths["status.cache_total"] ~= nil, "rows shown")
+  for k, w in pairs(widths) do
+    T.eq(w, widths["cache.thumbs"], k)
+  end
+end)

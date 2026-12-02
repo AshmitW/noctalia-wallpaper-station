@@ -462,7 +462,7 @@
     "crops-tmp": "Crop temp files",
     "convert-tmp": "Converter temp files",
     "other": "Other files",
-    "retired": "Cleared, removed when Noctalia restarts"
+    "retired": "Cleared, deleted on restart"
   },
   "empty": {
     "no_folders": "No folders yet. Add a library folder in settings.",

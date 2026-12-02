@@ -17,6 +17,8 @@ local function section(title, children)
   return ui.column({ gap = 6, padding = 12, radius = theme.radius(12), fill = theme.colors.panel, align = "stretch" }, list)
 end
 
+local CACHE_KEY_W = 250
+
 local function kv(k, v, color)
   return ui.row({ gap = 8 }, {
     uiTree.cell(170, { text = k, fontSize = theme.font.body, color = theme.colors.muted }),
@@ -87,14 +89,22 @@ function M.render(model, view)
 
   local usage = model.data.cache_usage or {}
   local totals = usage.totals or {}
-  local cacheRows = { kv(tr("status.cache_total"), util.humanBytes(usage.total or 0) .. " / " .. tostring(noctalia.getConfig("cache_max_mb")) .. " MB") }
+  -- One key column for the whole card, wide enough for the category names, so every value
+  -- starts at the same x (report 11, S8).
+  local function cacheKv(k, v)
+    return ui.row({ gap = 8, align = "center" }, {
+      uiTree.cell(CACHE_KEY_W, { text = k, fontSize = theme.font.body, color = theme.colors.muted }),
+      ui.label({ text = v, flexGrow = 1, fontSize = theme.font.body, maxLines = 1 }),
+    })
+  end
+  local cacheRows = { cacheKv(tr("status.cache_total"), util.humanBytes(usage.total or 0) .. " / " .. tostring(noctalia.getConfig("cache_max_mb")) .. " MB") }
   -- Cleared pictures Noctalia may still reload: on disk until it restarts (cache.luau).
   if (totals.retired or 0) > 0 then
-    table.insert(cacheRows, kv(tr("cache.retired"), util.humanBytes(totals.retired)))
+    table.insert(cacheRows, cacheKv(tr("cache.retired"), util.humanBytes(totals.retired)))
   end
   -- Files outside the known folders, so the rows add up to the total.
   if (totals.other or 0) > 0 then
-    table.insert(cacheRows, kv(tr("cache.other"), util.humanBytes(totals.other)))
+    table.insert(cacheRows, cacheKv(tr("cache.other"), util.humanBytes(totals.other)))
   end
   for _, cat in ipairs(CACHE_CATS) do
     -- Name, size, then the outlined Clear right beside them (Confirm and Cancel while armed).
@@ -123,7 +133,7 @@ function M.render(model, view)
         end }))
     end
     table.insert(cacheRows, ui.row({ key = "cache-" .. cat, gap = 8, align = "center" }, {
-      uiTree.cell(240, { text = tr("cache." .. cat), fontSize = theme.font.body, color = theme.colors.muted }),
+      uiTree.cell(CACHE_KEY_W, { text = tr("cache." .. cat), fontSize = theme.font.body, color = theme.colors.muted }),
       uiTree.cell(90, { text = util.humanBytes(totals[cat] or 0), fontSize = theme.font.body }),
       ui.row({ gap = 6 }, buttons),
     }))
