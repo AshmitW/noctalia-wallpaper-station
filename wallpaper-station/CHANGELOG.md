@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0
+
+- Next always answers: it shows a picture that is already downloading as soon as it lands, fetches a Wallhaven source with no results right away, shows "Preparing the next wallpaper" once while it waits, and says "Nothing to change to" when nothing can be shown.
+- The scroll wheel no longer changes a source's weight on the Rotation screen: weights use − and + buttons, and the page scrolls.
+- The converter enables Convert only once the video has been read, says File not found for a missing file, shows finished jobs only for the video in the field, and keeps Show in folder and Apply on the button row so nothing is pushed out of the dialog.
+- Command mistakes read as one sentence that names what to type instead, for example: Unknown preset "nope". Use local, wallhaven, mixed or custom.
+- The strip shows its whole search hint.
+
 ## 0.15.0
 
 - Switched off by a config reload (an edited or restored settings file), the plugin stops rotating and stops its awww within seconds, and shows Noctalia's wallpaper again where no other tool draws. After any exit its awww stops once another wallpaper tool runs or Noctalia exits, and a leftover daemon is stopped at start.
