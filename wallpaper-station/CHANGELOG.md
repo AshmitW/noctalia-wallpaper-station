@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0
+
+- Pictures outside the library folders, such as saved crops, show their file size in the preview like every other picture.
+
 ## 0.21.0
 
 - Every card on the Status screen lines its values up in one column.
