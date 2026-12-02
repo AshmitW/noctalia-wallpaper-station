@@ -20,17 +20,39 @@ local function render()
   barWidget.setGlyph(glyph)
   barWidget.setText("")
   local rows = {}
-  local ref = current[st.colorSource or ""] or nil
-  if ref == nil then
-    for _, r in pairs(current) do
-      ref = r
-      break
+  local function nameOf(ref)
+    return ref.kind == "wallhaven" and ("wallhaven-" .. tostring(ref.whId)) or util.basename(ref.path or "")
+  end
+  -- With different pictures per monitor, one row per monitor, named (report 11, S18).
+  local outs = st.outputs or {}
+  local distinct, first = {}, nil
+  for _, o in ipairs(outs) do
+    local ref = current[o.name]
+    if ref and ref.id then
+      distinct[ref.id] = true
+      first = first or ref
     end
   end
-  if ref then
-    table.insert(rows, { tr("widget.current"), ref.kind == "wallhaven" and ("Wallhaven " .. tostring(ref.whId)) or util.basename(ref.path or "") })
-    if ref.width and ref.height then
-      table.insert(rows, { tr("widget.resolution"), string.format("%dx%d", ref.width, ref.height) })
+  if util.count(distinct) > 1 then
+    for _, o in ipairs(outs) do
+      local ref = current[o.name]
+      if ref then
+        table.insert(rows, { o.label or o.name, nameOf(ref) })
+      end
+    end
+  else
+    local ref = current[st.colorSource or ""] or first
+    if ref == nil then
+      for _, r in pairs(current) do
+        ref = r
+        break
+      end
+    end
+    if ref then
+      table.insert(rows, { tr("widget.current"), nameOf(ref) })
+      if ref.width and ref.height then
+        table.insert(rows, { tr("widget.resolution"), string.format("%dx%d", ref.width, ref.height) })
+      end
     end
   end
   table.insert(rows, { tr("widget.preset"), tr("preset." .. tostring(st.preset or "local")) })

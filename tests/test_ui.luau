@@ -2097,3 +2097,18 @@ T.test("S17: the color pass reads every picture's color", function()
     T.eq(it.color, "#336699", it.path)
   end
 end)
+
+T.test("S18: with a different picture per monitor the tooltip names each monitor", function()
+  local core = bootBoth(5, { rotation_enabled = true, scope = "per-monitor" })
+  core.state.data.current["DP-6"] = { id = LIB .. "/img001.jpg", kind = "local", path = LIB .. "/img001.jpg" }
+  core.state.data.current["DP-5"] = { id = LIB .. "/img002.jpg", kind = "local", path = LIB .. "/img002.jpg" }
+  core.publishStatus()
+  stub.flush()
+  T.entry("widget.luau", stub.entryGlobals("widget"))
+  local rows = {}
+  for _, r in ipairs(stub.barTooltip) do
+    rows[r[2]] = r[1]
+  end
+  T.ok(rows["img001.jpg"] ~= nil and rows["img001.jpg"] ~= "widget.current", "img001 named by its monitor: " .. tostring(rows["img001.jpg"]))
+  T.ok(rows["img002.jpg"] ~= nil and rows["img002.jpg"] ~= rows["img001.jpg"], "img002 on the other monitor")
+end)
