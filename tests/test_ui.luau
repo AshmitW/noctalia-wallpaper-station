@@ -2269,3 +2269,17 @@ T.test("U4: Favorites lists its few items at once in a large library", function(
   local r = stub.state["result:probe"]
   T.ok(r ~= nil and r.total == 1 and not r.loading, "listed in the first tick: " .. tostring(r and r.total))
 end)
+
+T.test("V1: a disabled menu entry gives a short reason with one space", function()
+  local preview = T.plugin("lib/ui/preview.luau")
+  local model = { feature = function() return { ok = true } end, outputs = function() return {} end }
+  local items = preview.menuItems(model, { id = "/w/a.gif", kind = "local", path = "/w/a.gif", gif = true, name = "a.gif" })
+  local crop
+  for _, it in ipairs(items) do
+    if it.id == "crop" then
+      crop = it
+    end
+  end
+  T.eq(crop.label, "action.crop (reason_short.crop_gif)")
+  T.eq(crop.enabled, false)
+end)

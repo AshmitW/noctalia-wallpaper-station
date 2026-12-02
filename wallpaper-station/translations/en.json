@@ -811,5 +811,10 @@
     "not_confirmed": "awww did not show the picture on {output}; Noctalia shows it instead.",
     "daemon_failed": "awww could not be started.",
     "daemon_failing": "awww keeps stopping; Noctalia draws every monitor."
+  },
+  "reason_short": {
+    "crop_gif": "not for GIFs",
+    "no_key": "needs an API key",
+    "unavailable": "unavailable"
   }
 }

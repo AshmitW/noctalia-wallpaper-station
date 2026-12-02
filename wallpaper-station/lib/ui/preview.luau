@@ -52,10 +52,12 @@ function M.actionList(model, c)
   table.insert(list, {
     id = "crop", glyph = "crop", label = tr("action.crop"),
     enabled = cropFeature.ok and not c.gif, reason = (not cropFeature.ok) and tr(cropFeature.reason or "") or (c.gif and tr("reason.crop_gif") or nil),
+    short = (not cropFeature.ok) and tr("reason_short.unavailable") or (c.gif and tr("reason_short.crop_gif") or nil),
   })
   if nsfwBlocked then
     list[1].enabled = false
     list[1].reason = tr("reason.no_key")
+    list[1].short = tr("reason_short.no_key")
   end
   if c.never then
     -- On a hidden picture Show again is what matters: first, above the fold (report 11, S13).
@@ -97,10 +99,12 @@ end
 function M.menuItems(model, c)
   local items = { { kind = "header", label = c.name or "" } }
   for _, a in ipairs(M.actionList(model, c)) do
-    -- A disabled entry says why in its label (menus have no tooltips).
+    -- A disabled entry says why in its label (menus have no tooltips), in a few words so
+    -- the entry is never cut off (report 14, V1); the pane's tooltip has the full reason.
     local label = a.label
-    if a.enabled == false and a.reason then
-      label = label .. "  (" .. a.reason .. ")"
+    local why = a.short or a.reason
+    if a.enabled == false and why then
+      label = label .. " (" .. why .. ")"
     end
     table.insert(items, { id = a.id, label = label, enabled = a.enabled ~= false })
     if a.id == "apply" then
