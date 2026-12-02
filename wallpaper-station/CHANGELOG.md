@@ -15,7 +15,11 @@
 - Number settings at their lowest or highest value keep − and + visible but dimmed, and say "Already at the lowest value" (or highest) on hover and on click. Animation speed shows its unit, "×".
 - The converter's Close and Convert sit on its title row, so finished jobs can no longer push them out of view.
 - `gio` is listed as a dependency (it is used for Move to Trash).
-- Fixes: the store catalog entry still said 0.25.0; the crop dialog stayed blank with a long cache folder path; `open grid <tab>` was ignored after the core restarted; "Cache cleared" mentioned a restart when nothing was set aside.
+- Missing-tool hints give the install command for your distro (Fedora or Arch), and none where it isn't known.
+- The welcome card's Copy button says "Copied".
+- The Wallhaven filter row fits with both "× Color" and "× Similar" set.
+- Return in the Rotation screen's Add folder field adds the folder.
+- Fixes: Wallhaven tags and uploader never showed in the preview; a Wallhaven picture showed its cache name in Up next when the cache folder was changed; `unhide all` with nothing hidden said "0 hidden wallpapers are back"; the store catalog entry still said 0.25.0; the crop dialog stayed blank with a long cache folder path; `open grid <tab>` was ignored after the core restarted; "Cache cleared" mentioned a restart when nothing was set aside.
 
 ## 0.25.0
 
