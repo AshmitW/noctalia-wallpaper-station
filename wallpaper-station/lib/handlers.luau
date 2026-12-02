@@ -276,6 +276,10 @@ function M.build(core)
           table.insert(todo, { path = f.path, name = "wallhaven-" .. id .. "." .. ext })
         end
       end
+      if #todo == 0 then
+        noctalia.notify(util.tr("notify.saved_cached"), util.tr("notify.nothing_to_save"))
+        return
+      end
       -- One copy at a time keeps the host's per-plugin process slots free.
       local i = 0
       local function step()

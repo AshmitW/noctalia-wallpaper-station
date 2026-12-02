@@ -902,3 +902,13 @@ T.test("F3: apply wallhaven:<unknown id> says there is no such wallpaper", funct
   local n = stub.calls("notify")
   T.eq(n[#n].b, "notify.wallhaven_no_such_id{id=zzz}")
 end)
+
+T.test("F4: save-cached with nothing downloaded says there is nothing to save", function()
+  seedLibrary(2)
+  local env = boot({ save_folder = "/home/test/Pictures/Wallhaven" })
+  settle(env, 100)
+  env.onIpc("save-cached", "")
+  settle(env, 300)
+  local n = stub.calls("notify")
+  T.eq(n[#n].b, "notify.nothing_to_save")
+end)

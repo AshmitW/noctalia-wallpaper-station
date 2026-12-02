@@ -629,6 +629,7 @@
       "other": "{count} files removed. Pictures Noctalia has shown are deleted when it restarts."
     },
     "saved_cached": "Saving cached wallpapers",
+    "nothing_to_save": "No downloaded Wallhaven wallpapers to save.",
     "files_saved": {
       "one": "{count} file copied to the save folder",
       "other": "{count} files copied to the save folder"
