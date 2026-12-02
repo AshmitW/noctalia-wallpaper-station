@@ -706,7 +706,7 @@
     "prev_card": "Previous card",
     "next_card": "Next card",
     "peek_close": "Press Enter or type any key to close the preview",
-    "search_browse": "Search, or press . or , to browse",
+    "search_browse": "Search (. and , browse)",
     "position": "{n} of {total}"
   },
   "convert": {

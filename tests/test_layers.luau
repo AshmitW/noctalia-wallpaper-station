@@ -276,3 +276,10 @@ T.test("S21: the strip, gallery and deck sliders say what they scrub, and the se
     end
   end
 end)
+
+T.test("T5: the layer search hint fits the strip's narrow field", function()
+  local f = io.open(T.PLUGIN .. "/translations/en.json", "rb")
+  local en = noctalia.json.decode(f:read("a"))
+  f:close()
+  T.ok(utf8.len(en.layer.search_browse) <= 24, "hint: " .. en.layer.search_browse)
+end)
