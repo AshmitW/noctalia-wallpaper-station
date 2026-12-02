@@ -55,6 +55,7 @@ function M.sourceRow(model, src, counts)
   local st = model.status()
   local err = st.poolErrors and st.poolErrors[src.id]
   local count = counts and counts[src.id]
+  local fetching = st.poolFetching ~= nil and st.poolFetching[src.id] == true and (count == nil or count == 0)
   local right = {}
   -- The Subfolders slot is always there (empty on rows without it), and the action slot
   -- has a fixed width, so every row's weight slider starts at the same x.
@@ -100,7 +101,7 @@ function M.sourceRow(model, src, counts)
     ui.column({ flexGrow = 1, gap = 2 }, {
       ui.label({ text = sourceLabel(src), maxLines = 1, fontSize = theme.font.body }),
       ui.label({
-        text = (count ~= nil and util.trn("rotation.items", count) or "") .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
+        text = (fetching and tr("rotation.fetching") or (count ~= nil and util.trn("rotation.items", count) or "")) .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
         fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
       }),
     }),

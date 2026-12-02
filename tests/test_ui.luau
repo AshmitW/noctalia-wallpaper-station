@@ -2294,3 +2294,39 @@ T.test("W3: an empty Favorites tab says so at once, without Loading first", func
   T.ok(r ~= nil, "answered in the same call")
   T.eq({ r.total, r.empty, r.loading == true }, { 0, "no_favorites", false })
 end)
+
+T.test("W4: a just-saved search says Fetching until its first results arrive", function()
+  local core, grid, coreEnv = bootBoth(3, { min_resolution = "", ratios = "" })
+  core.state.data.ui.firstRunDone = true
+  local held = {}
+  local realHttp = noctalia.http
+  noctalia.http = function(req, cb)
+    table.insert(held, function()
+      cb({ ok = true, status = 200, body = T.fixture("wallhaven/search_toplist.json") })
+    end)
+    return true
+  end
+  core.run({ verb = "save-search", args = { query = "mountain", wh = {} } })
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local function labelWith(text)
+    return #stub.find(stub.lastTree, function(n)
+      return n.type == "label" and type(n.props.text) == "string" and string.find(n.props.text, text, 1, true) == 1
+    end) > 0
+  end
+  T.ok(labelWith("rotation.fetching"), "Fetching… while the first page loads")
+  T.ok(#held > 0, "the first fetch started at once")
+  noctalia.http = realHttp
+  for _, f in ipairs(held) do
+    f()
+  end
+  for _ = 1, 10 do
+    stub.flush()
+    stub.advance(200)
+    coreEnv.update()
+    grid.update()
+  end
+  T.ok(not labelWith("rotation.fetching"), "then the count")
+  T.ok(labelWith("rotation.items#"), "items counted")
+end)

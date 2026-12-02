@@ -261,6 +261,11 @@ function M.extend(core, h)
     local src = sources.newSearch(search)
     station.addSource(src)
     noctalia.notify(util.tr("notify.search_added_title"), src.name)
+    -- Its first results now, not at the next minute's maintenance.
+    if src.enabled ~= false then
+      core.remote.fillSource(src)
+    end
+    core.markDirty()
     return true
   end
   h["save-search"] = function(args)

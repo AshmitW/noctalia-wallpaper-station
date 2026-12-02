@@ -417,6 +417,16 @@ function core.publishStatus()
   st.libraryCount = #library.items
   st.wallhaven = client.status()
   st.poolErrors = remote.poolErrors
+  -- Wallhaven sources still waiting for their first results: "Fetching…", not "0 items"
+  -- (report 15, W4).
+  st.poolFetching = {}
+  for _, src in ipairs(state.data.rotation.sources) do
+    local pool = remote.pools[src.id]
+    if src.enabled and (src.kind == "wallhaven_search" or src.kind == "wallhaven_collection") and (pool == nil or #pool == 0)
+      and not (remote.poolErrors and remote.poolErrors[src.id]) and client.available() and (remote.fetching[src.id] or pool == nil) then
+      st.poolFetching[src.id] = true
+    end
+  end
   st.drawnBy = {}
   st.outputs = {}
   for _, o in ipairs(outputsList()) do
