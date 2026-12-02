@@ -382,7 +382,7 @@
   },
   "card": {
     "actions": "Actions",
-    "tooltip": "{name} · click selects, click again applies · actions: . or the … button (right-click it for the menu)"
+    "tooltip": "{name} · click again to apply · . for actions"
   },
   "category": {
     "general": "General",

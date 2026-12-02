@@ -2165,3 +2165,11 @@ T.test("S22: a finished conversion offers Show in folder and Apply", function()
   local sent = stub.state.cmd
   T.eq({ sent.verb, sent.args.card.path }, { "apply-item", out })
 end)
+
+T.test("S23: the card tooltip is short enough to show whole", function()
+  local f = io.open(T.PLUGIN .. "/translations/en.json", "rb")
+  local en = noctalia.json.decode(f:read("a"))
+  f:close()
+  local rest = string.gsub(en.card.tooltip, "{name}", "")
+  T.ok(#rest <= 40, "tooltip without the name: " .. #rest .. " bytes")
+end)
