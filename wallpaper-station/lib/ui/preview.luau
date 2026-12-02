@@ -49,14 +49,16 @@ function M.actionList(model, c)
     id = "crop", glyph = "crop", label = tr("action.crop"),
     enabled = cropFeature.ok and not c.gif, reason = (not cropFeature.ok) and tr(cropFeature.reason or "") or (c.gif and tr("reason.crop_gif") or nil),
   })
-  if c.never then
-    table.insert(list, { id = "unhide", glyph = "eye", label = tr("action.unhide") })
-  else
-    table.insert(list, { id = "never", glyph = "eye-off", label = tr("action.never") })
-  end
   if nsfwBlocked then
     list[1].enabled = false
     list[1].reason = tr("reason.no_key")
+  end
+  if c.never then
+    -- On a hidden picture Show again is what matters: first, above the fold (report 11, S13).
+    list[1].primary = nil
+    table.insert(list, 1, { id = "unhide", glyph = "eye", label = tr("action.unhide"), primary = true })
+  else
+    table.insert(list, { id = "never", glyph = "eye-off", label = tr("action.never") })
   end
   return list
 end
