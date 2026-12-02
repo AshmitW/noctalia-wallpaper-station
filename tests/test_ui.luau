@@ -2255,3 +2255,17 @@ T.test("U3: convert right after close still opens the converter", function()
   stub.flush()
   T.eq(stub.byKey(stub.lastTree, "conv-len"), nil, "a seen converter does not come back")
 end)
+
+T.test("U4: Favorites lists its few items at once in a large library", function()
+  local core, _, coreEnv = bootBoth(600, {})
+  core.jobs.sliceSteps = 300
+  core.jobs.deferWithinMs = 6
+  local path = LIB .. "/img001.jpg"
+  core.state.data.favorites[path] = true
+  core.views.query({ tab = "favorites", offset = 0, limit = 20, reqId = 3 }, "probe")
+  stub.flush()
+  coreEnv.update()
+  stub.flush()
+  local r = stub.state["result:probe"]
+  T.ok(r ~= nil and r.total == 1 and not r.loading, "listed in the first tick: " .. tostring(r and r.total))
+end)

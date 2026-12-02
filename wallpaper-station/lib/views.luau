@@ -94,7 +94,19 @@ function M.new(core)
       self.building = key
       -- With a color filter, how many pictures have no color yet (see colors_pending).
       local stats = args.hue ~= nil and { total = 0, noColor = 0 } or nil
-      local list = libraryLib.query(core.library.items, {
+      -- Favorites: only the favorite items are filtered, not the whole library, so the tab
+      -- shows at once instead of after a sliced pass over thousands (report 13, U4).
+      local items = core.library.items
+      if favoritesOnly then
+        items = {}
+        for id in pairs(data.favorites) do
+          local it = core.library.get(id)
+          if it then
+            table.insert(items, it)
+          end
+        end
+      end
+      local list = libraryLib.query(items, {
         stats = stats,
         type = args.type, orientation = args.orientation, folder = args.folder,
         hue = tonumber(args.hue), sort = args.sort, seed = args.seed, lastUsed = data.lastUsed,
