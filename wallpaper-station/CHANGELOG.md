@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0
+
+- Opening the action menu or a dialog over a scrolled grid keeps the cards and the scroll position.
+- A new folder says "Scanning…" until its count is known, without a "0 items" in between.
+
 ## 0.24.0
 
 - The last purity or category chip, which can't be turned off, keeps its normal on look.
