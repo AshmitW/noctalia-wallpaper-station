@@ -95,9 +95,10 @@ local function withCheck(card, picture, width, height, check)
   return ui.column({ key = "pw-" .. card.id, width = width, height = height, clip = true }, {
     picture,
     ui.row({ key = "ck-row-" .. card.id, height = M.CHECK + 12, padding = 6, translateY = -height }, {
+      -- Only a selected card's button is filled.
       ui.button({
         key = "ck-" .. card.id, glyph = checked and "circle-check-filled" or "circle", glyphSize = 18,
-        width = M.CHECK, height = M.CHECK, variant = checked and "primary" or "secondary",
+        width = M.CHECK, height = M.CHECK, variant = checked and "primary" or "outline",
         tooltip = checked and util.tr("card.unselect") or util.tr("card.select"), onClick = check.onToggle, onHover = check.onHover,
       }),
     }),

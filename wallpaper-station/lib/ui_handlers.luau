@@ -61,6 +61,27 @@ function M.searchFromState(name, text, wh)
   }
 end
 
+-- gio's reason for a failed trash, without the file name: its last stderr line reads
+-- "gio: file:///path: Reason".
+function M.trashReason(res)
+  local err = res ~= nil and tostring(res.stderr or "") or ""
+  local last = ""
+  for line in string.gmatch(err, "[^\n]+") do
+    if util.trim(line) ~= "" then
+      last = line
+    end
+  end
+  local reason = string.match(last, "^gio: .-: (.+)$") or string.match(last, "^gio: (.+)$") or last
+  reason = util.trim(reason)
+  if reason == "" or string.find(reason, "/", 1, true) then
+    return nil
+  end
+  if #reason > 120 then
+    reason = string.sub(reason, 1, 117) .. "..."
+  end
+  return reason
+end
+
 function M.extend(core, h)
   local data = core.state.data
   local station = core.station
@@ -224,9 +245,9 @@ function M.extend(core, h)
   -- selected cards) or all = true with the query and except = { id = true }, which covers
   -- items the grid has not loaded. Answers in state key bulk_result.
   core.bulkSeq = 0
-  local function bulkDone(action, count, skipped, err)
+  local function bulkDone(action, count, skipped, err, reason)
     core.bulkSeq = core.bulkSeq + 1
-    noctalia.state.set("bulk_result", { seq = core.bulkSeq, action = action, count = count, skipped = skipped or 0, error = err, at = noctalia.nowMs() })
+    noctalia.state.set("bulk_result", { seq = core.bulkSeq, action = action, count = count, skipped = skipped or 0, error = err, reason = reason, at = noctalia.nowMs() })
   end
   local function runBulk(action, refs)
     local count, skipped = 0, 0
@@ -327,7 +348,8 @@ function M.extend(core, h)
           save()
           core.rescan()
         end
-        bulkDone(action, moved, #trashPaths - moved, (moved < #trashPaths) and "trash_failed" or nil)
+        local failed = #trashPaths - moved
+        bulkDone(action, moved, failed, failed > 0 and "trash_failed" or nil, failed > 0 and M.trashReason(res) or nil)
       end, 30000)
       return
     end

@@ -187,7 +187,11 @@ model = modelLib.new("grid", function(key)
     if type(r) == "table" and (r.seq or 0) > (ui_.bulkSeq or 0) then
       ui_.bulkSeq = r.seq
       local text
-      if r.error then
+      if r.error == "trash_failed" then
+        local total = (r.count or 0) + (r.skipped or 0)
+        text = tr(r.reason and "bulk.error.trash_failed_reason" or "bulk.error.trash_failed",
+          { failed = r.skipped or 0, total = total, reason = r.reason })
+      elseif r.error then
         text = tr("bulk.error." .. tostring(r.error))
       elseif (r.skipped or 0) > 0 and r.action == "pick-add" then
         text = tr("bulk.picks_full", { added = r.count or 0, total = (r.count or 0) + r.skipped })
@@ -1050,7 +1054,8 @@ function onKey(chord, pressed)
       render()
     end
     return
-  elseif chord == "ctrl+space" then
+  elseif (chord == "s" or chord == "Insert") and not ui_.searchActive then
+    -- Not Ctrl+Space: compositors and input methods often bind it globally.
     toggleAt(ui_.selected)
     return
   end

@@ -389,7 +389,7 @@
   "card": {
     "actions": "Actions",
     "tooltip": "{name} · click again to apply · . for actions",
-    "select": "Select (Ctrl+Space). Click more cards to select several.",
+    "select": "Select (s). Click more cards to select several.",
     "unselect": "Unselect",
     "tooltip_selecting": "{name} · click to select or unselect"
   },
@@ -1021,7 +1021,8 @@
     "picks_full": "Picks is full (500). Added {added} of {total}.",
     "error": {
       "no_gio": "Needs gio (glib2) to move files to the Trash.",
-      "trash_failed": "Couldn't move the files to the Trash. The details are in the log.",
+      "trash_failed": "Couldn't move {failed} of {total} to the Trash. The details are in the log.",
+      "trash_failed_reason": "Couldn't move {failed} of {total} to the Trash: {reason}",
       "too_many": "Save at most 100 wallpapers at a time.",
       "failed": "That didn't work. The details are in the log."
     }
