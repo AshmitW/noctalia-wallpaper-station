@@ -1029,6 +1029,26 @@ T.test("Never show can be undone: Hidden tab, x again, the menu, and the unhide 
   T.eq(next(core.state.data.never), nil, "unhide <path>")
 end)
 
+T.test("Return in the Rotation screen's Add folder field adds the folder", function()
+  local core, grid = bootBoth(3, { library_folders = { LIB } })
+  core.state.data.ui.firstRunDone = true
+  stub.dirs["/home/test/More"] = true
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  grid.onKey("Return", true)
+  stub.flush()
+  T.eq(#core.state.data.rotation.sources, 2, "Return with an untouched field adds nothing")
+  stub.byKey(stub.lastTree, "add-folder-0").props.onChange("/home/test/More")
+  grid.onKey("Return", true)
+  stub.flush()
+  local found = false
+  for _, src in ipairs(core.state.data.rotation.sources) do
+    found = found or src.path == "/home/test/More"
+  end
+  T.ok(found, "the typed folder is a source")
+end)
+
 T.test("rotation folders: added ones can be removed, configured ones point to settings, picks is locked", function()
   local core, grid = bootBoth(3, { library_folders = { LIB } })
   core.state.data.ui.firstRunDone = true

@@ -377,9 +377,7 @@ function M.render(model, view)
   end
 
   local function addFolder(text)
-    view.addFolderText = text
-    view.pendingFolder = util.expand(util.trim(text or ""))
-    model.send("source-add", { kind = "folder", path = text })
+    M.addFolder(model, view, text)
   end
 
   local srcRows = {}
@@ -394,6 +392,7 @@ function M.render(model, view)
     ui.input({ key = "add-folder-" .. tostring(view.addFolderSeq or 0), value = view.addFolderText or "", placeholder = tr("rotation.folder_path"), controlSize = "sm", flexGrow = 1,
       onChange = function(t)
         view.addFolderText = t
+        view.addFolderTyping = true
       end,
       onSubmit = function(t)
         addFolder(t)
@@ -466,6 +465,23 @@ function M.render(model, view)
       section(tr("rotation.queue"), M.queueList(model)),
     }),
   })
+end
+
+function M.addFolder(model, view, text)
+  view.addFolderText = text
+  view.addFolderTyping = false
+  view.pendingFolder = util.expand(util.trim(text or ""))
+  model.send("source-add", { kind = "folder", path = text })
+end
+
+-- Return is a captured key, so the field never sees it: after typing in Add folder, Return
+-- adds the folder like the button. True when it did.
+function M.onReturn(model, view)
+  if view.addFolderTyping and util.trim(view.addFolderText or "") ~= "" then
+    M.addFolder(model, view, view.addFolderText)
+    return true
+  end
+  return false
 end
 
 return M

@@ -1018,6 +1018,12 @@ function onKey(chord, pressed)
     end
     return
   end
+  if ui_.screen == "rotation" and not ui_.dialog and chord == "Return" then
+    if rotationView.onReturn(model, ui_.view) then
+      render()
+    end
+    return
+  end
   if ui_.screen ~= "browse" or ui_.dialog or firstRunShowing() then
     return
   end
