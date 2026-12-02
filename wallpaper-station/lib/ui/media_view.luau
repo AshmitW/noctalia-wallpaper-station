@@ -282,12 +282,12 @@ function M.converter(model, view, onClose)
   end
   table.insert(buttons, ui.spacer({ flexGrow = 1 }))
   table.insert(buttons, ui.button({ key = "b-media_view-3", text = tr("action.close"), variant = "ghost", onClick = onClose }))
-  table.insert(buttons, ui.button({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", variant = "primary", enabled = ready,
-    tooltip = why, onClick = function()
+  table.insert(buttons, ui.button(uiTree.blocked({ key = "b-media_view-4", text = tr("action.start"), glyph = "movie", variant = "primary",
+    onClick = function()
       local args = util.copy(c)
       args.length = est.length
       model.send("convert-start", args)
-    end }))
+    end }, (not ready) and why or nil)))
   table.insert(children, ui.row({ gap = 8, align = "center" }, buttons))
   return ui.scroll({ flexGrow = 1, align = "center" }, { card(children) })
 end

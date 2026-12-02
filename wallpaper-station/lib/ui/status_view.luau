@@ -199,13 +199,12 @@ function M.render(model, view)
       ui.button({ key = "b-status_view-4", text = tr("action.selftest"), glyph = "stethoscope", controlSize = "sm", variant = "primary", onClick = function()
         model.send("selftest", {})
       end }),
-      ui.button({ key = "b-status_view-5", text = tr("action.convert"), glyph = "movie", controlSize = "sm", variant = "outline",
-        enabled = model.feature("converter").ok, tooltip = (not model.feature("converter").ok) and tr(model.feature("converter").reason or "") or nil,
+      ui.button(uiTree.blocked({ key = "b-status_view-5", text = tr("action.convert"), glyph = "movie", controlSize = "sm", variant = "outline",
         onClick = function()
           if view.openConverter then
             view.openConverter()
           end
-        end }),
+        end }, (not model.feature("converter").ok) and tr(model.feature("converter").reason or "") or nil)),
     }),
   }
   local report = st.selftest

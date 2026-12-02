@@ -3,18 +3,24 @@ local theme = require("./theme.luau")
 local util = require("../util.luau")
 local libraryLib = require("../library.luau")
 local wallhavenLib = require("../wallhaven.luau")
+local uiTree = require("./tree.luau")
 
 local M = {}
 
 local tr = util.tr
 
+-- opts.enabled = false with opts.tooltip: dimmed, and a click says why (see tree.blocked).
 function M.chip(label, active, onClick, opts)
   opts = opts or {}
-  return ui.button({
+  local props = {
     key = opts.key, text = label, glyph = opts.glyph, controlSize = "sm",
     variant = active and "primary" or "outline", selected = active, enabled = opts.enabled ~= false,
     tooltip = opts.tooltip, onClick = onClick,
-  })
+  }
+  if opts.enabled == false and opts.tooltip then
+    uiTree.blocked(props, opts.tooltip, label)
+  end
+  return ui.button(props)
 end
 
 -- screen: "browse" | "rotation" | "status"; onScreen(name) switches screens.

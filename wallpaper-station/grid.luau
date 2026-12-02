@@ -374,12 +374,11 @@ local function searchControls()
       render()
     end }))
   local conv = model.feature("converter")
-  table.insert(nodes, ui.button({ key = "open-converter", glyph = "movie", variant = "ghost", controlSize = "sm",
-    tooltip = conv.ok and tr("action.convert") or (tr("action.convert") .. ": " .. tr(conv.reason or "reason.no_ffmpeg")),
-    enabled = conv.ok, onClick = function()
+  table.insert(nodes, ui.button(uiTree.blocked({ key = "open-converter", glyph = "movie", variant = "ghost", controlSize = "sm",
+    tooltip = tr("action.convert"), onClick = function()
       ui_.dialog = "convert"
       render()
-    end }))
+    end }, (not conv.ok) and tr(conv.reason or "reason.no_ffmpeg") or nil, tr("action.convert"))))
   return nodes
 end
 

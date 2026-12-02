@@ -55,4 +55,23 @@ function M.fitText(children, innerWidth)
   return children
 end
 
+-- A control that cannot act now: Noctalia shows no tooltip on a disabled button, so it
+-- stays clickable, looks dimmed, and a click says why in a short notification instead
+-- (final check, F2). props: a ui.button props table; reason: the text; title: the
+-- notification title (the button's text by default). Without a reason it is left alone.
+M.BLOCKED_OPACITY = 0.45
+function M.blocked(props, reason, title)
+  if reason == nil or reason == "" then
+    return props
+  end
+  props.enabled = true
+  props.opacity = M.BLOCKED_OPACITY
+  props.tooltip = reason
+  local heading = title or props.text or ""
+  props.onClick = function()
+    noctalia.notify(heading ~= "" and heading or reason, heading ~= "" and reason or "")
+  end
+  return props
+end
+
 return M

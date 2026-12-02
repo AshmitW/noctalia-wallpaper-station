@@ -257,10 +257,9 @@ function M.pane(model, c, opts)
   end
   local buttons = {}
   for _, a in ipairs(M.actionList(model, c)) do
-    table.insert(buttons, ui.button({
+    table.insert(buttons, ui.button(uiTree.blocked({
       key = "pa-" .. a.id, text = a.label, glyph = a.glyph, controlSize = "sm", contentAlign = "start",
       variant = a.primary and "primary" or "ghost", enabled = a.enabled ~= false,
-      tooltip = a.reason,
       onClick = function()
         if opts.onAction then
           opts.onAction(a.id, nil)
@@ -268,7 +267,7 @@ function M.pane(model, c, opts)
           M.runAction(model, c, a.id, nil)
         end
       end,
-    }))
+    }, a.enabled == false and a.reason or nil)))
     if a.id == "apply" and #model.outputs() > 1 then
       table.insert(buttons, M.applyTo(model, c, a, imgW))
     end

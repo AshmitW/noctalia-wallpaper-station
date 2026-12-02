@@ -999,7 +999,7 @@ T.test("rotation folders: added ones can be removed, configured ones point to se
     end
   end
   T.eq(stub.byKey(stub.lastTree, "rm-" .. configured.id).props.glyph, "settings")
-  T.eq(stub.byKey(stub.lastTree, "rm-picks").props.enabled, false)
+  T.eq(stub.byKey(stub.lastTree, "rm-picks").props.opacity, 0.45, "F2: dimmed, and a click says why")
   stub.byKey(stub.lastTree, "rm-" .. extra.id).props.onClick()
   T.eq(#core.state.data.extraFolders, 1, "the first click only asks")
   stub.byKey(stub.lastTree, "rm-no-" .. extra.id).props.onClick()
@@ -1056,7 +1056,12 @@ T.test("a preset can be undone with Custom, and Previous says when there is noth
   T.eq(core.state.data.rotation.preset, "custom")
   core.publishStatus()
   stub.flush()
-  T.eq(stub.byKey(stub.lastTree, "rot-prev").props.enabled, false, "nothing earlier in History")
+  local prevBtn = stub.byKey(stub.lastTree, "rot-prev")
+  T.eq(prevBtn.props.opacity, 0.45, "nothing earlier in History: dimmed")
+  local beforeN = #stub.calls("notify")
+  prevBtn.props.onClick()
+  local nn = stub.calls("notify")
+  T.ok(#nn > beforeN and nn[#nn].b == "notify.no_prev_body", "F2: the click says why")
   coreEnv.onIpc("prev", "")
   local n = stub.calls("notify")
   T.eq(n[#n].a, "notify.no_prev_title")
@@ -2212,13 +2217,18 @@ T.test("T3: Convert waits for a readable video, old jobs stay with their video, 
   end
   noctalia.state.set("convert_probe", { path = clip, error = "unreadable" })
   refresh()
-  T.eq(convertButton().props.enabled, false, "not for a file that could not be read")
+  T.eq(convertButton().props.opacity, 0.45, "not for a file that could not be read")
   T.eq(convertButton().props.tooltip, "convert.need_read")
+  local sent = stub.state.cmd
+  convertButton().props.onClick()
+  T.ok(stub.state.cmd == sent, "F2: a click does not convert, it says why")
+  local cn = stub.calls("notify")
+  T.eq(cn[#cn].b, "convert.need_read")
   noctalia.state.set("convert_probe", { path = clip, info = { width = 1280, height = 720, fps = 24, duration = 3 } })
   local out = "/home/test/Pictures/Wallpapers/GIFs/clip.gif"
   noctalia.state.set("convert_jobs", { { id = "j1", kind = "convert", label = "clip.gif", state = "done", progress = 1, output = out, input = clip } })
   refresh()
-  T.eq(convertButton().props.enabled, true, "enabled once read")
+  T.ok((convertButton().props.opacity or 1) == 1, "enabled once read")
   local row = stub.find(stub.lastTree, function(n)
     return n.type == "row" and stub.byKey(n, "b-media_view-4") ~= nil and #n.children <= 6
   end)[1]
@@ -2504,4 +2514,19 @@ T.test("Z1: a picture outside the library shows its size in History and Picks li
     T.ok(c ~= nil, tab .. ": listed")
     T.eq(c.size, 345678, tab .. ": size read from the file")
   end
+end)
+
+T.test("F2: the last purity chip stays clickable and says why it cannot be turned off", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen("wallhaven")
+  stub.flush()
+  -- Only SFW on (the default): it is the last one.
+  local chip = stub.byKey(stub.lastTree, "p-sfw")
+  T.eq(chip.props.opacity, 0.45)
+  local before = #stub.calls("notify")
+  chip.props.onClick()
+  local n = stub.calls("notify")
+  T.ok(#n > before and n[#n].b == "filter.keep_one_purity", "a click says why")
 end)

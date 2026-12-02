@@ -71,8 +71,8 @@ function M.sourceRow(model, src, counts)
   end
   if src.kind == "picks" then
     -- Built in: switching it off is how to stop using it; picks are removed per item.
-    table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "lock", variant = "ghost", controlSize = "sm", enabled = false,
-      tooltip = tr("rotation.picks_locked") }))
+    table.insert(right, ui.button(uiTree.blocked({ key = "rm-" .. src.id, glyph = "lock", variant = "ghost", controlSize = "sm" },
+      tr("rotation.picks_locked"), tr("tab.picks"))))
   elseif src.fromSettings then
     table.insert(right, ui.button({ key = "rm-" .. src.id, glyph = "settings", variant = "ghost", controlSize = "sm",
       tooltip = tr("rotation.folder_in_settings"), onClick = function()
@@ -192,14 +192,14 @@ function M.render(model, view)
     end, { key = "preset-custom", tooltip = st.preset ~= "custom" and tr("rotation.restore_custom") or nil }))
   end
   table.insert(presets, ui.spacer({ flexGrow = 1 }))
-  table.insert(presets, ui.button({ key = "rot-pause", text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
-    controlSize = "sm", variant = "outline", enabled = st.enabled ~= false, tooltip = st.enabled == false and tr("rotation.disabled_hint") or nil, onClick = function()
+  table.insert(presets, ui.button(uiTree.blocked({ key = "rot-pause", text = st.paused and tr("action.resume") or tr("action.pause"), glyph = st.paused and "player-play" or "player-pause",
+    controlSize = "sm", variant = "outline", onClick = function()
       model.send("toggle-pause", {})
-    end }))
-  table.insert(presets, ui.button({ key = "rot-prev", text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline",
-    enabled = st.canPrev ~= false, tooltip = st.canPrev == false and tr("notify.no_prev_body") or nil, onClick = function()
-    model.send("prev", {})
-  end }))
+    end }, st.enabled == false and tr("rotation.disabled_hint") or nil)))
+  table.insert(presets, ui.button(uiTree.blocked({ key = "rot-prev", text = tr("action.prev"), glyph = "player-skip-back", controlSize = "sm", variant = "outline",
+    onClick = function()
+      model.send("prev", {})
+    end }, st.canPrev == false and tr("notify.no_prev_body") or nil, tr("notify.no_prev_title"))))
   table.insert(presets, ui.button({ key = "b-rotation_view-2", text = tr("action.next"), glyph = "player-skip-forward", controlSize = "sm", variant = "primary", onClick = function()
     model.send("next", {})
   end }))
@@ -267,14 +267,13 @@ function M.render(model, view)
     local text = model.query.tab == "wallhaven" and model.searchText() or ((model.query.texts or {}).wallhaven or "")
     model.send("source-add", { kind = "search", query = text, wh = model.query.wh })
     end }),
-    ui.button({ key = "b-rotation_view-6", text = tr("rotation.add_collection"), glyph = "bookmarks", controlSize = "sm",
-      enabled = model.feature("collections").ok, tooltip = (not model.feature("collections").ok) and tr(model.feature("collections").reason or "") or nil,
+    ui.button(uiTree.blocked({ key = "b-rotation_view-6", text = tr("rotation.add_collection"), glyph = "bookmarks", controlSize = "sm",
       onClick = function()
         view.showCollections = not view.showCollections
         if view.showCollections then
           model.send("collections", {})
         end
-      end }),
+      end }, (not model.feature("collections").ok) and tr(model.feature("collections").reason or "") or nil)),
   }
   table.insert(srcRows, ui.separator({}))
   table.insert(srcRows, ui.row({ gap = 6, align = "center" }, addRow))
