@@ -1972,3 +1972,29 @@ T.test("S13: on a hidden picture Show again is the first action", function()
   end
   T.eq(preview.actionList(model, { id = "/w/b.jpg", kind = "local", path = "/w/b.jpg" })[1].id, "apply")
 end)
+
+T.test("S15: Save this search keeps the whole header, dimmed", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.flush()
+  local function header()
+    return stub.find(stub.lastTree, function(n)
+      return n.type == "row" and stub.byKey(n, "tab-rotation") ~= nil and stub.byKey(n, "tab-local") ~= nil
+    end)[1]
+  end
+  local function hasSearch()
+    return #stub.find(header(), function(n)
+      return n.type == "input" and string.sub(tostring(n.props.key), 1, 7) == "search-"
+    end) == 1
+  end
+  grid.onKey("Tab", true)
+  stub.flush()
+  T.ok(header() ~= nil, "header found")
+  T.ok(hasSearch(), "search field in the header")
+  T.ok((header().props.opacity or 1) == 1, "not dimmed")
+  stub.byKey(stub.lastTree, "save-search").props.onClick()
+  T.ok(hasSearch(), "the search field stays")
+  T.eq(header().props.opacity, 0.45, "dimmed")
+end)

@@ -572,7 +572,7 @@ render = function()
   else
     content = browseNode()
   end
-  local middle = (ui_.screen == "browse" and not ui_.dialog) and searchControls() or nil
+  local middle = ui_.screen == "browse" and searchControls() or nil
   ui_.lastScreen = ui_.screen
   ui_.focusSearch = false
   -- Every screen gets the body height an overlay gets, so opening a menu or dialog never
@@ -580,16 +580,22 @@ render = function()
   if content ~= nil and content.props and content.props.key ~= "overlay-wrap" then
     content = ui.column({ key = "body", height = BODY_H }, { content })
   end
+  local header = toolbar.tabs(model, ui_.screen, function(screen)
+    -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).
+    closeDialog()
+    -- Pending confirmations (cache Clear, source Remove) do not survive leaving a screen.
+    ui_.view.confirmClear = nil
+    rotationView.confirmRemove = false
+    ui_.screen = screen
+    render()
+  end, middle)
+  -- Under a dialog the whole header is dimmed like the screen behind it, none of it removed
+  -- (report 11, S15).
+  if dialog ~= nil then
+    header.props.opacity = 0.45
+  end
   show(ui.column({ gap = 10, flexGrow = 1 }, {
-    toolbar.tabs(model, ui_.screen, function(screen)
-      -- A tab or screen click leaves any open dialog (a crop in progress is cancelled).
-      closeDialog()
-      -- Pending confirmations (cache Clear, source Remove) do not survive leaving a screen.
-      ui_.view.confirmClear = nil
-      rotationView.confirmRemove = false
-      ui_.screen = screen
-      render()
-    end, middle),
+    header,
     content,
     toolbar.statusLine(model, function()
       ui_.screen = "status"
