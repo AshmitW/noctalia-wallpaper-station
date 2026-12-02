@@ -66,7 +66,8 @@ function M.actionList(model, c)
   else
     table.insert(list, { id = "never", glyph = "eye-off", label = tr("action.never") })
   end
-  if c.kind == "local" then
+  -- Only where something can ask first (the grid sets trashHere); the layers have no dialog.
+  if c.kind == "local" and M.trashHere then
     local trash = model.feature("trash")
     table.insert(list, { id = "trash", glyph = "trash", label = tr("action.trash"), enabled = trash.ok == true,
       reason = (not trash.ok) and tr(trash.reason or "reason.no_gio") or nil, short = (not trash.ok) and tr("reason_short.unavailable") or nil })
@@ -75,6 +76,7 @@ function M.actionList(model, c)
 end
 
 -- Set by the grid: Move to Trash asks first, in a dialog the grid shows.
+M.trashHere = false
 M.onTrash = function(_c) end
 
 function M.runAction(model, c, id, output)
@@ -346,6 +348,11 @@ function M.pane(model, c, opts)
   end
   table.insert(children, ui.separator({}))
   table.insert(children, ui.column({ gap = 2 }, buttons))
+  -- The result of an action on several pictures, or of Move to Trash (opts.notice).
+  if opts.notice then
+    table.insert(children, ui.label({ key = "bulk-result", text = opts.notice.text, fontSize = theme.font.small,
+      color = opts.notice.error and theme.colors.error or theme.colors.muted, maxLines = 3, maxWidth = imgW }))
+  end
   -- Per-monitor fit after the actions, so more monitors never push the actions down.
   table.insert(children, ui.separator({}))
   local outs = model.outputs()

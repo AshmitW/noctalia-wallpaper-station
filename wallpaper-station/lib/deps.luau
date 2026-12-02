@@ -9,6 +9,7 @@ M.INSTALL = {
   python3 = { fedora = "sudo dnf install python3", arch = "sudo pacman -S python" },
   find = { fedora = "sudo dnf install findutils", arch = "sudo pacman -S findutils" },
   hyprctl = { fedora = "sudo dnf install hyprland", arch = "sudo pacman -S hyprland" },
+  gio = { fedora = "sudo dnf install glib2", arch = "sudo pacman -S glib2" },
 }
 
 -- Pure: maps tool presence and environment to feature availability plus the reason a

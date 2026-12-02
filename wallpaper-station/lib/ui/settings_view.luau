@@ -159,17 +159,23 @@ local FORMATS = {
   end,
   min_resolution = function(v)
     v = util.trim(v)
-    if v == "" or v == "auto" or string.match(v, "^%d+[xX]%d+$") then
+    if v == "" or v == "auto" or string.match(v, "^%d+x%d+$") then
       return nil
     end
     return tr("settings_ui.error.resolution")
   end,
   ratios = function(v)
     v = util.trim(v)
-    if v == "" or v == "auto" or string.match(v, "^%d+x%d+[%dx,]*$") then
+    if v == "" or v == "auto" then
       return nil
     end
-    return tr("settings_ui.error.ratios")
+    -- A comma list of WxH, as Wallhaven takes it (no spaces).
+    for part in string.gmatch(v .. ",", "([^,]*),") do
+      if not string.match(part, "^%d+x%d+$") then
+        return tr("settings_ui.error.ratios")
+      end
+    end
+    return nil
   end,
 }
 
@@ -233,8 +239,11 @@ local function numberControl(st, spec, rerender)
     ui.input({ key = fieldKey(st, key), value = formatNumber(spec, v), controlSize = "sm", width = 90,
       onChange = function(text)
         local n, err = M.parseNumber(spec, text)
+        st.listFocus = nil
         if n == nil then
+          -- What the field shows is not what would be saved: nothing is staged for it.
           st.errors[key] = err
+          st.draft[key] = nil
           st.lastKey = key
         else
           M.stage(st, key, n)
@@ -294,8 +303,10 @@ local function textControl(st, spec, rerender)
       onChange = function(text)
         local check = FORMATS[key]
         local err = check and check(text) or nil
+        st.listFocus = nil
         if err then
           st.errors[key] = err
+          st.draft[key] = nil
           st.lastKey = key
         else
           M.stage(st, key, text)
@@ -393,6 +404,7 @@ function M.addListEntry(st, spec)
   end
   M.stage(st, key, list)
   st.listAdd[key] = ""
+  st.listFocus = nil
   bump(st, key)
   return true
 end
@@ -595,11 +607,14 @@ function M.render(model, view, opts)
       end }),
   })
   st.focusSearch = false
+  -- The scroll target applies once; a row that shows again later must not pull the list.
+  local reveal = st.reveal
+  st.reveal = nil
 
   local children = {
     top,
     ui.row({ gap = 6, align = "center" }, tabs),
-    ui.scroll({ key = "settings-scroll-" .. (searching and "search" or st.tab), flexGrow = 1, gap = 4, revealKey = st.reveal }, list),
+    ui.scroll({ key = "settings-scroll-" .. (searching and "search" or st.tab), flexGrow = 1, gap = 4, revealKey = reveal }, list),
   }
   local bar = M.bar(st, opts)
   if bar then
@@ -631,6 +646,12 @@ function M.bar(st, opts)
     ui.glyph({ name = st.saveError and "alert-triangle" or (n > 0 and "pencil" or "check"), size = 14, color = color }),
     ui.label({ text = text, fontSize = theme.font.body, color = color, flexGrow = 1, maxLines = 2 }),
   }
+  if st.noCli then
+    table.insert(items, ui.button({ key = "settings-open-page", text = tr("settings_ui.open_page"), glyph = "external-link", controlSize = "sm", variant = "outline",
+      onClick = function()
+        noctalia.openSettings()
+      end }))
+  end
   if n > 0 and not st.saving then
     table.insert(items, ui.button({ key = "settings-discard", text = tr("settings_ui.discard"), controlSize = "sm", variant = "ghost", onClick = function()
       M.discard(st)
@@ -669,8 +690,16 @@ function M.onSaveResult(st, result)
     st.genAll = (st.genAll or 0) + 1
   elseif result.error == "no_cli" then
     st.saveError = tr("settings_ui.no_cli")
+    st.noCli = true
   elseif result.error == "invalid" then
     st.saveError = tr("settings_ui.invalid")
+    for _, r in ipairs(result.refused or {}) do
+      if type(r) == "table" and type(r.key) == "string" then
+        st.errors[r.key] = tr("settings_ui.cant_save")
+      end
+    end
+  elseif result.error == "automation" then
+    st.saveError = tr("settings_ui.automation_failed")
   else
     st.saveError = tr("settings_ui.save_failed", { reason = tostring(result.message or "") })
   end

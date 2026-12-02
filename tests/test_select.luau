@@ -48,6 +48,11 @@ local function settle(core)
   stub.flush()
   core.jobs.drain()
   stub.flush()
+  -- Results are republished on a short timer.
+  stub.advance(300)
+  core.timers.tick()
+  core.jobs.drain()
+  stub.flush()
 end
 
 T.test("hovering a card shows its select circle, and a click on it selects", function()
@@ -183,4 +188,63 @@ T.test("the action menu on a selection offers the bulk actions and Select up to 
   T.ok(#stub.find(pane, function(n)
     return n.type == "label" and n.props.text == "bulk.selected#4"
   end) == 1, "cards 1 to 4 selected")
+end)
+
+T.test("review: after f the selection offers Remove from favorites", function()
+  local core, grid = boot(6)
+  grid.onKey("ctrl+space", true)
+  grid.onKey("shift+Right", true)
+  grid.onKey("f", true)
+  settle(core)
+  T.ok(stub.byKey(stub.lastTree, "bulk-favorite-remove") ~= nil, "remove is offered")
+  T.eq(stub.byKey(stub.lastTree, "bulk-favorite-add"), nil, "add is not")
+  grid.onKey("f", true)
+  settle(core)
+  T.eq(core.state.data.favorites[path(1)], nil, "a second f removes")
+end)
+
+T.test("review: removing from favorites on the Favorites tab clears the selection", function()
+  local core, grid = boot(6)
+  core.state.data.favorites[path(1)] = true
+  core.state.data.favorites[path(2)] = true
+  core.state.data.favorites[path(3)] = true
+  core.views.invalidate()
+  stub.byKey(stub.lastTree, "tab-favorites").props.onClick()
+  settle(core)
+  grid.onKey("ctrl+space", true)
+  grid.onKey("shift+Right", true)
+  stub.byKey(stub.lastTree, "bulk-favorite-remove").props.onClick()
+  settle(core)
+  T.eq(stub.byKey(stub.lastTree, "sel-clear"), nil)
+end)
+
+T.test("review: a partly failed trash cleans up the files that did go and says so", function()
+  local core, grid = boot(4)
+  core.state.data.favorites[path(1)] = true
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "gio" then
+      stub.fs[path(1)] = nil
+      return { exitCode = 1, stdout = "", stderr = "gio: no permission", timedOut = false }
+    end
+    return { exitCode = 0, stdout = "", stderr = "", timedOut = false }
+  end
+  grid.onKey("ctrl+space", true)
+  grid.onKey("shift+Right", true)
+  stub.byKey(stub.lastTree, "bulk-trash").props.onClick()
+  stub.byKey(stub.lastTree, "trash-yes").props.onClick()
+  settle(core)
+  T.eq(core.state.data.favorites[path(1)], nil, "the trashed file left favorites")
+  T.eq(stub.state.bulk_result.count, 1)
+  T.eq(stub.state.bulk_result.error, "trash_failed")
+  local logged = false
+  for _, c in ipairs(stub.calls("log")) do
+    logged = logged or string.find(tostring(c.a), "gio trash failed", 1, true) ~= nil
+  end
+  T.ok(logged, "the failure is logged")
+end)
+
+T.test("review: a single Move to Trash result shows in the preview", function()
+  local core, grid = boot(3, { find = true, ffmpeg = true, ffprobe = true })
+  noctalia.state.set("bulk_result", { seq = 50, action = "trash", count = 0, skipped = 0, error = "no_gio" })
+  T.ok(stub.byKey(stub.lastTree, "bulk-result") ~= nil)
 end)

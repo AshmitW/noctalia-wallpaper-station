@@ -985,7 +985,8 @@ station.publishQueue()
 -- The first start ever: enabling a plugin gives no hint of where it went, so say how to
 -- open it, once, with a button that does.
 function onReadyNoticeAction(id)
-  if id == "open" or id == "default" then
+  -- `open` toggles; an already open panel stays open.
+  if (id == "open" or id == "default") and not core.gridIsOpen() then
     core.run({ verb = "open", args = { layout = "grid" } })
   end
 end

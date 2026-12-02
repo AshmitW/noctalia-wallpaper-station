@@ -306,3 +306,85 @@ T.test("the welcome card walks through folder, presets, rotation and how to open
   stub.byKey(stub.lastTree, "fr-folder").props.onClick()
   T.ok(stub.byKey(stub.lastTree, "set-library_folders") ~= nil, "Change folder opens Settings at the folders")
 end)
+
+local function failConfigSet(stdout)
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[3] == "config-set" then
+      return { exitCode = 1, stdout = stdout, stderr = "", timedOut = false }
+    end
+    return { exitCode = 0, stdout = "", stderr = "", timedOut = false }
+  end
+end
+
+T.test("review: a value made invalid after a valid one is not saved", function()
+  local _, grid = boot({})
+  openSettings(grid, "general")
+  rowInput("card_size").props.onChange("150")
+  rowInput("card_size").props.onChange("1500")
+  T.eq(stub.byKey(stub.lastTree, "settings-save"), nil, "nothing staged while the field is invalid")
+end)
+
+T.test("review: values the core refuses are marked on their rows", function()
+  local st = settingsView.state({})
+  settingsView.onSaveResult(st, { seq = 5, ok = false, error = "invalid", refused = { { key = "card_size", error = "settings.error.range" } } })
+  T.eq(st.errors.card_size, "settings_ui.cant_save")
+end)
+
+T.test("review: a refused save with a new key never shows the key", function()
+  local _, grid = boot({})
+  failConfigSet('error: invalid TOML value: plugin_settings."x"={ api_key = "NEWKEY987654" }\n')
+  openSettings(grid, "sources")
+  stub.byKey(stub.lastTree, "key-change").props.onClick()
+  stub.find(stub.byKey(stub.lastTree, "set-api_key"), function(n)
+    return n.type == "input"
+  end)[1].props.onChange("NEWKEY987654")
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  stub.flush()
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.save_failed", 1, true) ~= nil)
+  T.ok(string.find(texts(stub.lastTree), "NEWKEY", 1, true) == nil, "not in the panel")
+  T.ok(string.find(noctalia.json.encode(stub.state.settings_save), "NEWKEY", 1, true) == nil, "not in state")
+end)
+
+T.test("review: a failed switch on the Rotation screen goes back and says so", function()
+  local _, grid = boot({ rotation_enabled = false })
+  failConfigSet("error: nope\n")
+  grid.onOpen("rotation")
+  stub.byKey(stub.lastTree, "rot-enabled").props.onChange("true")
+  stub.flush()
+  T.eq(stub.byKey(stub.lastTree, "rot-enabled").props.checked, false, "the switch shows what is saved")
+  T.ok(stub.byKey(stub.lastTree, "rotation-save-error") ~= nil, "the error is on this screen")
+end)
+
+T.test("review: if Noctalia's rotation can't be turned off, ours stays off", function()
+  local _, grid = boot({ rotation_enabled = false })
+  stub.settings["wallpaper.automation.enabled"] = true
+  failConfigSet("error: nope\n")
+  grid.onOpen("rotation")
+  stub.byKey(stub.lastTree, "rot-enabled").props.onChange("true")
+  stub.flush()
+  T.eq(#configSets(), 1, "only the attempt on Noctalia's setting")
+  T.ok(stub.byKey(stub.lastTree, "rotation-save-error") ~= nil)
+end)
+
+T.test("review: Save reopens even if the old panel reported in after the write", function()
+  local core, grid, coreEnv = boot({})
+  openSettings(grid, "general")
+  rowInput("card_size").props.onChange("250")
+  stub.byKey(stub.lastTree, "settings-save").props.onClick()
+  stub.flush()
+  core.run({ verb = "ui-alive", args = { layout = "grid", view = "settings" }, sender = "grid" })
+  local n = #stub.calls("togglePanel")
+  stub.advance(300)
+  coreEnv.update()
+  T.eq(#stub.calls("togglePanel"), n + 1)
+end)
+
+T.test("review: an open that asks for a tab is not overridden by unsaved settings", function()
+  local core, grid = boot({})
+  openSettings(grid, "general")
+  rowInput("card_size").props.onChange("250")
+  grid.onClose()
+  core.run({ verb = "open", args = { layout = "grid", tab = "wallhaven" } })
+  grid.onOpen(nil)
+  T.eq(stub.byKey(stub.lastTree, "tab-wallhaven").props.selected, true)
+end)

@@ -124,7 +124,7 @@
       "description": "Change the wallpaper on a schedule. Turning it on also turns off Noctalia's own rotation. Every setting is also in the panel under Settings, with tabs and search. Default: off."
     },
     "interval_minutes": {
-      "label": "Interval (minutes)",
+      "label": "Interval",
       "description": "Minutes between wallpaper changes. Minimum 1. Default: 10."
     },
     "scope": {
@@ -929,7 +929,7 @@
       "number": "Use a number from {min} to {max}",
       "categories": "Use three digits of 0 and 1, such as 110 (not 000)",
       "resolution": "Use auto, WIDTHxHEIGHT such as 2560x1440, or leave it empty",
-      "ratios": "Use auto, a list such as 16x9,21x9, or leave it empty",
+      "ratios": "Use auto, a list such as 16x9,21x9 (no spaces), or leave it empty",
       "monitor_names": "Use CONNECTOR=Name, such as DP-6=Desk"
     },
     "fix_errors": "Some values can't be used. Fix the rows marked in red.",
@@ -949,7 +949,10 @@
       "px": "px",
       "h": "h",
       "fps": "fps"
-    }
+    },
+    "refused_generic": "Noctalia refused the new values.",
+    "cant_save": "This value can't be saved",
+    "automation_failed": "Couldn't turn off Noctalia's own rotation, so rotation stayed off. Turn it off in Noctalia's settings (Wallpaper → Automation), then try again."
   },
   "bulk": {
     "selected": {

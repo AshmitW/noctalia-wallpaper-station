@@ -300,14 +300,22 @@ function M.extend(core, h)
       end
       util.run(argv, function(res)
         local ok = res ~= nil and res.exitCode == 0
-        if ok then
-          -- Gone from the folders: drop them from the lists that point at them.
-          local gone = {}
-          for _, p in ipairs(trashPaths) do
+        if not ok then
+          util.log("wallpaper-station: gio trash failed (exit " .. tostring(res and res.exitCode) .. "): "
+            .. tostring(res and string.sub(tostring(res.stderr or ""), 1, 300) or "did not start"))
+        end
+        -- gio stops at nothing on a failure, so check each file: the ones that are gone are
+        -- cleaned up even when another one failed.
+        local gone, moved = {}, 0
+        for _, p in ipairs(trashPaths) do
+          if not noctalia.fileExists(p) then
             gone[p] = true
+            moved = moved + 1
             data.favorites[p] = nil
             data.never[p] = nil
           end
+        end
+        if moved > 0 then
           local kept = {}
           for _, p in ipairs(data.picks) do
             if not gone[p.id] then
@@ -319,7 +327,7 @@ function M.extend(core, h)
           save()
           core.rescan()
         end
-        bulkDone(action, ok and #trashPaths or 0, 0, (not ok) and "trash_failed" or nil)
+        bulkDone(action, moved, #trashPaths - moved, (moved < #trashPaths) and "trash_failed" or nil)
       end, 30000)
       return
     end
@@ -676,23 +684,31 @@ function M.extend(core, h)
       layout = "grid", tab = tab, seq = core.openSeq, at = noctalia.nowMs(),
       settings = { tab = where.tab, search = where.search, reveal = where.reveal },
     })
-    -- Give the host a moment to register the new panel before toggling it.
+    -- Give the host a moment to register the new panel before toggling it; markDirty makes
+    -- the core tick fast enough to keep that moment short.
+    core.markDirty()
+    -- Only called after a write that changed the plugin's settings, which always makes
+    -- Noctalia rebuild (and so close) the panel: toggle without asking whether it is open, as
+    -- a late report from the old panel could say it still is.
     core.timers.after(M.REOPEN_MS, function()
-      if not gridIsOpen() then
-        noctalia.togglePanel(M.PANEL_ID)
-        core.openState.grid = true
-        core.uiAlive.grid = nil
-      end
+      noctalia.togglePanel(M.PANEL_ID)
+      core.openState.grid = true
+      core.uiAlive.grid = nil
     end, "settings-reopen")
   end
-  local function redact(msg)
+  -- Noctalia's error can quote the value written, so a key being saved must not reach the
+  -- message either: with a key in the write, only a generic reason is shown.
+  local function safeMessage(msg, checked)
+    if checked.api_key ~= nil then
+      return util.tr("settings_ui.refused_generic")
+    end
     return util.redact(tostring(msg or ""), cfg("api_key"))
   end
   function core.saveSettings(args)
     local values = type(args.values) == "table" and args.values or {}
     local delta, checked, refused = configWrite.delta(values, cfg)
     if #refused > 0 then
-      publishSave({ ok = false, error = "invalid", refused = refused, values = values })
+      publishSave({ ok = false, error = "invalid", refused = refused })
       return
     end
     if delta == nil then
@@ -700,26 +716,36 @@ function M.extend(core, h)
       publishSave({ ok = true, unchanged = true })
       return
     end
-    local function writePlugin()
+    local function writePlugin(onFail)
       configWrite.write(util.run, configWrite.PATH, delta, function(ok, msg)
         if ok then
           publishSave({ ok = true, keys = util.keys(checked) })
           reopen(args.reopen)
         else
           util.log("wallpaper-station: saving settings failed")
-          publishSave({ ok = false, error = msg == "no_cli" and "no_cli" or "refused", message = redact(msg), values = values })
+          if onFail then
+            onFail()
+          end
+          publishSave({ ok = false, error = msg == "no_cli" and "no_cli" or "refused", message = safeMessage(msg, checked) })
         end
       end)
     end
     -- Turning rotation on also turns Noctalia's own rotation off, in the same step: two
-    -- rotations would fight over the wallpaper.
+    -- rotations would fight over the wallpaper. If that fails, ours stays off; if ours then
+    -- fails, Noctalia's is turned back on, so one of them always rotates.
     if checked.rotation_enabled == true and noctalia.getSetting("wallpaper.automation.enabled") == true then
-      configWrite.write(util.run, "wallpaper.automation.enabled", "false", function(ok)
-        if ok then
-          core.conflictFixedAt = noctalia.nowMs()
-          core.markDirty()
+      configWrite.write(util.run, "wallpaper.automation.enabled", "false", function(ok, msg)
+        if not ok then
+          util.log("wallpaper-station: turning off Noctalia's rotation failed")
+          publishSave({ ok = false, error = msg == "no_cli" and "no_cli" or "automation" })
+          return
         end
-        writePlugin()
+        core.conflictFixedAt = noctalia.nowMs()
+        core.markDirty()
+        writePlugin(function()
+          core.conflictFixedAt = nil
+          configWrite.write(util.run, "wallpaper.automation.enabled", "true", function() end)
+        end)
       end)
     else
       writePlugin()

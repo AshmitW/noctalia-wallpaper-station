@@ -140,6 +140,7 @@ local function handleOpenRequest()
   if type(req.at) ~= "number" or noctalia.nowMs() - req.at > CONVERT_REQUEST_MAX_AGE_MS then
     return
   end
+  ui_.openRequested = true
   if req.tab == "rotation" or req.tab == "status" or req.tab == "settings" then
     ui_.screen = req.tab
     if req.settings then
@@ -161,7 +162,12 @@ model = modelLib.new("grid", function(key)
   elseif key == "convert_request" then
     handleConvertRequest()
   elseif key == "settings_save" then
-    settingsView.onSaveResult(settingsView.state(ui_.view), model.data.settings_save)
+    local r = model.data.settings_save
+    settingsView.onSaveResult(settingsView.state(ui_.view), r)
+    -- A failed write from the Rotation screen: its controls go back to what is saved.
+    if type(r) == "table" and r.ok == false then
+      rotationView.pending = {}
+    end
   elseif key == "crop" then
     local c = model.data.crop
     if type(c) == "table" and c.active then
@@ -189,8 +195,12 @@ model = modelLib.new("grid", function(key)
         text = util.trn("bulk.done." .. tostring(r.action), r.count or 0, { count = r.count or 0 })
       end
       ui_.view.bulkResult = { text = text, error = r.error ~= nil, at = noctalia.nowMs() }
-      -- Hidden or trashed cards leave the view, and so does their selection.
-      if r.error == nil and (r.action == "hide" or r.action == "unhide" or r.action == "trash") then
+      -- Cards that leave the view take the selection with them: hidden or trashed ones, and
+      -- removals on the Favorites or Picks tab.
+      local tab = model.query.tab
+      local leaves = r.action == "hide" or r.action == "unhide" or r.action == "trash"
+        or (r.action == "favorite-remove" and tab == "favorites") or (r.action == "pick-remove" and tab == "picks")
+      if (r.count or 0) > 0 and leaves then
         selection.clear(ui_.sel)
       end
     end
@@ -290,6 +300,7 @@ local function askTrash(cards)
   ui_.dialog = "trash-confirm"
   render()
 end
+preview.trashHere = true
 preview.onTrash = function(c)
   askTrash({ c })
 end
@@ -527,7 +538,7 @@ local function searchControls()
     end }),
   }
   if model.query.tab == "wallhaven" then
-    table.insert(nodes, ui.button({ key = "search-go", text = tr("action.search"), glyph = "search", controlSize = "sm", variant = "outline",
+    table.insert(nodes, ui.button({ key = "search-go", glyph = "search", controlSize = "sm", variant = "outline", tooltip = tr("action.search"),
       onClick = function()
         ui_.searchActive = false
         model.submitSearch()
@@ -587,7 +598,11 @@ local function browseNode()
         end or nil,
       }))
     else
-      table.insert(body, preview.pane(model, selectedCard(), { width = PREVIEW_W }))
+      local r = ui_.view.bulkResult
+      if r and noctalia.nowMs() - r.at > BULK_RESULT_MS then
+        r = nil
+      end
+      table.insert(body, preview.pane(model, selectedCard(), { width = PREVIEW_W, notice = r }))
     end
   end
   table.insert(header, ui.row({ gap = GAP, flexGrow = 1 }, body))
@@ -757,7 +772,8 @@ nav.saveSettings = function(values, screen)
     all[k] = v
   end
   st.saving = settingsView.dirtyCount(st) > 0
-  model.send("settings-save", { values = all, reopen = { screen = screen or ui_.screen, tab = st.tab } })
+  local where = screen or ui_.screen
+  model.send("settings-save", { values = all, reopen = { screen = where, tab = st.tab, browseTab = where == "browse" and model.query.tab or nil } })
 end
 
 local function settingsNode()
@@ -816,7 +832,19 @@ render = function()
     dialog = leaveDialog()
   elseif ui_.dialog == "trash-confirm" then
     local cards = ui_.view.trashCards
-    local n = cards and #cards or selection.count(ui_.sel, model.total)
+    local n
+    if cards then
+      n = #cards
+    elseif ui_.sel.all then
+      n = selection.count(ui_.sel, model.total)
+    else
+      n = 0
+      for _, c in ipairs(selection.knownCards(ui_.sel, model.cards, model.total)) do
+        if c.kind == "local" then
+          n = n + 1
+        end
+      end
+    end
     local function close()
       ui_.dialog = nil
       ui_.view.trashCards = nil
@@ -1004,7 +1032,7 @@ function onKey(chord, pressed)
   end
   -- Shift with a move key selects from the anchor to where the focus lands.
   local shiftDir = SHIFT_KEYMAP[chord]
-  if shiftDir then
+  if shiftDir and not ui_.searchActive then
     local cols, _, rowH = layout()
     local pageRows = math.max(1, math.floor(PAGE_VIEWPORT / rowH))
     local from = ui_.selected
@@ -1129,10 +1157,13 @@ function onOpen(context)
       ui_.screen = context
     end
   end
-  -- Closed with unsaved settings (Escape cannot be stopped): straight back to them.
-  if settingsView.dirtyCount(settingsState()) > 0 and context == nil then
+  -- Closed with unsaved settings (Escape cannot be stopped): straight back to them, unless
+  -- this open asked for a screen or tab.
+  if settingsView.dirtyCount(settingsState()) > 0 and context == nil and not ui_.openRequested then
     ui_.screen = "settings"
   end
+  -- A request that arrives while the panel is closed is for this open; it is used up now.
+  ui_.openRequested = false
   panel.setWantsSecondTicks(true)
   model.send("ui-opened", { layout = "grid", view = currentView() })
   model.refresh()

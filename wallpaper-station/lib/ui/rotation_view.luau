@@ -320,6 +320,16 @@ function M.render(model, view)
 
   -- The panel footer already shows the status line.
   local top = { ui.row({ gap = 8, align = "center" }, controls) }
+  -- A switch, interval or scope change that could not be saved says so here.
+  local saveError = view.settings and view.settings.saveError
+  if saveError then
+    table.insert(top, infoRow("rotation-save-error", "alert-triangle", saveError, {
+      ui.button({ key = "rotation-save-error-x", glyph = "x", controlSize = "sm", variant = "ghost", tooltip = tr("action.dismiss"), onClick = function()
+        view.settings.saveError = nil
+        M.rerender()
+      end }),
+    }, true))
+  end
   if st.conflictFixedAt then
     table.insert(top, infoRow("conflict-fixed", "info-circle", tr("rotation.conflict_fixed"), {
       ui.button({ key = "conflict-undo", text = tr("action.undo"), controlSize = "sm", variant = "outline", onClick = function()

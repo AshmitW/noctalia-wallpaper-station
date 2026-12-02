@@ -89,8 +89,20 @@ function M.knownCards(sel, cards, total)
       end
     end
   else
-    for _, c in pairs(sel.ids) do
-      table.insert(out, c)
+    -- The newest copy of each card: a stored card keeps the favorite and pick marks it had
+    -- when it was selected.
+    local fresh = {}
+    for i = 1, total or 0 do
+      local c = cards[i]
+      if c and sel.ids[c.id] then
+        fresh[c.id] = c
+      end
+    end
+    for id, c in pairs(sel.ids) do
+      if fresh[id] then
+        sel.ids[id] = fresh[id]
+      end
+      table.insert(out, fresh[id] or c)
     end
     table.sort(out, function(a, b)
       return tostring(a.id) < tostring(b.id)

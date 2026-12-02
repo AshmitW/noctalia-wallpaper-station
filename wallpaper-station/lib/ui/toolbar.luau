@@ -44,9 +44,11 @@ function M.tabs(model, screen, onScreen, middle, opts)
     table.insert(tabs, "hidden")
   end
   for _, tab in ipairs(tabs) do
-    table.insert(row, M.chip(tr("tab." .. tab), screen == "browse" and model.query.tab == tab, function()
+    -- Hidden is a glyph only: the header also holds the search field, which needs the room.
+    local tip = (tab == "picks" and tr("tab.picks_tip")) or (tab == "hidden" and tr("tab.hidden")) or nil
+    table.insert(row, M.chip(tab ~= "hidden" and tr("tab." .. tab) or nil, screen == "browse" and model.query.tab == tab, function()
       onScreen("browse", tab)
-    end, { key = "tab-" .. tab, glyph = tab == "hidden" and "eye-off" or nil, tooltip = tab == "picks" and tr("tab.picks_tip") or nil }))
+    end, { key = "tab-" .. tab, glyph = tab == "hidden" and "eye-off" or nil, tooltip = tip }))
   end
   if middle and #middle > 0 then
     for _, node in ipairs(middle) do
@@ -58,9 +60,10 @@ function M.tabs(model, screen, onScreen, middle, opts)
   table.insert(row, M.chip(tr("tab.rotation"), screen == "rotation", function()
     onScreen("rotation")
   end, { key = "tab-rotation", glyph = "refresh" }))
-  table.insert(row, M.chip(tr("tab.status"), screen == "status", function()
+  -- Status is a glyph only (the footer's Details also opens it), for the same reason.
+  table.insert(row, M.chip(nil, screen == "status", function()
     onScreen("status")
-  end, { key = "tab-status", glyph = "info-circle" }))
+  end, { key = "tab-status", glyph = "info-circle", tooltip = tr("tab.status") }))
   local unsaved = opts.unsaved or 0
   table.insert(row, M.chip(unsaved > 0 and (tr("tab.settings") .. " •") or tr("tab.settings"), screen == "settings", function()
     onScreen("settings")
