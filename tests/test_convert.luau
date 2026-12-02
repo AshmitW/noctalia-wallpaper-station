@@ -405,3 +405,17 @@ T.test("probing a clip also measures a sample and publishes its bytes per pixel"
     T.ok(string.find(path, "/sample-", 1, true) == nil, "sample removed")
   end
 end)
+
+T.test("F8: converting the same video again while the first runs gets a new name", function()
+  local _, core = boot({})
+  stub.fs[LIB .. "/long.mp4"] = { content = "video" }
+  local args = { path = LIB .. "/long.mp4", length = 4, fps = 12, size = "largest" }
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "convert-start", args = args })
+  noctalia.state.set("cmd", { id = "g:2", sender = "grid", verb = "convert-start", args = args })
+  local outs = {}
+  for _, j in pairs(core.media.runner.jobs) do
+    table.insert(outs, j.output)
+  end
+  table.sort(outs)
+  T.eq(outs, { "/home/test/Pictures/Wallpapers/GIFs/long-2.gif", "/home/test/Pictures/Wallpapers/GIFs/long.gif" })
+end)

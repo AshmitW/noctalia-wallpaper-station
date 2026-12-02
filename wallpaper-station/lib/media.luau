@@ -243,10 +243,24 @@ function M.extend(core, h)
 
   -- Converter -----------------------------------------------------------------------------
 
+  -- A name no file, no part file and no running job uses: a second conversion of the same
+  -- video while the first still runs got the same name and overwrote it (final check, F8).
+  local function taken(path)
+    if noctalia.fileExists(path) or noctalia.fileExists(path .. ".part") then
+      return true
+    end
+    for _, j in pairs(runner.jobs) do
+      if j.output == path and j.state == "running" then
+        return true
+      end
+    end
+    return false
+  end
+
   local function uniquePath(folder, stem, suffix)
     local path = util.joinPath(folder, stem .. suffix .. ".gif")
     local n = 1
-    while noctalia.fileExists(path) do
+    while taken(path) do
       n = n + 1
       path = util.joinPath(folder, stem .. suffix .. "-" .. n .. ".gif")
     end
