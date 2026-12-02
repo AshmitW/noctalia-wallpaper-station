@@ -513,3 +513,23 @@ T.test("phase 2: the converter's Convert sits on the title row", function()
   local b = stub.byKey(stub.lastTree, "b-media_view-4")
   T.ok(b ~= nil, "Convert shown")
 end)
+
+T.test("panel descriptions never point to the panel itself", function()
+  local en = noctalia.json.decode(T.readFile(T.PLUGIN .. "/translations/en.json"))
+  local function lookup(key)
+    local node = en
+    for part in string.gmatch(key, "[^.]+") do
+      node = node and node[part]
+    end
+    return node
+  end
+  local view = T.plugin("lib/ui/settings_view.luau")
+  local checked = 0
+  for key, spec in pairs(view.specs()) do
+    local text = lookup(view.PANEL_DESC[key] or spec.description_key)
+    T.ok(type(text) == "string", key .. " has a description")
+    T.ok(string.find(text, "in the panel", 1, true) == nil, key .. ": " .. tostring(text))
+    checked = checked + 1
+  end
+  T.ok(checked > 50, "every setting checked")
+end)

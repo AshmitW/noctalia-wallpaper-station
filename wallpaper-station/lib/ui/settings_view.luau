@@ -488,7 +488,8 @@ end
 
 -- Rows whose panel control differs from Noctalia's page (chips, a monitor list) describe
 -- that control instead of the typed format.
-local PANEL_DESC = {
+M.PANEL_DESC = {
+  rotation_enabled = "settings_ui.desc.rotation_enabled",
   categories_default = "settings_ui.desc.categories_default",
   color_source_output = "settings_ui.desc.color_source_output",
 }
@@ -610,7 +611,7 @@ function M.row(st, spec, rerender)
   end
   local labelCol = { ui.row({ gap = 8, align = "center" }, head) }
   if spec.description_key then
-    table.insert(labelCol, ui.label({ text = tr(PANEL_DESC[key] or spec.description_key), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 6 }))
+    table.insert(labelCol, ui.label({ text = tr(M.PANEL_DESC[key] or spec.description_key), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 6 }))
   end
   return ui.row({ key = "set-" .. key, gap = 12, paddingV = 6, paddingH = 8, radius = theme.radius(8),
     fill = changed and (theme.accent() .. "/0.10") or M.CLEAR, align = "start" }, {

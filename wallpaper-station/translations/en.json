@@ -687,11 +687,11 @@
       "one": "{count} file removed.",
       "other": "{count} files removed."
     },
-    "saved_cached": "Saving cached wallpapers",
+    "saved_cached": "Save all cached wallpapers",
     "nothing_to_save": "No downloaded Wallhaven wallpapers to save.",
     "files_saved": {
-      "one": "{count} file copied to the save folder",
-      "other": "{count} files copied to the save folder"
+      "one": "{count} file copied to the save folder.",
+      "other": "{count} files copied to the save folder."
     },
     "folder_invalid": "Not a folder",
     "keep_failed": "Could not save the wallpaper",
@@ -970,6 +970,7 @@
     "largest_monitor": "Largest monitor",
     "not_connected": "{name} (not connected)",
     "desc": {
+      "rotation_enabled": "Change the wallpaper on a schedule. Turning it on also turns off Noctalia's own rotation. Default: off.",
       "categories_default": "Categories selected when the Wallhaven tab opens. Changing them also resets the Wallhaven tab. Default: all three.",
       "color_source_output": "Monitor whose wallpaper sets the shell colors. Only matters with more than one monitor. Default: the largest monitor."
     },
