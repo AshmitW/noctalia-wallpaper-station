@@ -933,7 +933,7 @@
       "ratios": "Use auto, a list such as 16x9,21x9 (no spaces), or leave it empty",
       "monitor_names": "Use CONNECTOR=Name, such as DP-6=Desk"
     },
-    "fix_errors": "Some values can't be used. Fix the rows marked in red.",
+    "fix_errors": "Some values can't be used. Fix the rows marked in red ({tabs}).",
     "invalid": "Some values can't be saved. Fix the rows marked in red.",
     "no_cli": "Noctalia's command-line tool wasn't found, so settings can't be saved from here. Use Noctalia's page.",
     "save_failed": "Couldn't save: {reason}",

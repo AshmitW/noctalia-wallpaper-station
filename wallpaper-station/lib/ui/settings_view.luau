@@ -54,7 +54,7 @@ end
 -- The screen's state, kept by the grid in view.settings (it outlives a closed panel).
 function M.state(view)
   view.settings = view.settings or {
-    tab = "general", search = "", draft = {}, errors = {}, gen = {}, listAdd = {}, searchGen = 0,
+    tab = "general", search = "", draft = {}, errors = {}, raw = {}, gen = {}, listAdd = {}, searchGen = 0,
   }
   return view.settings
 end
@@ -81,6 +81,7 @@ end
 -- Stages a value; staging the saved value again un-stages it.
 function M.stage(st, key, value)
   st.errors[key] = nil
+  st.raw[key] = nil
   if configWrite.same(value, M.saved(key)) then
     st.draft[key] = nil
   else
@@ -93,6 +94,7 @@ end
 function M.discard(st)
   st.draft = {}
   st.errors = {}
+  st.raw = {}
   st.listAdd = {}
   st.keyEdit = false
   st.saveError = nil
@@ -236,13 +238,16 @@ local function numberControl(st, spec, rerender)
       enabled = spec.min == nil or v > spec.min, onClick = function()
         stepNumber(st, spec, -1, rerender)
       end }),
-    ui.input({ key = fieldKey(st, key), value = formatNumber(spec, v), controlSize = "sm", width = 90,
+    -- A refused value keeps its text, so a field rebuilt by a tab change still shows what
+    -- the error is about.
+    ui.input({ key = fieldKey(st, key), value = st.raw[key] or formatNumber(spec, v), controlSize = "sm", width = 90,
       onChange = function(text)
         local n, err = M.parseNumber(spec, text)
         st.listFocus = nil
         if n == nil then
           -- What the field shows is not what would be saved: nothing is staged for it.
           st.errors[key] = err
+          st.raw[key] = text
           st.draft[key] = nil
           st.lastKey = key
         else
@@ -298,7 +303,7 @@ local function textControl(st, spec, rerender)
   local key = spec.key
   local cur = tostring(M.current(st, key) or "")
   local nodes = {
-    ui.input({ key = fieldKey(st, key), value = cur, controlSize = "sm", width = M.CONTROL_W,
+    ui.input({ key = fieldKey(st, key), value = st.raw[key] or cur, controlSize = "sm", width = M.CONTROL_W,
       placeholder = spec.type == "folder" and tr("settings_ui.folder_placeholder") or nil,
       onChange = function(text)
         local check = FORMATS[key]
@@ -306,6 +311,7 @@ local function textControl(st, spec, rerender)
         st.listFocus = nil
         if err then
           st.errors[key] = err
+          st.raw[key] = text
           st.draft[key] = nil
           st.lastKey = key
         else
@@ -494,7 +500,7 @@ function M.row(st, spec, rerender)
     table.insert(head, ui.label({ text = tr("settings_ui.changed"), fontSize = theme.font.small, color = theme.accent(), fontWeight = "bold" }))
   end
   if not configWrite.same(M.current(st, key), spec.default) and not spec.secret then
-    table.insert(head, ui.button({ key = "rs-" .. key, glyph = "arrow-back-up", controlSize = "sm", height = 22, variant = "ghost",
+    table.insert(head, ui.button({ key = "rs-" .. key, glyph = "arrow-back-up", glyphSize = 13, width = 20, height = 17, variant = "ghost",
       tooltip = tr("settings_ui.reset_tip", { value = defaultText(spec) }), onClick = function()
         M.stage(st, key, util.deepCopy(spec.default))
         bump(st, key)
@@ -620,6 +626,20 @@ function M.render(model, view, opts)
   return ui.column({ key = "settings-screen", flexGrow = 1, gap = 10, clip = true }, children)
 end
 
+-- The tab names that hold a refused value, in tab order.
+function M.errorTabs(st)
+  local out = {}
+  for _, tab in ipairs(M.TABS) do
+    for _, key in ipairs(M.TAB_KEYS[tab]) do
+      if st.errors[key] then
+        table.insert(out, tr("settings_ui.tab." .. tab))
+        break
+      end
+    end
+  end
+  return out
+end
+
 -- The unsaved-changes bar, or the result of the last save.
 function M.bar(st, opts)
   local n = M.dirtyCount(st)
@@ -635,12 +655,12 @@ function M.bar(st, opts)
   elseif st.savedAt and now - st.savedAt < M.SAVED_SHOW_MS then
     text, color = tr("settings_ui.saved"), theme.colors.muted
   elseif errs > 0 then
-    text, color = tr("settings_ui.fix_errors"), theme.colors.error
+    text, color = tr("settings_ui.fix_errors", { tabs = table.concat(M.errorTabs(st), ", ") }), theme.colors.error
   else
     return nil
   end
   local items = {
-    ui.glyph({ name = st.saveError and "alert-triangle" or (n > 0 and "pencil" or "check"), size = 14, color = color }),
+    ui.glyph({ name = (st.saveError or (n == 0 and errs > 0)) and "alert-triangle" or (n > 0 and "pencil" or "check"), size = 14, color = color }),
     ui.label({ text = text, fontSize = theme.font.body, color = color, flexGrow = 1, maxLines = 2 }),
   }
   if st.noCli then
@@ -681,6 +701,7 @@ function M.onSaveResult(st, result)
   if result.ok then
     st.draft = {}
     st.errors = {}
+    st.raw = {}
     st.keyEdit = false
     st.saveError = nil
     st.savedAt = noctalia.nowMs()

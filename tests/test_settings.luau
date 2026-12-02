@@ -388,3 +388,17 @@ T.test("review: an open that asks for a tab is not overridden by unsaved setting
   grid.onOpen(nil)
   T.eq(stub.byKey(stub.lastTree, "tab-wallhaven").props.selected, true)
 end)
+
+T.test("phase 2: a refused number keeps its text after a tab change, and the bar names the tab", function()
+  local _, grid = boot({ rotation_enabled = true })
+  openSettings(grid, "rotation")
+  rowInput("interval_minutes").props.onChange("0")
+  stub.byKey(stub.lastTree, "st-library").props.onClick()
+  stub.byKey(stub.lastTree, "st-rotation").props.onClick()
+  T.eq(rowInput("interval_minutes").props.value, "0", "the field still shows what was typed")
+  T.ok(string.find(texts(stub.lastTree), "settings_ui.fix_errors", 1, true) ~= nil)
+  local bar = stub.byKey(stub.lastTree, "settings-bar")
+  T.eq(stub.find(bar, function(n)
+    return n.type == "glyph"
+  end)[1].props.name, "alert-triangle")
+end)
