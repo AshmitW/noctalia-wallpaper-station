@@ -10,6 +10,10 @@ local M = {}
 
 M.MAX_LIMIT = 120
 M.REPUBLISH_MS = 200
+-- Favorites, Picks and History are built from short lists (see localList), never the
+-- whole library.
+local SMALL_TABS = { favorites = true, picks = true, history = true }
+M.SMALL_TAB_MAX = 300
 
 -- Compact card for a UI: everything needed to draw it and to send it back as a ref.
 function M.card(ref, data, extra)
@@ -315,6 +319,18 @@ function M.new(core)
   -- Builds and publishes one result; runs as a job (see util.newJobs), so a large library
   -- is filtered, sorted and turned into cards over several update ticks. A newer query from
   -- the same UI replaces one still running.
+  local function smallEnough(tab)
+    local n
+    if tab == "favorites" then
+      n = util.count(data.favorites)
+    elseif tab == "picks" then
+      n = #data.picks
+    else
+      n = #data.history
+    end
+    return n <= M.SMALL_TAB_MAX
+  end
+
   function self.query(args, sender, republish)
     if type(sender) ~= "string" then
       return
@@ -325,6 +341,14 @@ function M.new(core)
       return
     end
     local key = "query:" .. sender
+    -- Short lists answer at once, an empty one included: as a job they waited for the next
+    -- tick and showed "Loading…" first (report 15, W3).
+    if SMALL_TABS[args.tab or ""] and smallEnough(args.tab) then
+      jobs.cancel(key)
+      self.building = nil
+      self.build(args, sender, republish)
+      return
+    end
     -- A republish (the library changed, a thumbnail arrived) must not restart a query that
     -- is still running, or a large library's query never finishes: run once more after it.
     if republish and jobs.busy(key) then

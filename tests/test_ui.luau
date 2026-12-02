@@ -2283,3 +2283,14 @@ T.test("V1: a disabled menu entry gives a short reason with one space", function
   T.eq(crop.label, "action.crop (reason_short.crop_gif)")
   T.eq(crop.enabled, false)
 end)
+
+T.test("W3: an empty Favorites tab says so at once, without Loading first", function()
+  local core = bootBoth(600, {})
+  core.jobs.sliceSteps = 300
+  core.jobs.deferWithinMs = 6
+  core.jobs.drain()
+  core.views.query({ tab = "favorites", offset = 0, limit = 20, reqId = 9 }, "probe")
+  local r = stub.state["result:probe"]
+  T.ok(r ~= nil, "answered in the same call")
+  T.eq({ r.total, r.empty, r.loading == true }, { 0, "no_favorites", false })
+end)
