@@ -676,3 +676,44 @@ T.test("R4 live: a transform-1 output whose reported size flips to landscape sti
   end
   T.eq(measured, 3422, "every size known and kept")
 end)
+
+T.test("W2: a hyprctl read older than a monitor's new size does not turn it back", function()
+  stub.outputsList = {
+    { name = "DP-6", description = "main", width = 2560, height = 1440, x = 0, y = 0, scale = 1, focused = true },
+    { name = "WSTEST", description = "", width = 1920, height = 1080, x = 2560, y = 0, scale = 1, focused = false },
+  }
+  local transform = 0
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "hyprctl" and argv[3] == "monitors" then
+      return { exitCode = 0, stdout = string.format('[{"name":"DP-6","width":2560,"height":1440,"transform":0},{"name":"WSTEST","width":1920,"height":1080,"transform":%d}]', transform), stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  stub.commands = { find = true, ffmpeg = true, ffprobe = true, hyprctl = true }
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  for _ = 1, 5 do
+    stub.flush()
+    stub.advance(400)
+    coreEnv.update()
+  end
+  local function size()
+    for _, o in ipairs(core.outputsList()) do
+      if o.name == "WSTEST" then
+        return o.width .. "x" .. o.height
+      end
+    end
+  end
+  T.eq(size(), "1920x1080", "landscape at first")
+  -- The output is turned; Noctalia reports it at once, hyprctl's cached answer is still t0.
+  transform = 1
+  stub.outputsList[2] = { name = "WSTEST", description = "", width = 1080, height = 1920, x = 2560, y = 0, scale = 1, focused = false }
+  stub.advance(1100)
+  T.eq(size(), "1080x1920", "the new portrait size is kept, not turned back by the old read")
+  for _ = 1, 3 do
+    stub.flush()
+    stub.advance(1100)
+    coreEnv.update()
+  end
+  T.eq(size(), "1080x1920", "and after a fresh read")
+end)

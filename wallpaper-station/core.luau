@@ -64,18 +64,35 @@ local outputsShape, outputsMoved = nil, false
 -- Hyprland's transforms per monitor (outputs.orient), refreshed at start, on output changes
 -- and every 30 s. Only on Hyprland with hyprctl present.
 local hyprMonitors, hyprAt, hyprBusy = nil, 0, false
-local function refreshHyprMonitors()
+-- Outputs whose reported size changed after the last hyprctl read began: that read may be
+-- older than the change (a transform just set), so it does not correct them until a newer
+-- one arrives (report 15, W2). name -> time of the change.
+local hyprStale, rawSizes = {}, {}
+local refreshHyprMonitors
+refreshHyprMonitors = function()
   if hyprBusy or noctalia.compositor.name() ~= "hyprland" or not (core.found and core.found.hyprctl) then
     return
   end
   hyprBusy = true
-  hyprAt = util.nowMs()
+  local started = util.nowMs()
+  hyprAt = started
   util.run({ "hyprctl", "-j", "monitors" }, function(res)
     hyprBusy = false
     local parsed = res ~= nil and res.exitCode == 0 and outputs.parseHyprMonitors(res.stdout) or nil
     if parsed then
       hyprMonitors = parsed
       outputsAt = 0
+      local again = false
+      for name, at in pairs(hyprStale) do
+        if at <= started then
+          hyprStale[name] = nil
+        else
+          again = true
+        end
+      end
+      if again then
+        refreshHyprMonitors()
+      end
       local parts = {}
       for name, m in pairs(parsed) do
         table.insert(parts, string.format("%s %dx%d t%d", name, m.width, m.height, m.transform))
@@ -91,7 +108,25 @@ end
 local function outputsList()
   local now = util.nowMs()
   if outputsCache == nil or now - outputsAt > 1000 then
-    outputsCache, outputsAt = outputs.orient(outputs.current(), hyprMonitors, function(o, w, h)
+    local raw = outputs.current()
+    for _, o in ipairs(raw) do
+      local size = tostring(o.width) .. "x" .. tostring(o.height)
+      if rawSizes[o.name] ~= nil and rawSizes[o.name] ~= size then
+        hyprStale[o.name] = now
+        refreshHyprMonitors()
+      end
+      rawSizes[o.name] = size
+    end
+    local hypr = hyprMonitors
+    if hypr ~= nil and next(hyprStale) ~= nil then
+      hypr = {}
+      for name, m in pairs(hyprMonitors) do
+        if hyprStale[name] == nil then
+          hypr[name] = m
+        end
+      end
+    end
+    outputsCache, outputsAt = outputs.orient(raw, hypr, function(o, w, h)
       util.debug(string.format("outputs: %s reported %dx%d, turned to %dx%d by its transform", o.name, w, h, o.width, o.height))
     end), now
     local parts = {}
