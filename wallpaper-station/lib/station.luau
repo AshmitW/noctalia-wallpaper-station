@@ -371,6 +371,10 @@ function M.new(ctx)
       end
       local onReady = entry.onReady
       entry.onReady = nil
+      if path == nil and self.waiting == "preparing" and not self.stillPreparing() then
+        self.waiting = nil
+        self.publish()
+      end
       self.publishQueue()
       if onReady and path ~= nil then
         onReady()
@@ -683,8 +687,9 @@ function M.new(ctx)
     end
     ctx.renderer.applyMany(items, function(ok, shown)
       self.applying = math.max(0, (self.applying or 1) - 1)
-      if self.waiting == "preparing" and self.applying == 0 and self.deferred == nil then
+      if self.waiting == "preparing" and not self.stillPreparing() then
         self.waiting = nil
+        self.publish()
       end
       if not ok then
         self.lastError = ctx.renderer.lastError or "apply failed"
@@ -1261,8 +1266,28 @@ function M.new(ctx)
     return true
   end
 
+  -- "Preparing…" lasts only while something is on its way: an apply being drawn, a change
+  -- waiting for lists, or a pick waiting for its download. A pick that failed or was dropped
+  -- from its queue leaves nothing to wait for (report 11, S5).
+  function self.stillPreparing()
+    if (self.applying or 0) > 0 or self.deferred ~= nil then
+      return true
+    end
+    for _, q in pairs(self.queues) do
+      for _, e in ipairs(q) do
+        if e.onReady ~= nil and e.state == "preparing" then
+          return true
+        end
+      end
+    end
+    return false
+  end
+
   function self.statusView()
     local rot = data.rotation
+    if self.waiting == "preparing" and not self.stillPreparing() then
+      self.waiting = nil
+    end
     return {
       enabled = cfg("rotation_enabled") == true,
       paused = rot.paused == true,

@@ -668,3 +668,38 @@ T.test("S3: apply with a missing file says File not found", function()
   T.eq({ e[#e].a, e[#e].b }, { "notify.file_not_found_title", "/nonexistent.jpg" })
   T.eq(#stub.calls("setWallpaper"), before, "nothing applied")
 end)
+
+T.test("S5: Preparing ends when the pending download fails or its queue is rebuilt", function()
+  for _, outcome in ipairs({ "fail", "dropped" }) do
+    seedLibrary(4)
+    local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+    settle(env, 100)
+    core.station.queues["DP-6"] = {}
+    local held = {}
+    local realDownload = noctalia.download
+    noctalia.download = function(url, dest, cb)
+      table.insert(held, function()
+        cb(false)
+      end)
+      return true
+    end
+    for _, src in ipairs(core.state.data.rotation.sources) do
+      src.enabled = src.kind == "picks"
+    end
+    table.insert(core.state.data.picks, { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", width = 2560, height = 1440,
+      url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", ext = "jpg" })
+    env.onIpc("next", "DP-6")
+    settle(env, 200)
+    T.eq(core.station.statusView().waiting, "preparing", outcome .. ": preparing while downloading")
+    if outcome == "fail" then
+      for _, f in ipairs(held) do
+        f()
+      end
+    else
+      core.station.queues = {}
+    end
+    noctalia.download = realDownload
+    settle(env, 300)
+    T.eq(core.station.statusView().waiting, nil, outcome .. ": nothing left to wait for")
+  end
+end)
