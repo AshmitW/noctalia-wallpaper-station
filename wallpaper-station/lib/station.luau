@@ -18,6 +18,8 @@ M.CONFLICT_REPEAT_MS = 24 * 3600 * 1000
 -- this often, and given up after DEFER_MAX_MS (report 12, T1).
 M.DEFER_RETRY_MS = 2000
 M.DEFER_MAX_MS = 45000
+-- Pictures a change may fail to prepare before it gives up.
+M.MAX_FAILED_PICKS = 2
 
 -- The stateful rotation/apply controller. ctx supplies: cfg(key), store, library, renderer,
 -- compositor, timers, publish(), outputsList(), fetchItem(ref, cb(path, err)) for remote
@@ -408,7 +410,9 @@ function M.new(ctx)
         entry.path = path
       end
       local onReady = entry.onReady
+      local onFail = entry.onFail
       entry.onReady = nil
+      entry.onFail = nil
       if path == nil and self.waiting == "preparing" and not self.stillPreparing() then
         self.waiting = nil
         self.publish()
@@ -416,6 +420,8 @@ function M.new(ctx)
       self.publishQueue()
       if onReady and path ~= nil then
         onReady()
+      elseif onFail and path == nil then
+        onFail()
       end
     end
     local function afterLocal(path)
@@ -768,7 +774,21 @@ function M.new(ctx)
   -- Takes ready queue entries (or picks a local item right away) and applies them.
   -- `only` limits the change to one output.
   -- firstAt: when a deferred change was first asked for (see tick).
-  function self.change(reason, only, done, firstAt)
+  -- A change that found nothing to show: say so (for a manual one) and end it.
+  local function giveUp(reason, done)
+    self.waiting = nil
+    self.waitingFor = nil
+    self.lastError = util.tr("status.nothing_available")
+    if reason == "manual" then
+      -- With the panel closed the footer is not seen: say it (report 12, T1).
+      noctalia.notify(util.tr("notify.nothing_title"), util.tr("status.nothing_available"))
+    end
+    self.refill()
+    self.publish()
+    done(false)
+  end
+
+  function self.change(reason, only, done, firstAt, failures)
     -- A retry of a deferred change does not announce Preparing again.
     local announce = firstAt == nil and reason or "retry"
     firstAt = firstAt or now()
@@ -777,8 +797,14 @@ function M.new(ctx)
     done = function(ok)
       if not called then
         called = true
+        self.waitingFor = nil
         callback(ok)
       end
+    end
+    failures = failures or 0
+    if now() - firstAt >= M.DEFER_MAX_MS or failures > M.MAX_FAILED_PICKS then
+      giveUp(reason, done)
+      return
     end
     util.debug(string.format("station: change (%s%s)", tostring(reason), only and (", only " .. only) or ""))
     if self.candidates() == nil then
@@ -857,6 +883,10 @@ function M.new(ctx)
         ref.path = entry.path or ref.path
       elseif inFlight ~= nil then
         waitingRemote = true
+        -- A picture that fails to arrive: try the change again (another pick, or give up).
+        inFlight.onFail = function()
+          self.change(reason, only, done, firstAt, failures + 1)
+        end
         inFlight.onReady = function()
           for i, e in ipairs(q) do
             if e == inFlight then
@@ -889,6 +919,15 @@ function M.new(ctx)
           rotation.queuePush(q, item)
           local pending = q[#q]
           waitingRemote = true
+          pending.onFail = function()
+            for i, e in ipairs(q) do
+              if e == pending then
+                table.remove(q, i)
+                break
+              end
+            end
+            self.change(reason, only, done, firstAt, failures + 1)
+          end
           pending.onReady = function()
             for i, e in ipairs(q) do
               if e == pending then
@@ -935,6 +974,8 @@ function M.new(ctx)
     data.rotation.nextChangeMs = rotation.nextChange(now(), cfg("interval_minutes"))
     save()
     if next(assignments) == nil and waitingRemote then
+      -- Watched by tick(): a picture that never arrives ends the change at the limit.
+      self.waitingFor = { reason = reason, done = done, at = firstAt }
       self.waiting = "preparing"
       self.notePreparing(announce)
       self.refill()
@@ -942,14 +983,7 @@ function M.new(ctx)
       return
     end
     if next(assignments) == nil then
-      self.lastError = util.tr("status.nothing_available")
-      if reason == "manual" then
-        -- With the panel closed the footer is not seen: say it (report 12, T1).
-        noctalia.notify(util.tr("notify.nothing_title"), util.tr("status.nothing_available"))
-      end
-      self.refill()
-      self.publish()
-      done(false)
+      giveUp(reason, done)
       return
     end
     applyAssignments(assignments, function(ok)
@@ -1278,6 +1312,17 @@ function M.new(ctx)
   end
 
   function self.tick()
+    local w = self.waitingFor
+    if w ~= nil and now() - w.at >= M.DEFER_MAX_MS then
+      -- The picture this change waits for never arrived: forget it and say so.
+      for _, q in pairs(self.queues) do
+        for _, e in ipairs(q) do
+          e.onReady = nil
+          e.onFail = nil
+        end
+      end
+      giveUp(w.reason, w.done)
+    end
     if not cfg("rotation_enabled") then
       self.waiting = nil
       return

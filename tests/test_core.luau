@@ -959,3 +959,72 @@ T.test("F7: per-monitor change notifications name each monitor, and Skip changes
   settle(env, 600)
   T.eq(core.state.data.current["DP-6"].id, other, "DP-6 keeps its picture")
 end)
+
+local function has(list, value)
+  for _, v in ipairs(list) do
+    if v == value then
+      return true
+    end
+  end
+  return false
+end
+
+local function picksOnlyWallhaven(env, core)
+  for _, src in ipairs(core.state.data.rotation.sources) do
+    src.enabled = src.kind == "picks"
+  end
+  core.state.data.rotation.preset = "custom"
+  core.station.queues["DP-6"] = {}
+  table.insert(core.state.data.picks, { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", width = 2560, height = 1440,
+    url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", ext = "jpg" })
+end
+
+local function said(from)
+  local out = {}
+  local n = stub.calls("notify")
+  for i = from + 1, #n do
+    table.insert(out, tostring(n[i].a))
+  end
+  return out
+end
+
+T.test("phase 2: a manual next whose picture fails to download ends with Nothing to change to", function()
+  seedLibrary(4)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+  settle(env, 100)
+  local realDownload = noctalia.download
+  noctalia.download = function(_url, _dest, cb)
+    cb(false)
+    return true
+  end
+  picksOnlyWallhaven(env, core)
+  local before = #stub.calls("notify")
+  env.onIpc("next", "DP-6")
+  for _ = 1, 600 do
+    stub.advance(100)
+    env.update()
+  end
+  noctalia.download = realDownload
+  T.eq(core.station.statusView().waiting, nil, "not left preparing")
+  T.ok(has(said(before), "notify.nothing_title"), "says there is nothing to change to: " .. table.concat(said(before), ","))
+end)
+
+T.test("phase 2: a manual next whose picture never arrives gives up after the limit", function()
+  seedLibrary(4)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
+  settle(env, 100)
+  local realDownload = noctalia.download
+  noctalia.download = function()
+    return true
+  end
+  picksOnlyWallhaven(env, core)
+  local before = #stub.calls("notify")
+  env.onIpc("next", "DP-6")
+  for _ = 1, 600 do
+    stub.advance(100)
+    env.update()
+  end
+  noctalia.download = realDownload
+  T.eq(core.station.statusView().waiting, nil, "not left preparing")
+  T.ok(has(said(before), "notify.nothing_title"), "says there is nothing to change to: " .. table.concat(said(before), ","))
+end)
