@@ -39,7 +39,11 @@ function M.actionList(model, c)
     { id = "pick", glyph = "pin", label = c.pick and tr("action.unpick") or tr("action.pick") },
   }
   if c.kind == "wallhaven" then
-    table.insert(list, { id = "keep", glyph = "download", label = tr("action.download") })
+    if c.savedPath then
+      table.insert(list, { id = "show-saved", glyph = "folder", label = tr("action.saved_show") })
+    else
+      table.insert(list, { id = "keep", glyph = "download", label = tr("action.download") })
+    end
     table.insert(list, { id = "open-source", glyph = "external-link", label = tr("action.open_wallhaven") })
     table.insert(list, { id = "similar", glyph = "sparkles", label = tr("action.similar") })
   else
@@ -82,6 +86,8 @@ function M.runAction(model, c, id, output)
     model.crop(c, output)
   elseif id == "never" then
     model.never(c)
+  elseif id == "show-saved" then
+    model.reveal({ id = c.savedPath, kind = "local", path = c.savedPath })
   elseif id == "unhide" then
     model.unhide(c)
   end

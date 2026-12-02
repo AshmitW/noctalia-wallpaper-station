@@ -2,6 +2,7 @@
 local util = require("./util.luau")
 local libraryLib = require("./library.luau")
 local sources = require("./sources.luau")
+local cacheLib = require("./cache.luau")
 local wallhaven = require("./wallhaven.luau")
 local outputs = require("./outputs.luau")
 
@@ -165,6 +166,12 @@ function M.new(core)
               scheduleRepublish(sender)
             end
           end)
+        end
+        -- Saved by Download: the entry says so and shows the copy (report 11, S16).
+        local folder = util.expand(noctalia.getConfig("save_folder") or "")
+        if folder ~= "" then
+          local saved = util.joinPath(folder, cacheLib.keptName(c))
+          c.savedPath = noctalia.fileExists(saved) and saved or nil
         end
         local full = core.remote.fullPath(c)
         if util.fileReady(full) then

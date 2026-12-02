@@ -65,6 +65,9 @@ function M.build(core)
       if existed and not opts.quiet then
         noctalia.notify(util.tr("notify.already_kept_title"), util.basename(dest))
       end
+      if core.views then
+        core.views.republishAll()
+      end
       if not existed then
         noctalia.notify(util.tr("notify.kept_title"), util.basename(dest))
         core.timers.cancelTag("rescan-after-keep")

@@ -1998,3 +1998,43 @@ T.test("S15: Save this search keeps the whole header, dimmed", function()
   T.ok(hasSearch(), "the search field stays")
   T.eq(header().props.opacity, 0.45, "dimmed")
 end)
+
+T.test("S16: a downloaded Wallhaven picture says Saved and shows its copy", function()
+  local folder = "/home/test/Pictures/Wallhaven"
+  local core, grid, coreEnv = bootBoth(3, { min_resolution = "", ratios = "", save_folder = folder })
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = T.fixture("wallhaven/search_toplist.json") }
+  end
+  grid.onOpen("wallhaven")
+  local function tick(n)
+    for _ = 1, n or 1 do
+      stub.flush()
+      stub.advance(50)
+      coreEnv.update()
+      grid.update()
+    end
+  end
+  tick(60)
+  local r = stub.state["result:grid"]
+  local first = r.items[1]
+  T.ok(first ~= nil and first.savedPath == nil, "not saved yet")
+  local preview = T.plugin("lib/ui/preview.luau")
+  local model = { feature = function() return { ok = true } end }
+  local function ids(c)
+    local out = {}
+    for _, a in ipairs(preview.actionList(model, c)) do
+      out[a.id] = true
+    end
+    return out
+  end
+  T.ok(ids(first).keep, "Download offered")
+  stub.fs[folder .. "/wallhaven-" .. first.whId .. "." .. first.ext] = { content = "jpg" }
+  core.views.republishAll()
+  tick(20)
+  r = stub.state["result:grid"]
+  T.eq(r.items[1].savedPath, folder .. "/wallhaven-" .. first.whId .. "." .. first.ext)
+  local a = ids(r.items[1])
+  T.ok(a["show-saved"] and not a.keep, "Saved • Show in folder instead of Download")
+end)
