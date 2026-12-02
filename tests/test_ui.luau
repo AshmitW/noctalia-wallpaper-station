@@ -2478,3 +2478,30 @@ T.test("sweep: a converter job row's progress starts where the form's controls d
   local row = stub.byKey(stub.lastTree, "job-j1")
   T.eq({ row.children[1].props.width, row.props.gap }, { media.LABEL_COL, 12 })
 end)
+
+T.test("Z1: a picture outside the library shows its size in History and Picks like a library one", function()
+  local core, _, coreEnv = bootBoth(3, {})
+  local crop = "/home/test/Pictures/Wallhaven/wallhaven-abc123-crop-2560x1440.png"
+  stub.fs[crop] = { content = "png", size = 345678 }
+  local ref = { id = crop, kind = "local", path = crop, width = 2560, height = 1440 }
+  table.insert(core.state.data.history, 1, { at = 1, items = { ["DP-6"] = ref } })
+  table.insert(core.state.data.picks, ref)
+  local function cardIn(tab)
+    core.views.query({ tab = tab, offset = 0, limit = 10, reqId = 5 }, "probe")
+    for _ = 1, 3 do
+      stub.flush()
+      coreEnv.update()
+      stub.advance(100)
+    end
+    for _, c in ipairs((stub.state["result:probe"] or {}).items or {}) do
+      if c.path == crop then
+        return c
+      end
+    end
+  end
+  for _, tab in ipairs({ "history", "picks" }) do
+    local c = cardIn(tab)
+    T.ok(c ~= nil, tab .. ": listed")
+    T.eq(c.size, 345678, tab .. ": size read from the file")
+  end
+end)

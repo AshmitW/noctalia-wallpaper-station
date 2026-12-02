@@ -166,6 +166,15 @@ function M.new(core)
         if item then
           c.width = c.width or item.width
           c.height = c.height or item.height
+          c.size = c.size or item.size
+        end
+        -- A picture outside the library folders (a crop in the save folder) has no index
+        -- entry with its size: read it from the file, so its details match (report 18, Z1).
+        if c.size == nil and c.path then
+          local info = noctalia.fileInfo(c.path)
+          c.size = info and not info.isDir and info.size or nil
+        end
+        if item then
           if item.thumb and util.fileReady(item.thumb) then
             c.thumb = item.thumb
           else
