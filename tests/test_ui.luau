@@ -2330,3 +2330,41 @@ T.test("W4: a just-saved search says Fetching until its first results arrive", f
   T.ok(not labelWith("rotation.fetching"), "then the count")
   T.ok(labelWith("rotation.items#"), "items counted")
 end)
+
+T.test("X1: saving a search keeps every row's count and the new row says Fetching", function()
+  local core, grid, coreEnv = bootBoth(600, { min_resolution = "", ratios = "" })
+  core.jobs.drain()
+  core.state.data.ui.firstRunDone = true
+  local before = core.station.candidateCounts()
+  local folderId
+  for id in pairs(before) do
+    if string.sub(id, 1, 7) == "folder:" then
+      folderId = id
+    end
+  end
+  T.ok(folderId ~= nil, "a folder is counted")
+  -- A build finishes with nobody asking for counts (a never-list change), then the save
+  -- starts another one.
+  core.state.data.never["/nowhere.jpg"] = true
+  core.station.candidates()
+  core.jobs.drain()
+  core.station.candidates()
+  noctalia.http = function()
+    return true
+  end
+  core.jobs.sliceSteps = 50
+  core.jobs.deferWithinMs = 1000000
+  core.run({ verb = "save-search", args = { query = "lake", wh = {} } })
+  T.ok(core.station.candidates() == nil, "the lists are being rebuilt")
+  local during = core.station.candidateCounts()
+  T.eq(during[folderId], before[folderId], "the folder keeps its count while the lists are rebuilt")
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  T.ok(#stub.find(stub.lastTree, function(n)
+    return n.type == "label" and n.props.text == "rotation.fetching"
+  end) == 1, "the new search reads Fetching")
+  local _ = coreEnv
+end)

@@ -55,7 +55,10 @@ function M.sourceRow(model, src, counts)
   local st = model.status()
   local err = st.poolErrors and st.poolErrors[src.id]
   local count = counts and counts[src.id]
-  local fetching = st.poolFetching ~= nil and st.poolFetching[src.id] == true and (count == nil or count == 0)
+  -- A Wallhaven source with no count and no error has not had results yet.
+  local network = src.kind == "wallhaven_search" or src.kind == "wallhaven_collection"
+  local fetching = (count == nil or count == 0) and err == nil and src.enabled ~= false
+    and ((st.poolFetching ~= nil and st.poolFetching[src.id] == true) or (network and count == nil))
   local right = {}
   -- The Subfolders slot is always there (empty on rows without it), and the action slot
   -- has a fixed width, so every row's weight slider starts at the same x.

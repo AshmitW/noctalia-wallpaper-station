@@ -239,13 +239,26 @@ function M.new(ctx)
 
   -- Item counts per source for the Rotation screen; the last known counts while a rebuild
   -- runs.
+  -- Kept apart from candCache, which a finished build replaces: the counts of the last
+  -- build stay on screen while the next one runs (report 16, X1: every row went blank).
+  local lastCounted = nil
   function self.candidateCounts()
-    local bySrc = self.candidates() or candCache.lastCounted or {}
+    local current = self.candidates()
+    if current ~= nil then
+      lastCounted = current
+    end
+    local bySrc = current or lastCounted or {}
     local counts = {}
     for id, list in pairs(bySrc) do
       counts[id] = #list
     end
-    candCache.lastCounted = bySrc
+    -- A source the last build did not know yet (just saved): its pool, once it has one.
+    local pools = (ctx.getPools and ctx.getPools()) or ctx.pools or {}
+    for _, src in ipairs(data.rotation.sources) do
+      if counts[src.id] == nil and pools[src.id] ~= nil and #pools[src.id] > 0 then
+        counts[src.id] = #pools[src.id]
+      end
+    end
     return counts
   end
 
