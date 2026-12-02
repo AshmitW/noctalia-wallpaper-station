@@ -912,3 +912,21 @@ T.test("F4: save-cached with nothing downloaded says there is nothing to save", 
   local n = stub.calls("notify")
   T.eq(n[#n].b, "notify.nothing_to_save")
 end)
+
+T.test("F5: Previous skips a picture hidden since it was shown", function()
+  seedLibrary(6)
+  local env, core = boot({ rotation_enabled = true })
+  settle(env, 300)
+  env.onIpc("apply", LIB .. "/img01.jpg")
+  settle(env, 300)
+  env.onIpc("apply", LIB .. "/img02.jpg")
+  settle(env, 300)
+  env.onIpc("apply", LIB .. "/img03.jpg")
+  settle(env, 300)
+  -- History, newest first: img03, img02, img01. Hide img02, then go back.
+  core.setHidden({ id = LIB .. "/img02.jpg", kind = "local", path = LIB .. "/img02.jpg" }, true)
+  env.onIpc("prev", "")
+  settle(env, 300)
+  local cur = core.state.data.current["DP-6"]
+  T.eq(cur and cur.id, LIB .. "/img01.jpg", "img02 is skipped")
+end)

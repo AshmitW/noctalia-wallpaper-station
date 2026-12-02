@@ -1023,18 +1023,42 @@ function M.new(ctx)
     end
   end
 
-  function self.prev(only)
-    local cursor, entry = rotation.historyStep(data.history, self.historyCursor, 1)
-    if entry == nil then
-      return false
-    end
-    self.historyCursor = cursor
+  -- The usable pictures of a history entry: on disk and not hidden since (final check, F5:
+  -- Previous brought back a picture just hidden with never).
+  local function historyAssignments(entry, only, needFile)
     local assignments = {}
     for output, ref in pairs(entry.items) do
-      if (only == nil or only == output) and ref.path and noctalia.fileExists(ref.path) then
+      local hidden = ref.id ~= nil and data.never[ref.id]
+      local present = not needFile or (ref.path and noctalia.fileExists(ref.path))
+      if (only == nil or only == output) and not hidden and present then
         assignments[output] = ref
       end
     end
+    return assignments
+  end
+
+  -- Steps through history in `dir` until an entry has something to show; nil when none.
+  local function stepHistory(dir, only, needFile)
+    local cursor = self.historyCursor
+    while true do
+      local nextCursor, entry = rotation.historyStep(data.history, cursor, dir)
+      if entry == nil then
+        return nil
+      end
+      cursor = nextCursor
+      local assignments = historyAssignments(entry, only, needFile)
+      if next(assignments) ~= nil then
+        return cursor, assignments
+      end
+    end
+  end
+
+  function self.prev(only)
+    local cursor, assignments = stepHistory(1, only, true)
+    if cursor == nil then
+      return false
+    end
+    self.historyCursor = cursor
     applyAssignments(assignments, function()
       self.publish()
     end, { noRecord = true, manual = true })
@@ -1047,15 +1071,9 @@ function M.new(ctx)
   -- `next` after `prev` walks forward through history before picking something new.
   function self.next(only)
     if self.historyCursor > 1 then
-      local cursor, entry = rotation.historyStep(data.history, self.historyCursor, -1)
-      if entry ~= nil then
+      local cursor, assignments = stepHistory(-1, only, false)
+      if cursor ~= nil then
         self.historyCursor = cursor
-        local assignments = {}
-        for output, ref in pairs(entry.items) do
-          if only == nil or only == output then
-            assignments[output] = ref
-          end
-        end
         applyAssignments(assignments, function()
           self.publish()
         end, { noRecord = true, manual = true })
@@ -1063,6 +1081,7 @@ function M.new(ctx)
         self.publish()
         return
       end
+      self.historyCursor = 1
     end
     self.change("manual", only)
   end
@@ -1399,7 +1418,7 @@ function M.new(ctx)
       dryRun = cfg("dry_run") == true,
       error = self.lastError,
       historyCursor = self.historyCursor,
-      canPrev = rotation.historyStep(data.history, self.historyCursor, 1) ~= nil,
+      canPrev = stepHistory(1, nil, false) ~= nil,
       hasCustom = type(rot.customSnapshot) == "table",
       conflict = cfg("rotation_enabled") and noctalia.getSetting("wallpaper.automation.enabled") == true,
     }
