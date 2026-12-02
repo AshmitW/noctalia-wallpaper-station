@@ -1912,3 +1912,25 @@ T.test("S10: the body keeps one height with or without a menu or dialog, so the 
   stub.flush()
   T.eq(heights(), plain, "another screen keeps them")
 end)
+
+T.test("S12: x takes the card off the grid before the core answers", function()
+  local core, grid = bootBoth(5, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  for _ = 1, 3 do
+    stub.flush()
+    stub.advance(100)
+    grid.update()
+  end
+  local before = stub.lastTree
+  grid.onKey("x", true)
+  -- No flush: the core has not answered yet.
+  T.ok(stub.lastTree ~= before, "re-rendered at once")
+  local labels = {}
+  for _, n in ipairs(stub.find(stub.lastTree, function(n) return n.type == "label" end)) do
+    labels[tostring(n.props.text)] = true
+  end
+  T.ok(not labels["img001.jpg"], "the hidden card's name is gone")
+  T.ok(labels["img002.jpg"], "the next card is shown")
+end)

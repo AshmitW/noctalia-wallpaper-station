@@ -351,11 +351,36 @@ function M.new(sender, onChange, opts)
   function self.keep(card)
     act("keep-item", card)
   end
+  -- Takes a card out of the loaded list at once; the refreshed result from the core follows
+  -- (report 11, S12: the card stayed about 2.4 s after x).
+  local function dropCard(card)
+    if card == nil or card.id == nil then
+      return
+    end
+    for i = 1, self.total do
+      local c = self.cards[i]
+      if c ~= nil and c.id == card.id then
+        for j = i, self.total - 1 do
+          self.cards[j] = self.cards[j + 1]
+        end
+        self.cards[self.total] = nil
+        self.total = self.total - 1
+        changed("result")
+        return
+      end
+    end
+  end
   function self.never(card)
     act("never-item", card)
+    if self.query.tab ~= "hidden" then
+      dropCard(card)
+    end
   end
   function self.unhide(card)
     act("unhide-item", card)
+    if self.query.tab == "hidden" then
+      dropCard(card)
+    end
   end
   function self.reveal(card)
     act("reveal-item", card)
