@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.0
+
+- Settings in the panel: a Settings chip opens every setting in tabs (General, Rotation, Library, Sources, Display, Converter, Advanced) with a search across all of them. Changes are staged, marked, counted in a bar, and saved together; the panel opens again on the same tab after Noctalia closes it. Leaving with unsaved changes asks first. The API key is never shown.
+- Noctalia's settings page lists the most important settings first, keeps rare ones under "show advanced", and shows dependent ones only when they matter.
+- The Rotation screen has the rotation switch, the interval and the scope. Turning rotation on also turns off Noctalia's own rotation, says so, and offers Undo.
+- Choosing what rotates is explained on the Rotation screen: what sources, Picks and weights are, with tooltips. New Picks only preset. "Add to rotation" is now "Add to Picks".
+- Select several wallpapers (circle on a card, Ctrl+Space, Shift with the arrow keys, Ctrl+A) and favorite, add to Picks, hide, save or move them to the Trash together. Move to Trash is also in a single wallpaper's actions.
+- First start: one notification with an Open button, and a welcome card that walks through the folder, what rotates, the rotation switch and how to open the panel next time.
+
 ## 0.25.0
 
 - Opening the action menu or a dialog over a scrolled grid keeps the cards and the scroll position.
