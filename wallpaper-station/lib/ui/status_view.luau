@@ -185,9 +185,16 @@ function M.render(model, view)
   local report = st.selftest
   if type(report) == "table" and type(report.checks) == "table" then
     local age = report.at and math.floor((util.nowMs() - report.at) / 60000) or nil
+    -- No-break spaces keep each count with its word: the bold label lost the space in
+    -- "1 warning" on screen (report 11, S7).
+    local summary = string.gsub(report.summary or "", "(%d) ", "%1\u{00A0}")
+    local ageText = nil
+    if age then
+      ageText = age < 1 and tr("status.selftest_just_now") or tr("status.selftest_age", { minutes = age })
+    end
     table.insert(selfRows, ui.row({ gap = 8, align = "center" }, {
-      ui.label({ text = report.summary or "", fontSize = theme.font.small, fontWeight = "bold" }),
-      age and ui.label({ text = tr("status.selftest_age", { minutes = age }), fontSize = theme.font.small, color = theme.colors.muted }) or nil,
+      ui.label({ text = summary, fontSize = theme.font.small, fontWeight = "bold" }),
+      ageText and ui.label({ text = ageText, fontSize = theme.font.small, color = theme.colors.muted }) or nil,
     }))
     for _, c in ipairs(report.checks) do
       table.insert(selfRows, ui.row({ gap = 8 }, {

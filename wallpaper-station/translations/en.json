@@ -600,6 +600,7 @@
     "missing_file": "The file no longer exists.",
     "nothing_available": "No wallpaper available from the enabled sources.",
     "selftest_age": "last run {minutes} min ago",
+    "selftest_just_now": "last run just now",
     "awww_idle": "idle (no GIF shown)",
     "gif_frozen": "frozen while fullscreen: {outputs}",
     "hidden_count": "Hidden wallpapers: {count}"

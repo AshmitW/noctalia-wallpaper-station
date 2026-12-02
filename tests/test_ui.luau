@@ -1827,3 +1827,18 @@ T.test("R5: the Compositor row's value lines up with the tool rows above it", fu
   T.ok(ffmpegRow and compRow, "both rows found")
   T.eq(valueX(compRow), valueX(ffmpegRow))
 end)
+
+T.test("S7: the self-test summary keeps each count with its word, and a fresh run says just now", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.selftestReport = { checks = { { name = "a", ok = true }, { name = "b", warn = true } }, summary = "1 passed, 1 warning, 0 failed", at = noctalia.nowMs() }
+  core.publishStatus()
+  grid.onOpen("status")
+  stub.flush()
+  local labels = {}
+  for _, n in ipairs(stub.find(stub.lastTree, function(n) return n.type == "label" end)) do
+    labels[n.props.text] = true
+  end
+  T.ok(labels["1\u{00A0}passed, 1\u{00A0}warning, 0\u{00A0}failed"], "no-break spaces")
+  T.ok(labels["status.selftest_just_now"], "just now")
+end)
