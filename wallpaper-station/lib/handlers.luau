@@ -359,6 +359,15 @@ function M.build(core)
     require("./selftest.luau").refresh(core)
   end
   h["notification-action"] = function(args)
+    -- Change notifications carry "<output>\n<id>" (see station.notifyChange).
+    local only = nil
+    if type(args.id) == "string" then
+      local out, id = string.match(args.id, "^([^\n]*)\n(.*)$")
+      if id ~= nil then
+        args.id = id
+        only = out ~= "" and out or nil
+      end
+    end
     if args.action == "keep" then
       for _, ref in pairs(data.current) do
         if ref.id == args.id then
@@ -367,7 +376,7 @@ function M.build(core)
         end
       end
     elseif args.action == "skip" then
-      station.next(nil)
+      station.next(only)
     elseif args.action == "unhide" and type(args.id) == "string" then
       core.setHidden({ id = args.id }, false)
     elseif args.action == "open" then

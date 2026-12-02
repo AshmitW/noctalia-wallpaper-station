@@ -930,3 +930,32 @@ T.test("F5: Previous skips a picture hidden since it was shown", function()
   local cur = core.state.data.current["DP-6"]
   T.eq(cur and cur.id, LIB .. "/img01.jpg", "img02 is skipped")
 end)
+
+T.test("F7: per-monitor change notifications name each monitor, and Skip changes only that one", function()
+  seedLibrary(10)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor", notify_on_change = true })
+  settle(env, 600)
+  local before = #stub.notifications
+  core.station.change("schedule")
+  settle(env, 600)
+  local notes = {}
+  for i = before + 1, #stub.notifications do
+    local n = stub.notifications[i]
+    if string.find(n.title, "notify.changed", 1, true) == 1 then
+      table.insert(notes, n)
+    end
+  end
+  T.eq(#notes, 2, "one per monitor")
+  for _, n in ipairs(notes) do
+    T.ok(string.find(n.title, "notify.changed_on_title{output=", 1, true) == 1, n.title)
+  end
+  local ctxFor = {}
+  for _, n in ipairs(notes) do
+    local out = string.match(n.options.context, "^([^\n]*)\n")
+    ctxFor[out] = n.options.context
+  end
+  local other = core.state.data.current["DP-6"].id
+  env.onChangeNotificationAction("skip", ctxFor["DP-5"])
+  settle(env, 600)
+  T.eq(core.state.data.current["DP-6"].id, other, "DP-6 keeps its picture")
+end)

@@ -952,28 +952,44 @@ function M.new(ctx)
     self.publish()
   end
 
+  -- One notification per picture: with per-monitor rotation each monitor that changed gets
+  -- its own, named, and its Skip changes only that monitor (final check, F7). The context is
+  -- "<output>\n<id>" ("" for every monitor).
   function self.notifyChange(assignments)
-    local ref = nil
-    for _, r in pairs(assignments) do
-      ref = r
-      break
+    local byId, order = {}, {}
+    for output, ref in pairs(assignments) do
+      if byId[ref.id] == nil then
+        byId[ref.id] = { ref = ref, outputs = {} }
+        table.insert(order, ref.id)
+      end
+      table.insert(byId[ref.id].outputs, output)
     end
-    if ref == nil then
-      return
+    table.sort(order)
+    local several = #order > 1
+    for _, id in ipairs(order) do
+      local e = byId[id]
+      local ref = e.ref
+      local body = util.displayName(ref.path or ref.id)
+      if ref.width and ref.height then
+        body = body .. " · " .. ref.width .. "x" .. ref.height
+      end
+      local title = util.tr("notify.changed_title")
+      local only = ""
+      if several and #e.outputs == 1 then
+        only = e.outputs[1]
+        local o = outputs.byName(ctx.outputsList(), only)
+        title = util.tr("notify.changed_on_title", { output = o and o.label or only })
+      end
+      noctalia.notify(title, body, {
+        actions = {
+          { id = "keep", label = util.tr("action.keep") },
+          { id = "skip", label = util.tr("action.skip") },
+          { id = "open", label = util.tr("action.open") },
+        },
+        onAction = "onChangeNotificationAction",
+        context = only .. "\n" .. tostring(ref.id),
+      })
     end
-    local body = util.displayName(ref.path or ref.id)
-    if ref.width and ref.height then
-      body = body .. " · " .. ref.width .. "x" .. ref.height
-    end
-    noctalia.notify(util.tr("notify.changed_title"), body, {
-      actions = {
-        { id = "keep", label = util.tr("action.keep") },
-        { id = "skip", label = util.tr("action.skip") },
-        { id = "open", label = util.tr("action.open") },
-      },
-      onAction = "onChangeNotificationAction",
-      context = ref.id,
-    })
   end
 
   -- Applies a specific item (from a UI or IPC). Remote items are fetched first.

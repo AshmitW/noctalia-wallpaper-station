@@ -618,6 +618,7 @@
   },
   "notify": {
     "changed_title": "Wallpaper changed",
+    "changed_on_title": "Wallpaper changed on {output}",
     "awww_failed_title": "awww is not working",
     "awww_failed_body": "Wallpaper Station could not start or reach awww-daemon and fell back to Noctalia.",
     "conflict_title": "Noctalia's own rotation is on and will fight Wallpaper Station",
