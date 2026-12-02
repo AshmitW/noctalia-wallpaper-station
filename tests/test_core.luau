@@ -1059,3 +1059,12 @@ T.test("phase 2: clearing thumbnails adds the restart note", function()
   local n = stub.calls("notify")
   T.ok(string.find(tostring(n[#n].b), "notify.retired_note", 1, true) ~= nil, "body: " .. tostring(n[#n].b))
 end)
+
+T.test("phase 2: a crop socket under a long cache folder moves to the runtime folder", function()
+  local media = T.plugin("lib/media.luau")
+  T.eq(media.cropSocketPath("/home/u/.cache/wallpaper-station/crops-tmp", 3), "/home/u/.cache/wallpaper-station/crops-tmp/crop-3.sock")
+  local long = "/tmp/" .. string.rep("x", 120) .. "/crops-tmp"
+  stub.env = stub.env or {}
+  stub.env.XDG_RUNTIME_DIR = "/run/user/1000"
+  T.eq(media.cropSocketPath(long, 3), "/run/user/1000/wallpaper-station-crop-3.sock")
+end)

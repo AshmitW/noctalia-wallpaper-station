@@ -13,6 +13,7 @@ function stub.reset(opts)
   stub.dirs = {}
   stub.clock = opts.clock or 1000000
   stub.config = {}
+  stub.env = {}
   stub.defaults = opts.defaults or stub.defaults or {}
   stub.settings = {}
   stub.commands = {}
@@ -134,7 +135,7 @@ function noctalia.expandPath(p)
   return p
 end
 function noctalia.getenv(name)
-  return nil
+  return stub.env and stub.env[name] or nil
 end
 function noctalia.outputs()
   return stub.outputsList

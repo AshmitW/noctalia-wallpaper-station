@@ -486,7 +486,7 @@ function M.extend(core, h)
     crop = {
       seq = core.cropSeq, path = path, imageW = imageW, imageH = imageH, output = output, outW = o.width, outH = o.height,
       cx = 0.5, cy = 0.5, size = 1, minSize = convert.cropMinSize(imageW, imageH, o.width, o.height),
-      socket = util.joinPath(dir, "crop-" .. core.cropSeq .. ".sock"),
+      socket = M.cropSocketPath(dir, core.cropSeq),
       state = util.joinPath(dir, "crop-" .. core.cropSeq .. ".json"),
     }
     writeCropState()
@@ -617,6 +617,24 @@ function M.extend(core, h)
   core.media.cropActive = function()
     return crop ~= nil
   end
+end
+
+-- A socket path must be under 108 bytes (sockaddr_un). With a long cache folder the
+-- socket goes to the user's private runtime folder instead.
+M.SOCKET_PATH_MAX = 107
+function M.cropSocketPath(dir, seq)
+  local path = util.joinPath(dir, "crop-" .. tostring(seq) .. ".sock")
+  if #path <= M.SOCKET_PATH_MAX then
+    return path
+  end
+  local runtime = noctalia.getenv and noctalia.getenv("XDG_RUNTIME_DIR") or nil
+  if type(runtime) == "string" and runtime ~= "" then
+    local short = util.joinPath(runtime, "wallpaper-station-crop-" .. tostring(seq) .. ".sock")
+    if #short <= M.SOCKET_PATH_MAX then
+      return short
+    end
+  end
+  return path
 end
 
 return M
