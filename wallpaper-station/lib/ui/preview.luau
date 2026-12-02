@@ -66,8 +66,16 @@ function M.actionList(model, c)
   else
     table.insert(list, { id = "never", glyph = "eye-off", label = tr("action.never") })
   end
+  if c.kind == "local" then
+    local trash = model.feature("trash")
+    table.insert(list, { id = "trash", glyph = "trash", label = tr("action.trash"), enabled = trash.ok == true,
+      reason = (not trash.ok) and tr(trash.reason or "reason.no_gio") or nil, short = (not trash.ok) and tr("reason_short.unavailable") or nil })
+  end
   return list
 end
+
+-- Set by the grid: Move to Trash asks first, in a dialog the grid shows.
+M.onTrash = function(_c) end
 
 function M.runAction(model, c, id, output)
   if id == "apply" then
@@ -92,6 +100,8 @@ function M.runAction(model, c, id, output)
     model.reveal({ id = c.savedPath, kind = "local", path = c.savedPath })
   elseif id == "unhide" then
     model.unhide(c)
+  elseif id == "trash" then
+    M.onTrash(c)
   end
 end
 
@@ -117,6 +127,68 @@ function M.menuItems(model, c)
     end
   end
   return items
+end
+
+-- The pane while several cards are selected: what is selected and what can be done to all
+-- of them. opts: width, count, actions (selection.actions), cards (known selected cards),
+-- onAction(id), onClear(), onSelectAll() (nil when everything is selected), result =
+-- { text, error }.
+function M.selectionPane(model, opts)
+  local width = opts.width
+  local inner = width - 24 - M.SCROLLBAR_W
+  local children = {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = util.trn("bulk.selected", opts.count, { count = util.formatCount(opts.count) }), fontSize = theme.font.title, fontWeight = "bold", flexGrow = 1 }),
+      ui.button({ key = "sel-clear", text = tr("bulk.clear"), controlSize = "sm", variant = "ghost", onClick = opts.onClear }),
+    }),
+  }
+  -- Up to six thumbnails, three to a row.
+  local thumbs, rowCells = {}, {}
+  local tw = math.floor((inner - 8) / 3)
+  local th = math.floor(tw * 9 / 16)
+  for i, c in ipairs(opts.cards or {}) do
+    if i > 6 then
+      break
+    end
+    table.insert(rowCells, card.picture(c, tw, th, theme.radius(6)))
+    if #rowCells == 3 then
+      table.insert(thumbs, ui.row({ gap = 4 }, rowCells))
+      rowCells = {}
+    end
+  end
+  if #rowCells > 0 then
+    table.insert(thumbs, ui.row({ gap = 4 }, rowCells))
+  end
+  for _, r in ipairs(thumbs) do
+    table.insert(children, r)
+  end
+  if opts.count > 6 and #(opts.cards or {}) > 0 then
+    table.insert(children, ui.label({ text = tr("bulk.and_more", { count = util.formatCount(opts.count - math.min(6, #opts.cards)) }), fontSize = theme.font.small, color = theme.colors.muted }))
+  end
+  table.insert(children, ui.separator({}))
+  local buttons = {}
+  for _, a in ipairs(opts.actions or {}) do
+    table.insert(buttons, ui.button(uiTree.blocked({
+      key = "bulk-" .. a.id, text = tr("bulk.action." .. a.id), glyph = a.glyph, controlSize = "sm", contentAlign = "start",
+      variant = "ghost", onClick = function()
+        opts.onAction(a.id)
+      end,
+    }, a.enabled == false and tr(a.reason or "reason_short.unavailable") or nil)))
+  end
+  table.insert(children, ui.column({ gap = 2 }, buttons))
+  if opts.onSelectAll then
+    table.insert(children, ui.separator({}))
+    table.insert(children, ui.button({ key = "sel-all", text = util.trn("bulk.select_all", model.total, { count = util.formatCount(model.total) }), glyph = "select-all",
+      controlSize = "sm", variant = "ghost", contentAlign = "start", onClick = opts.onSelectAll }))
+  end
+  if opts.result then
+    table.insert(children, ui.label({ key = "bulk-result", text = opts.result.text, fontSize = theme.font.small,
+      color = opts.result.error and theme.colors.error or theme.colors.muted, maxLines = 3 }))
+  end
+  table.insert(children, ui.label({ text = tr("bulk.hint"), fontSize = theme.font.small, color = theme.colors.muted, maxLines = 4 }))
+  return ui.column({ key = "preview-pane", width = width }, {
+    ui.scroll({ flexGrow = 1, padding = 12, gap = 8, fill = theme.colors.panel, radius = theme.radius(12) }, uiTree.fitText(children, inner)),
+  })
 end
 
 -- width: pane width; onAction(id, output) optional override.

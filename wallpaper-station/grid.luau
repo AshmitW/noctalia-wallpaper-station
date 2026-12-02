@@ -13,6 +13,7 @@ local mediaView = require("./lib/ui/media_view.luau")
 local uiTree = require("./lib/ui/tree.luau")
 local settingsView = require("./lib/ui/settings_view.luau")
 local nav = require("./lib/ui/nav.luau")
+local selection = require("./lib/ui/selection.luau")
 
 local function show(tree)
   panel.render(uiTree.normalize(tree))
@@ -61,11 +62,22 @@ local ui_ = {
   -- Action menu: bumped on each key press there (fresh entry keys), and when it happened.
   menuGen = 0,
   menuKeyAt = 0,
+  -- The last bulk result shown (state key bulk_result).
+  bulkSeq = 0,
 }
 
 local model
 
 local function render() end
+
+-- Multi-select: the selected cards, apart from the focused one (ui_.selected).
+ui_.sel = selection.new()
+-- The card under the pointer shows its select circle; leaving clears it a moment later, so
+-- moving onto the circle itself does not make it flicker away.
+ui_.hoverId = nil
+ui_.hoverClearAt = nil
+local HOVER_CLEAR_MS = 400
+local BULK_RESULT_MS = 4000
 
 local handledSeq = 0
 local handledConvertSeq = 0
@@ -161,6 +173,27 @@ model = modelLib.new("grid", function(key)
   if key == "reset" then
     resetScroll()
     ui_.searchActive = false
+    -- Another tab, search or filter: the selected cards are gone from view.
+    selection.clear(ui_.sel)
+  end
+  if key == "bulk_result" then
+    local r = model.data.bulk_result
+    if type(r) == "table" and (r.seq or 0) > (ui_.bulkSeq or 0) then
+      ui_.bulkSeq = r.seq
+      local text
+      if r.error then
+        text = tr("bulk.error." .. tostring(r.error))
+      elseif (r.skipped or 0) > 0 and r.action == "pick-add" then
+        text = tr("bulk.picks_full", { added = r.count or 0, total = (r.count or 0) + r.skipped })
+      else
+        text = util.trn("bulk.done." .. tostring(r.action), r.count or 0, { count = r.count or 0 })
+      end
+      ui_.view.bulkResult = { text = text, error = r.error ~= nil, at = noctalia.nowMs() }
+      -- Hidden or trashed cards leave the view, and so does their selection.
+      if r.error == nil and (r.action == "hide" or r.action == "unhide" or r.action == "trash") then
+        selection.clear(ui_.sel)
+      end
+    end
   end
   if key == "result" or key == "reset" then
     ui_.selected = math.max(1, math.min(ui_.selected, math.max(1, model.total)))
@@ -237,7 +270,103 @@ local function applySelected(output)
   end
 end
 
+local function selActive()
+  return model ~= nil and selection.active(ui_.sel, model.total)
+end
+
+local function toggleAt(index)
+  local c = model.cardAt(index)
+  if c == nil then
+    return
+  end
+  selection.toggle(ui_.sel, c, index)
+  ui_.selected = index
+  render()
+end
+
+-- Move to Trash asks first: cards = the cards to trash, or nil for the selection.
+local function askTrash(cards)
+  ui_.view.trashCards = cards
+  ui_.dialog = "trash-confirm"
+  render()
+end
+preview.onTrash = function(c)
+  askTrash({ c })
+end
+
+local function bulk(action)
+  if action == "trash" then
+    askTrash(nil)
+    return
+  end
+  model.send("bulk", selection.payload(ui_.sel, model.query, action))
+end
+
+local function bulkActions()
+  return selection.actions(ui_.sel, model.cards, model.total, model.query.tab, (model.data.deps or {}).features)
+end
+
+-- f, p and x on a selection: add when any selected card lacks it, otherwise remove.
+local function bulkToggle(addId, removeId)
+  local ids = {}
+  for _, a in ipairs(bulkActions()) do
+    ids[a.id] = true
+  end
+  if ids[addId] then
+    bulk(addId)
+  elseif ids[removeId] then
+    bulk(removeId)
+  end
+end
+
+-- The action menu while cards are selected: the bulk actions, then selection commands.
+local function selectionMenuItems(index)
+  local n = selection.count(ui_.sel, model.total)
+  local items = { { kind = "header", label = util.trn("bulk.selected", n, { count = util.formatCount(n) }) } }
+  for _, a in ipairs(bulkActions()) do
+    local label = tr("bulk.action." .. a.id)
+    if a.enabled == false then
+      label = label .. " (" .. tr("reason_short.unavailable") .. ")"
+    end
+    table.insert(items, { id = "bulk:" .. a.id, label = label, enabled = a.enabled ~= false })
+  end
+  if ui_.sel.anchor ~= nil and index ~= nil and index ~= ui_.sel.anchor then
+    table.insert(items, { id = "sel:range", label = tr("bulk.select_range") })
+  end
+  if not ui_.sel.all then
+    table.insert(items, { id = "sel:all", label = util.trn("bulk.select_all", model.total, { count = util.formatCount(model.total) }) })
+  end
+  table.insert(items, { id = "sel:clear", label = tr("bulk.clear_selection") })
+  return items
+end
+
+local function menuItemsFor(c)
+  if selActive() then
+    return selectionMenuItems(ui_.selected)
+  end
+  return preview.menuItems(model, c)
+end
+
 local function onMenuAction(id, _ctx)
+  local bulkId = string.match(id, "^bulk:(.+)$")
+  if bulkId then
+    bulk(bulkId)
+    render()
+    return
+  elseif id == "sel:range" then
+    selection.addRange(ui_.sel, model.cardAt, ui_.sel.anchor, ui_.selected)
+    ui_.sel.anchor = ui_.selected
+    render()
+    return
+  elseif id == "sel:all" then
+    selection.toggleAll(ui_.sel)
+    render()
+    return
+  elseif id == "sel:clear" then
+    selection.clear(ui_.sel)
+    render()
+    return
+  end
   local c = selectedCard()
   if c == nil then
     return
@@ -257,7 +386,7 @@ local function openMenu(index)
   if c == nil then
     return
   end
-  local ok = panel.openContextMenu({ items = preview.menuItems(model, c), onActivate = "onGridMenuAction", maxVisible = 14 })
+  local ok = panel.openContextMenu({ items = menuItemsFor(c), onActivate = "onGridMenuAction", maxVisible = 14 })
   if not ok then
     ui_.menu = true
     ui_.menuIndex = 1
@@ -265,18 +394,47 @@ local function openMenu(index)
   end
 end
 
+local function hover(id, state)
+  if state == "true" then
+    ui_.hoverClearAt = nil
+    if ui_.hoverId ~= id then
+      ui_.hoverId = id
+      render()
+    end
+  elseif ui_.hoverId == id then
+    ui_.hoverClearAt = noctalia.nowMs() + HOVER_CLEAR_MS
+  end
+end
+
 local function cardNode(index, cardW)
   local c = model.cardAt(index)
+  local active = selActive()
+  local onHover = c and function(state)
+    hover(c.id, state)
+  end or nil
   return cardUi.card(c, {
     key = "c-" .. index,
     width = cardW,
     selected = index == ui_.selected,
+    marked = c ~= nil and selection.has(ui_.sel, c),
     showGif = noctalia.getConfig("show_gif_badges"),
     -- Pictures take no right-click (only buttons do), so the tooltip says where actions are.
-    tooltip = c and tr("card.tooltip", { name = c.name or "" }) or nil,
+    tooltip = c and (active and tr("card.tooltip_selecting", { name = c.name or "" }) or tr("card.tooltip", { name = c.name or "" })) or nil,
+    onHover = onHover,
+    check = c and {
+      checked = selection.has(ui_.sel, c),
+      show = active or ui_.hoverId == c.id,
+      onHover = onHover,
+      onToggle = function()
+        toggleAt(index)
+      end,
+    } or nil,
     onClick = function()
       ui_.searchActive = false
-      if ui_.selected == index then
+      -- While selecting, a click adds or removes the card; it never applies.
+      if selActive() then
+        toggleAt(index)
+      elseif ui_.selected == index then
         applySelected(nil)
       else
         select(index, false)
@@ -405,7 +563,32 @@ local function browseNode()
   end
   local body = { gridNode() }
   if previewShown() then
-    table.insert(body, preview.pane(model, selectedCard(), { width = PREVIEW_W }))
+    if selActive() then
+      local r = ui_.view.bulkResult
+      if r and noctalia.nowMs() - r.at > BULK_RESULT_MS then
+        r = nil
+      end
+      table.insert(body, preview.selectionPane(model, {
+        width = PREVIEW_W,
+        count = selection.count(ui_.sel, model.total),
+        actions = bulkActions(),
+        cards = selection.knownCards(ui_.sel, model.cards, model.total),
+        result = r,
+        onAction = function(id)
+          bulk(id)
+        end,
+        onClear = function()
+          selection.clear(ui_.sel)
+          render()
+        end,
+        onSelectAll = (not ui_.sel.all) and function()
+          selection.toggleAll(ui_.sel)
+          render()
+        end or nil,
+      }))
+    else
+      table.insert(body, preview.pane(model, selectedCard(), { width = PREVIEW_W }))
+    end
   end
   table.insert(header, ui.row({ gap = GAP, flexGrow = 1 }, body))
   return ui.column({ gap = 8, flexGrow = 1 }, header)
@@ -429,7 +612,7 @@ end
 -- The menu entries the keyboard can land on.
 local function menuActions(c)
   local out = {}
-  for _, item in ipairs(preview.menuItems(model, c)) do
+  for _, item in ipairs(menuItemsFor(c)) do
     if item.kind ~= "header" and item.enabled ~= false then
       table.insert(out, item)
     end
@@ -449,7 +632,7 @@ local function menuNode()
   local buttons = {}
   local actions = menuActions(c)
   ui_.menuIndex = math.max(1, math.min(ui_.menuIndex or 1, #actions))
-  for _, item in ipairs(preview.menuItems(model, c)) do
+  for _, item in ipairs(menuItemsFor(c)) do
     if item.kind == "header" then
       table.insert(buttons, ui.label({ text = item.label, fontWeight = "bold" }))
     else
@@ -631,6 +814,25 @@ render = function()
   local dialog = nil
   if ui_.dialog == "settings-leave" then
     dialog = leaveDialog()
+  elseif ui_.dialog == "trash-confirm" then
+    local cards = ui_.view.trashCards
+    local n = cards and #cards or selection.count(ui_.sel, model.total)
+    local function close()
+      ui_.dialog = nil
+      ui_.view.trashCards = nil
+      render()
+    end
+    dialog = dialogs.message(util.trn("bulk.trash_title", n, { count = util.formatCount(n) }), tr("bulk.trash_body"), {
+      { key = "trash-cancel", text = tr("action.cancel"), variant = "ghost", onClick = close },
+      { key = "trash-yes", text = tr("bulk.action.trash"), glyph = "trash", variant = "destructive", onClick = function()
+        if cards then
+          model.send("bulk", { action = "trash", cards = cards })
+        else
+          model.send("bulk", selection.payload(ui_.sel, model.query, "trash"))
+        end
+        close()
+      end },
+    })
   elseif ui_.dialog == "save-search" then
     dialog = dialogs.saveSearch(model, ui_.view.saveSearch or {}, function()
       ui_.dialog = nil
@@ -718,6 +920,11 @@ local function focusedOutput()
   return name
 end
 
+local SHIFT_KEYMAP = {
+  ["shift+Left"] = "left", ["shift+Right"] = "right", ["shift+Up"] = "up", ["shift+Down"] = "down",
+  ["shift+Prior"] = "pageup", ["shift+Next"] = "pagedown", ["shift+Home"] = "home", ["shift+End"] = "end",
+}
+
 local KEYMAP = {
   Left = "left", h = "left", Right = "right", l = "right", Up = "up", k = "up", Down = "down", j = "down",
   Prior = "pageup", Next = "pagedown", Home = "home", End = "end",
@@ -795,6 +1002,42 @@ function onKey(chord, pressed)
     select(virtual.move(ui_.selected, dir, cols, model.total, pageRows), true)
     return
   end
+  -- Shift with a move key selects from the anchor to where the focus lands.
+  local shiftDir = SHIFT_KEYMAP[chord]
+  if shiftDir then
+    local cols, _, rowH = layout()
+    local pageRows = math.max(1, math.floor(PAGE_VIEWPORT / rowH))
+    local from = ui_.selected
+    if ui_.sel.anchor == nil then
+      ui_.sel.anchor = from
+    end
+    local to = virtual.move(from, shiftDir, cols, model.total, pageRows)
+    selection.addRange(ui_.sel, model.cardAt, ui_.sel.anchor, to)
+    select(to, true)
+    return
+  end
+  if chord == "ctrl+a" then
+    if not ui_.searchActive then
+      selection.toggleAll(ui_.sel)
+      render()
+    end
+    return
+  elseif chord == "ctrl+space" then
+    toggleAt(ui_.selected)
+    return
+  end
+  -- With a selection, f, p and x act on all of it.
+  if selActive() and (chord == "f" or chord == "p" or chord == "x") then
+    if chord == "f" then
+      bulkToggle("favorite-add", "favorite-remove")
+    elseif chord == "p" then
+      bulkToggle("pick-add", "pick-remove")
+    else
+      bulk(model.query.tab == "hidden" and "unhide" or "hide")
+    end
+    render()
+    return
+  end
   local c = selectedCard()
   if chord == "Return" and ui_.searchActive then
     -- Return in the search field: run the search (Wallhaven searches only run on submit).
@@ -855,6 +1098,10 @@ local CACHE_REFRESH_MS = 10000
 
 function update()
   model.tick()
+  if ui_.hoverClearAt and noctalia.nowMs() >= ui_.hoverClearAt then
+    ui_.hoverClearAt = nil
+    ui_.hoverId = nil
+  end
   if ui_.open then
     model.send("ui-alive", { layout = "grid", view = currentView() })
     if ui_.screen == "status" and noctalia.nowMs() - (ui_.cacheRefreshAt or 0) > CACHE_REFRESH_MS then

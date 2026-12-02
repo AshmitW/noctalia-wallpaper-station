@@ -1,7 +1,7 @@
 --!nonstrict
 local M = {}
 
-M.TOOLS = { "awww", "awww-daemon", "ffmpeg", "ffprobe", "python3", "find", "hyprctl" }
+M.TOOLS = { "awww", "awww-daemon", "ffmpeg", "ffprobe", "python3", "find", "hyprctl", "gio" }
 
 M.INSTALL = {
   awww = { fedora = "sudo dnf install awww", arch = "sudo pacman -S awww" },
@@ -28,6 +28,7 @@ function M.evaluate(found, env)
   feature("gif_optimize", ffmpeg and awww, ffmpeg and "reason.no_awww" or "reason.no_ffmpeg", ffmpeg and "awww" or "ffmpeg")
   feature("crop", ffmpeg and found.python3 == true, ffmpeg and "reason.no_python" or "reason.no_ffmpeg", ffmpeg and "python3" or "ffmpeg")
   feature("scan", found.find == true, "reason.no_find", "find")
+  feature("trash", found.gio == true, "reason.no_gio", "gio")
   local hypr = env.compositor == "hyprland"
   feature("fullscreen", hypr, "reason.compositor_unsupported", nil)
   feature("fullscreen_check", hypr and found.hyprctl == true, hypr and "reason.no_hyprctl" or "reason.compositor_unsupported", hypr and "hyprctl" or nil)

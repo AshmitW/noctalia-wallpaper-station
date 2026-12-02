@@ -364,7 +364,8 @@
     "rename_monitors": "Rename…",
     "rename_monitors_tip": "Open the plugin settings: Monitor names sets a fixed name per connector",
     "undo": "Undo",
-    "change": "Change"
+    "change": "Change",
+    "trash": "Move to Trash…"
   },
   "tab": {
     "local": "Local",
@@ -387,7 +388,10 @@
   },
   "card": {
     "actions": "Actions",
-    "tooltip": "{name} · click again to apply · . for actions"
+    "tooltip": "{name} · click again to apply · . for actions",
+    "select": "Select (Ctrl+Space). Click more cards to select several.",
+    "unselect": "Unselect",
+    "tooltip_selecting": "{name} · click to select or unselect"
   },
   "category": {
     "general": "General",
@@ -519,7 +523,8 @@
     "no_key": "Needs a Wallhaven API key in settings.",
     "offline": "Offline mode is on.",
     "crop_gif": "GIFs cannot be cropped here; use the converter.",
-    "gif_first_frame": "Without awww, GIFs show their first frame only. Install awww or switch the renderer to Hybrid."
+    "gif_first_frame": "Without awww, GIFs show their first frame only. Install awww or switch the renderer to Hybrid.",
+    "no_gio": "Needs gio (glib2) to move files to the Trash."
   },
   "rotation": {
     "sources": "Sources",
@@ -928,6 +933,77 @@
       "px": "px",
       "h": "h",
       "fps": "fps"
+    }
+  },
+  "bulk": {
+    "selected": {
+      "one": "{count} selected",
+      "other": "{count} selected"
+    },
+    "clear": "Clear",
+    "clear_selection": "Clear selection",
+    "and_more": "and {count} more",
+    "select_all": {
+      "one": "Select all {count}",
+      "other": "Select all {count}"
+    },
+    "select_range": "Select up to here",
+    "hint": "Click cards to add or remove them. Shift with the arrow keys selects a range, Ctrl+A selects all, and f, p or x act on the whole selection.",
+    "action": {
+      "favorite-add": "Favorite",
+      "favorite-remove": "Remove from favorites",
+      "pick-add": "Add to Picks",
+      "pick-remove": "Remove from Picks",
+      "hide": "Never show",
+      "unhide": "Show again",
+      "download": "Save to library",
+      "trash": "Move to Trash"
+    },
+    "trash_title": {
+      "one": "Move {count} file to the Trash?",
+      "other": "Move {count} files to the Trash?"
+    },
+    "trash_body": "They leave your library and can be restored from the Trash. A wallpaper on screen stays until the next change.",
+    "done": {
+      "favorite-add": {
+        "one": "Added {count} to favorites",
+        "other": "Added {count} to favorites"
+      },
+      "favorite-remove": {
+        "one": "Removed {count} from favorites",
+        "other": "Removed {count} from favorites"
+      },
+      "pick-add": {
+        "one": "Added {count} to Picks",
+        "other": "Added {count} to Picks"
+      },
+      "pick-remove": {
+        "one": "Removed {count} from Picks",
+        "other": "Removed {count} from Picks"
+      },
+      "hide": {
+        "one": "Hid {count} wallpaper",
+        "other": "Hid {count} wallpapers"
+      },
+      "unhide": {
+        "one": "{count} wallpaper shows again",
+        "other": "{count} wallpapers show again"
+      },
+      "download": {
+        "one": "Saving {count} wallpaper",
+        "other": "Saving {count} wallpapers"
+      },
+      "trash": {
+        "one": "Moved {count} file to the Trash",
+        "other": "Moved {count} files to the Trash"
+      }
+    },
+    "picks_full": "Picks is full (500). Added {added} of {total}.",
+    "error": {
+      "no_gio": "Needs gio (glib2) to move files to the Trash.",
+      "trash_failed": "Couldn't move the files to the Trash. The details are in the log.",
+      "too_many": "Save at most 100 wallpapers at a time.",
+      "failed": "That didn't work. The details are in the log."
     }
   }
 }

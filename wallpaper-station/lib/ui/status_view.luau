@@ -7,7 +7,7 @@ local nav = require("./nav.luau")
 local M = {}
 local tr = util.tr
 
-local TOOLS = { "awww", "awww-daemon", "ffmpeg", "ffprobe", "python3", "find", "hyprctl" }
+local TOOLS = { "awww", "awww-daemon", "ffmpeg", "ffprobe", "python3", "find", "hyprctl", "gio" }
 local CACHE_CATS = { "thumbs", "wallhaven", "gif-scaled", "crops-tmp", "convert-tmp" }
 
 local function section(title, children)

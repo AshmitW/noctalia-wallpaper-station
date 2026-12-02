@@ -5,7 +5,7 @@ local util = require("../util.luau")
 local M = {}
 
 M.KEYS = { "status", "current", "deps", "queue", "history", "cache_usage", "rotation_sources", "saved_searches",
-  "convert_jobs", "collections", "ui", "open_request", "selftest", "convert_request", "convert_probe", "crop", "settings_save" }
+  "convert_jobs", "collections", "ui", "open_request", "selftest", "convert_request", "convert_probe", "crop", "settings_save", "bulk_result" }
 
 M.TABS = { "local", "wallhaven", "favorites", "picks", "history", "hidden" }
 -- Tab and Shift+Tab cycle through these; Hidden is reached from its chip or the Status screen.

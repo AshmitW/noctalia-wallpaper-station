@@ -1,0 +1,186 @@
+--!nonstrict
+-- Multi-select in the grid and the core's bulk actions.
+local stub = T.stub
+local LIB = "/home/test/Pictures/Wallpapers"
+
+local function seed(n)
+  local items = {}
+  for i = 1, n do
+    local p = string.format("%s/img%03d.jpg", LIB, i)
+    table.insert(items, { path = p, mtime = i, size = 1000, width = 2560, height = 1440, thumb = "/thumbs/" .. i .. ".webp" })
+    stub.fs[p] = { content = "x" }
+    stub.fs["/thumbs/" .. i .. ".webp"] = { content = "t" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+end
+
+local function boot(n, commands)
+  seed(n)
+  stub.commands = commands or { find = true, ffmpeg = true, ffprobe = true, gio = true }
+  local coreEnv = T.entry("core.luau")
+  local core = coreEnv.wallpaperStation
+  core.jobs.sliceSteps = math.huge
+  core.jobs.deferWithinMs = -1
+  core.jobs.drain()
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  grid.onOpen("local")
+  stub.flush()
+  core.jobs.drain()
+  return core, grid
+end
+
+local function path(i)
+  return string.format("%s/img%03d.jpg", LIB, i)
+end
+
+local function image(i)
+  return stub.byKey(stub.lastTree, "img-" .. path(i))
+end
+
+local function check(i)
+  return stub.byKey(stub.lastTree, "ck-" .. path(i))
+end
+
+local function settle(core)
+  stub.flush()
+  core.jobs.drain()
+  stub.flush()
+end
+
+T.test("hovering a card shows its select circle, and a click on it selects", function()
+  local _, grid = boot(6)
+  T.eq(check(2), nil, "no circle before hover")
+  image(2).props.onHover("true", "")
+  T.ok(check(2) ~= nil, "circle on hover")
+  check(2).props.onClick()
+  T.ok(stub.byKey(stub.lastTree, "sel-clear") ~= nil, "the selection pane replaces the preview")
+  T.ok(check(5) ~= nil, "every card shows its circle while selecting")
+  T.eq(check(2).props.glyph, "circle-check-filled")
+end)
+
+T.test("while selecting, a click on a card toggles it and never applies", function()
+  local _, grid = boot(6)
+  grid.onKey("ctrl+space", true)
+  image(3).props.onClick()
+  image(3).props.onClick()
+  image(4).props.onClick()
+  T.eq(#stub.calls("setWallpaper"), 0, "nothing applied")
+  local pane = stub.byKey(stub.lastTree, "preview-pane")
+  local title = stub.find(pane, function(n)
+    return n.type == "label" and string.find(tostring(n.props.text), "bulk.selected", 1, true) == 1
+  end)[1]
+  T.eq(title.props.text, "bulk.selected#2", "card 1 and card 4")
+end)
+
+T.test("bulk Add to Picks adds every selected card and turns the Picks source on", function()
+  local core, grid = boot(6)
+  grid.onKey("ctrl+space", true)
+  grid.onKey("shift+Right", true)
+  grid.onKey("shift+Right", true)
+  stub.byKey(stub.lastTree, "bulk-pick-add").props.onClick()
+  settle(core)
+  T.eq(#core.state.data.picks, 3)
+  local src
+  for _, s in ipairs(core.state.data.rotation.sources) do
+    if s.kind == "picks" then
+      src = s
+    end
+  end
+  T.eq(src.enabled, true)
+  T.ok(stub.byKey(stub.lastTree, "bulk-result") ~= nil, "says what it did")
+end)
+
+T.test("Ctrl+A covers cards that were never loaded, and f favorites all of them", function()
+  local core, grid = boot(300)
+  grid.onKey("ctrl+a", true)
+  grid.onKey("f", true)
+  settle(core)
+  local n = 0
+  for _ in pairs(core.state.data.favorites) do
+    n = n + 1
+  end
+  T.eq(n, 300)
+  grid.onKey("ctrl+a", true)
+  T.eq(stub.byKey(stub.lastTree, "sel-clear"), nil, "Ctrl+A again clears")
+end)
+
+T.test("Select all except a few: the core leaves those out", function()
+  local core, grid = boot(10)
+  grid.onKey("ctrl+a", true)
+  image(2).props.onClick()
+  grid.onKey("p", true)
+  settle(core)
+  T.eq(#core.state.data.picks, 9)
+  for _, p in ipairs(core.state.data.picks) do
+    T.ok(p.id ~= path(2), "the unselected card is left out")
+  end
+end)
+
+T.test("x hides the selection and clears it", function()
+  local core, grid = boot(6)
+  grid.onKey("ctrl+space", true)
+  grid.onKey("shift+Right", true)
+  grid.onKey("x", true)
+  settle(core)
+  T.eq(core.state.data.never[path(1)], true)
+  T.eq(core.state.data.never[path(2)], true)
+  T.eq(stub.byKey(stub.lastTree, "sel-clear"), nil, "the selection is gone")
+end)
+
+T.test("Move to Trash asks first and runs gio trash on the files", function()
+  local core, grid = boot(6)
+  grid.onKey("ctrl+space", true)
+  grid.onKey("shift+Right", true)
+  stub.byKey(stub.lastTree, "bulk-trash").props.onClick()
+  T.ok(stub.byKey(stub.lastTree, "trash-yes") ~= nil, "asks")
+  local runs = #stub.calls("run")
+  stub.byKey(stub.lastTree, "trash-cancel").props.onClick()
+  T.eq(#stub.calls("run"), runs, "Cancel runs nothing")
+  stub.byKey(stub.lastTree, "bulk-trash").props.onClick()
+  stub.byKey(stub.lastTree, "trash-yes").props.onClick()
+  settle(core)
+  local trashed
+  for _, c in ipairs(stub.calls("run")) do
+    if type(c.a) == "table" and c.a[1] == "gio" then
+      trashed = c.a
+    end
+  end
+  T.ok(trashed ~= nil, "gio ran")
+  T.eq({ trashed[2], trashed[3] }, { "trash", "--" })
+  T.eq(#trashed, 5)
+end)
+
+T.test("without gio, Move to Trash is dimmed and says why", function()
+  local _, grid = boot(4, { find = true, ffmpeg = true, ffprobe = true })
+  grid.onKey("ctrl+space", true)
+  local b = stub.byKey(stub.lastTree, "bulk-trash")
+  T.eq(b.props.opacity, 0.45)
+  T.eq(b.props.tooltip, "reason.no_gio")
+end)
+
+T.test("changing tab clears the selection", function()
+  local _, grid = boot(6)
+  grid.onKey("ctrl+space", true)
+  T.ok(stub.byKey(stub.lastTree, "sel-clear") ~= nil)
+  stub.byKey(stub.lastTree, "tab-favorites").props.onClick()
+  stub.byKey(stub.lastTree, "tab-local").props.onClick()
+  T.eq(stub.byKey(stub.lastTree, "sel-clear"), nil)
+end)
+
+T.test("the action menu on a selection offers the bulk actions and Select up to here", function()
+  local _, grid = boot(8)
+  grid.onKey("ctrl+space", true)
+  grid.onKey("Right", true)
+  grid.onKey("Right", true)
+  grid.onKey("Right", true)
+  grid.onKey("period", true)
+  T.ok(stub.byKey(stub.lastTree, "m-bulk:pick-add") ~= nil, "bulk entries")
+  stub.byKey(stub.lastTree, "m-sel:range").props.onClick()
+  local pane = stub.byKey(stub.lastTree, "preview-pane")
+  T.ok(#stub.find(pane, function(n)
+    return n.type == "label" and n.props.text == "bulk.selected#4"
+  end) == 1, "cards 1 to 4 selected")
+end)

@@ -220,6 +220,171 @@ function M.extend(core, h)
     core.markDirty()
     save()
   end
+  -- Several pictures at once (the grid's selection). args: action, and either cards (the
+  -- selected cards) or all = true with the query and except = { id = true }, which covers
+  -- items the grid has not loaded. Answers in state key bulk_result.
+  core.bulkSeq = 0
+  local function bulkDone(action, count, skipped, err)
+    core.bulkSeq = core.bulkSeq + 1
+    noctalia.state.set("bulk_result", { seq = core.bulkSeq, action = action, count = count, skipped = skipped or 0, error = err, at = noctalia.nowMs() })
+  end
+  local function runBulk(action, refs)
+    local count, skipped = 0, 0
+    local picksBefore = #data.picks
+    local pickIndex = {}
+    for i, p in ipairs(data.picks) do
+      pickIndex[p.id] = i
+    end
+    local trashPaths = {}
+    for _, ref in ipairs(refs) do
+      local id = ref.id
+      if action == "favorite-add" and not data.favorites[id] then
+        data.favorites[id] = true
+        if ref.kind == "wallhaven" then
+          data.favoriteRefs = data.favoriteRefs or {}
+          data.favoriteRefs[id] = ref
+        end
+        count = count + 1
+      elseif action == "favorite-remove" and data.favorites[id] then
+        data.favorites[id] = nil
+        if data.favoriteRefs then
+          data.favoriteRefs[id] = nil
+        end
+        count = count + 1
+      elseif action == "pick-add" and pickIndex[id] == nil then
+        if #data.picks >= M.MAX_PICKS then
+          skipped = skipped + 1
+        else
+          table.insert(data.picks, ref)
+          pickIndex[id] = #data.picks
+          count = count + 1
+        end
+      elseif action == "pick-remove" and pickIndex[id] ~= nil then
+        pickIndex[id] = false
+        count = count + 1
+      elseif action == "hide" and not data.never[id] then
+        data.neverRefs = data.neverRefs or {}
+        data.never[id] = true
+        data.neverRefs[id] = util.copy(ref)
+        count = count + 1
+      elseif action == "unhide" and data.never[id] then
+        data.never[id] = nil
+        if data.neverRefs then
+          data.neverRefs[id] = nil
+        end
+        count = count + 1
+      elseif action == "trash" and ref.kind == "local" and type(ref.path) == "string" and util.isAbsolute(ref.path) then
+        table.insert(trashPaths, ref.path)
+      elseif action == "download" and ref.kind == "wallhaven" then
+        h["keep-item"]({ card = ref })
+        count = count + 1
+      end
+    end
+    if action == "pick-remove" then
+      local kept = {}
+      for _, p in ipairs(data.picks) do
+        if pickIndex[p.id] ~= false then
+          table.insert(kept, p)
+        end
+      end
+      data.picks = kept
+    end
+    if action == "trash" then
+      if #trashPaths == 0 then
+        bulkDone(action, 0, 0)
+        return
+      end
+      local argv = { "gio", "trash", "--" }
+      for _, p in ipairs(trashPaths) do
+        table.insert(argv, p)
+      end
+      util.run(argv, function(res)
+        local ok = res ~= nil and res.exitCode == 0
+        if ok then
+          -- Gone from the folders: drop them from the lists that point at them.
+          local gone = {}
+          for _, p in ipairs(trashPaths) do
+            gone[p] = true
+            data.favorites[p] = nil
+            data.never[p] = nil
+          end
+          local kept = {}
+          for _, p in ipairs(data.picks) do
+            if not gone[p.id] then
+              table.insert(kept, p)
+            end
+          end
+          data.picks = kept
+          views.invalidate()
+          save()
+          core.rescan()
+        end
+        bulkDone(action, ok and #trashPaths or 0, 0, (not ok) and "trash_failed" or nil)
+      end, 30000)
+      return
+    end
+    if action == "pick-add" and picksBefore == 0 and #data.picks > 0 then
+      local src = sources.find(data.rotation.sources, "picks")
+      if src ~= nil and not src.enabled then
+        station.updateSource("picks", { enabled = true })
+      end
+    end
+    views.invalidate()
+    views.republishAll()
+    if action == "pick-add" or action == "pick-remove" or action == "hide" or action == "unhide" then
+      station.refill()
+    end
+    core.markDirty()
+    save()
+    bulkDone(action, count, skipped)
+  end
+  M.BULK_ACTIONS = { "favorite-add", "favorite-remove", "pick-add", "pick-remove", "hide", "unhide", "trash", "download" }
+  -- Downloads go out one by one from the queue; more than this at once is refused.
+  M.BULK_DOWNLOAD_MAX = 100
+  h.bulk = function(args, parsed)
+    local action = args.action
+    if not util.contains(M.BULK_ACTIONS, action) then
+      return
+    end
+    if action == "trash" and not (core.features.trash and core.features.trash.ok) then
+      bulkDone(action, 0, 0, "no_gio")
+      return
+    end
+    local function finish(refs)
+      if action == "download" and #refs > M.BULK_DOWNLOAD_MAX then
+        bulkDone(action, 0, #refs, "too_many")
+        return
+      end
+      runBulk(action, refs)
+    end
+    if args.all == true then
+      local query = M.sanitizeQuery(args.query)
+      local except = type(args.except) == "table" and args.except or {}
+      core.jobs.start("bulk", function()
+        local refs = {}
+        for _, ref in ipairs(views.collect(query, parsed and parsed.sender or "grid")) do
+          if not except[ref.id] then
+            table.insert(refs, ref)
+          end
+        end
+        finish(refs)
+      end, function(ok)
+        if not ok then
+          bulkDone(action, 0, 0, "failed")
+        end
+      end)
+      return
+    end
+    local refs = {}
+    for _, card in ipairs(type(args.cards) == "table" and args.cards or {}) do
+      local ref = viewsLib.refFromCard(card)
+      if ref then
+        table.insert(refs, ref)
+      end
+    end
+    finish(refs)
+  end
+
   h["never-item"] = function(args)
     core.setHidden(refFrom(args), true)
   end

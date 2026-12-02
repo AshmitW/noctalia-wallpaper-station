@@ -64,23 +64,48 @@ end
 M.skipped = {}
 
 -- An image (or a placeholder while the thumbnail is being made) for a card.
-function M.picture(card, width, height, radius, onClick, tooltip)
+function M.picture(card, width, height, radius, onClick, tooltip, onHover)
   if M.thumbOf(card) then
     return ui.image({
       key = "img-" .. card.id, path = card.thumb, width = width, height = height, radius = radius,
-      fit = "cover", onClick = onClick, tooltip = tooltip,
+      fit = "cover", onClick = onClick, tooltip = tooltip, onHover = onHover,
     })
   end
   local fill = (card and card.color) or theme.colors.raised
   return ui.column({
     key = "ph-" .. ((card and card.id) or "none"), width = width, height = height, radius = radius,
-    fill = fill, align = "center", justify = "center", onClick = onClick, tooltip = tooltip,
+    fill = fill, align = "center", justify = "center", onClick = onClick, tooltip = tooltip, onHover = onHover,
   }, {
     ui.glyph({ name = card and "photo" or "loader", size = 20, color = theme.colors.muted }),
   })
 end
 
--- opts: width, selected, key, onClick, onMenu, showGif, compact
+M.CHECK = 26
+
+-- The select circle over the picture's top-left corner. The picture and the circle share a
+-- clipped box the picture's size; the circle is moved up over it (translate paints and
+-- hit-tests where it is drawn, without changing layout), like the grid's overlays.
+-- The box is there whether or not the circle shows, so the picture keeps its place in the
+-- tree (a new parent would make the host build the image again).
+local function withCheck(card, picture, width, height, check)
+  local checked = check.checked == true
+  if not check.show then
+    return ui.column({ key = "pw-" .. card.id, width = width, height = height, clip = true }, { picture })
+  end
+  return ui.column({ key = "pw-" .. card.id, width = width, height = height, clip = true }, {
+    picture,
+    ui.row({ key = "ck-row-" .. card.id, height = M.CHECK + 12, padding = 6, translateY = -height }, {
+      ui.button({
+        key = "ck-" .. card.id, glyph = checked and "circle-check-filled" or "circle", glyphSize = 18,
+        width = M.CHECK, height = M.CHECK, variant = checked and "primary" or "secondary",
+        tooltip = checked and util.tr("card.unselect") or util.tr("card.select"), onClick = check.onToggle, onHover = check.onHover,
+      }),
+    }),
+  })
+end
+
+-- opts: width, selected, key, onClick, onMenu, showGif, compact, onHover, check =
+-- { checked, show, onToggle, onHover } (multi-select), marked (in the selection)
 function M.card(card, opts)
   local width = opts.width
   local radius = theme.radius(10)
@@ -89,9 +114,12 @@ function M.card(card, opts)
     return ui.column({ key = opts.key, width = width, height = M.height(width), radius = radius, fill = theme.colors.card }, {})
   end
   local selected = opts.selected == true
-  local children = {
-    M.picture(card, width - M.PADDING * 2, imgH, math.max(0, radius - 4), opts.onClick, opts.tooltip),
-  }
+  local marked = opts.marked == true
+  local picture = M.picture(card, width - M.PADDING * 2, imgH, math.max(0, radius - 4), opts.onClick, opts.tooltip, opts.onHover)
+  if opts.check then
+    picture = withCheck(card, picture, width - M.PADDING * 2, imgH, opts.check)
+  end
+  local children = { picture }
   if not opts.compact then
     local row = { ui.label({ text = card.name or util.displayName(card.path or card.id), fontSize = theme.font.small, color = theme.colors.text, maxLines = 1, flexGrow = 1 }) }
     for _, b in ipairs(M.badges(card, opts.showGif)) do
@@ -111,8 +139,9 @@ function M.card(card, opts)
     padding = M.PADDING,
     gap = M.PADDING,
     radius = radius,
-    fill = selected and (theme.accent() .. "/0.22") or theme.colors.card,
-    border = selected and theme.accent() or theme.colors.line,
+    -- In the selection: filled; focused: outlined. Both can apply.
+    fill = marked and (theme.accent() .. "/0.35") or (selected and (theme.accent() .. "/0.22") or theme.colors.card),
+    border = (selected or marked) and theme.accent() or theme.colors.line,
     borderWidth = selected and 2 or 1,
     onHover = opts.onHover,
   }, children)

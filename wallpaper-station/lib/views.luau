@@ -517,6 +517,59 @@ function M.new(core)
     noctalia.state.set("result:" .. sender, result)
   end
 
+  -- Every item of a view as refs, for "select all" in the grid: the same lists build()
+  -- slices, without turning them into cards. Wallhaven gives the results loaded so far.
+  -- Runs inside a job (localList steps).
+  function self.collect(args, sender)
+    local tab = args.tab or "local"
+    local out = {}
+    if tab == "local" or tab == "favorites" then
+      for _, it in ipairs(localList(args, tab == "favorites")) do
+        step(20)
+        table.insert(out, sources.itemFromLocal(it))
+      end
+      if tab == "favorites" then
+        for id, ref in pairs(data.favoriteRefs or {}) do
+          if data.favorites[id] then
+            table.insert(out, ref)
+          end
+        end
+      end
+    elseif tab == "hidden" then
+      for id in pairs(data.never) do
+        step(20)
+        local item = core.library.get(id)
+        local ref = item and sources.itemFromLocal(item) or (data.neverRefs or {})[id]
+        if ref == nil and util.isAbsolute(id) then
+          ref = { id = id, kind = "local", path = id, gif = util.isGif(id) }
+        end
+        if ref then
+          table.insert(out, ref)
+        end
+      end
+    elseif tab == "picks" then
+      for _, ref in ipairs(data.picks) do
+        table.insert(out, ref)
+      end
+    elseif tab == "history" then
+      local seen = {}
+      for _, entry in ipairs(data.history) do
+        for _, ref in pairs(entry.items) do
+          if ref and not seen[ref.id] then
+            seen[ref.id] = true
+            table.insert(out, ref)
+          end
+        end
+      end
+    elseif tab == "wallhaven" then
+      local session = self.sessions[sender]
+      for _, ref in ipairs(session and session.items or {}) do
+        table.insert(out, ref)
+      end
+    end
+    return out
+  end
+
   function self.republishAll()
     for sender in pairs(self.last) do
       scheduleRepublish(sender)

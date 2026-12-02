@@ -590,6 +590,9 @@ capture_keys = [
   "Return", "shift+Return", "space",
   "f", "p", "ctrl+k", "x", "c",
   "slash", "period", "Tab", "shift+ISO_Left_Tab",
+  "ctrl+a", "ctrl+space",
+  "shift+Left", "shift+Right", "shift+Up", "shift+Down",
+  "shift+Prior", "shift+Next", "shift+Home", "shift+End",
 ]
 
 [[layer]]
