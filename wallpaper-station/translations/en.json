@@ -643,6 +643,7 @@
     "wallhaven_auth_title": "Wallhaven rejected the API key",
     "wallhaven_auth_body": "Wallhaven sources are paused until the key changes.",
     "wallhaven_failed": "Wallhaven request failed",
+    "wallhaven_no_such_id": "There is no Wallhaven wallpaper with id {id}.",
     "convert_done": "GIF ready",
     "convert_failed": "Conversion failed",
     "convert_found": "New video to convert",

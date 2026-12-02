@@ -95,7 +95,16 @@ function M.build(core)
     end
     core.client.details(id, function(d, err)
       if d == nil or d.item == nil then
-        core.notifyError(util.tr("notify.wallhaven_failed"), tostring(err))
+        -- Words, not a status code (final check, F3).
+        if err == "http_404" then
+          core.notifyUsage(util.tr("ipc.title"), util.tr("notify.wallhaven_no_such_id", { id = id }))
+        else
+          local text = util.tr("error." .. tostring(err))
+          if text == "error." .. tostring(err) then
+            text = util.tr("empty.error", { code = tostring(err) })
+          end
+          core.notifyError(util.tr("notify.wallhaven_failed"), text)
+        end
         return
       end
       station.applyItem(d.item, output)

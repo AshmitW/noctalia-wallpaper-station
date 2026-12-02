@@ -889,3 +889,16 @@ T.test("W1: a monitor that comes back gets its picture drawn again", function()
   end
   T.eq(keys, { saved.name }, "only the monitor that came back")
 end)
+
+T.test("F3: apply wallhaven:<unknown id> says there is no such wallpaper", function()
+  seedLibrary(2)
+  stub.onHttp = function()
+    return { ok = true, status = 404, body = "" }
+  end
+  local env = boot({})
+  settle(env, 100)
+  env.onIpc("apply", "wallhaven:zzz")
+  settle(env, 200)
+  local n = stub.calls("notify")
+  T.eq(n[#n].b, "notify.wallhaven_no_such_id{id=zzz}")
+end)
