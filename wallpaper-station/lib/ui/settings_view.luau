@@ -508,7 +508,7 @@ local function categoriesControl(st, spec, rerender)
     table.insert(chips, toolbar.chip(tr("category." .. name), on, function()
       local nextValue = string.sub(cur, 1, i - 1) .. (on and "0" or "1") .. string.sub(cur, i + 1)
       if nextValue == "000" then
-        st.errors[key] = tr("settings_ui.error.categories")
+        st.errors[key] = tr("filter.keep_one_category")
         st.lastKey = key
       else
         M.stage(st, key, nextValue)

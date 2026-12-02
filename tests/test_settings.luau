@@ -410,7 +410,7 @@ T.test("phase 2: Browse categories are three chips, and all off is refused", fun
   T.ok(stub.byKey(stub.lastTree, "settings-save") ~= nil, "a change is staged")
   stub.byKey(stub.lastTree, "cat-general").props.onClick()
   stub.byKey(stub.lastTree, "cat-people").props.onClick()
-  T.ok(string.find(texts(stub.lastTree), "settings_ui.error.categories", 1, true) ~= nil, "none left is refused")
+  T.ok(string.find(texts(stub.lastTree), "filter.keep_one_category", 1, true) ~= nil, "none left is refused")
   stub.byKey(stub.lastTree, "settings-save").props.onClick()
   local set = configSets()
   T.ok(string.find(set[#set][2], 'categories_default = "001"', 1, true) ~= nil, "saves People only")
