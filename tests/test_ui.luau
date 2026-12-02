@@ -1027,6 +1027,9 @@ T.test("Never show can be undone: Hidden tab, x again, the menu, and the unhide 
   core.setHidden({ id = LIB .. "/img003.jpg", kind = "local", path = LIB .. "/img003.jpg" }, true)
   coreEnv.onIpc("unhide", LIB .. "/img003.jpg")
   T.eq(next(core.state.data.never), nil, "unhide <path>")
+  coreEnv.onIpc("unhide", "all")
+  local last = stub.calls("notify")
+  T.eq(last[#last].b, "notify.none_hidden", "unhide all with nothing hidden says so")
 end)
 
 T.test("Return in the Rotation screen's Add folder field adds the folder", function()

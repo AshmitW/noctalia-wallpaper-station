@@ -213,6 +213,10 @@ function M.build(core)
   h.unhide = function(args)
     if args.all then
       local n = util.count(data.never)
+      if n == 0 then
+        core.notifyUsage(util.tr("notify.not_hidden_title"), util.tr("notify.none_hidden"))
+        return
+      end
       core.unhideAll()
       noctalia.notify(util.tr("notify.unhidden_title"), util.trn("notify.unhidden_count", n))
       return

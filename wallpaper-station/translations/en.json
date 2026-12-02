@@ -733,6 +733,7 @@
     "unhidden_title": "Shown again",
     "not_hidden_title": "Nothing to show again",
     "not_hidden": "{name} isn't hidden.",
+    "none_hidden": "No wallpapers are hidden.",
     "unhidden_count": {
       "one": "{count} hidden wallpaper is back.",
       "other": "{count} hidden wallpapers are back."
