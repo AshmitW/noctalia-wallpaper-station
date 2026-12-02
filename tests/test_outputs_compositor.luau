@@ -129,7 +129,11 @@ T.test("R4: Hyprland's transform keeps a rotated output portrait when its report
     { name = "DP-7", width = 1080, height = 1920, logicalWidth = 1080, logicalHeight = 1920 },
     { name = "DP-8", width = 1920, height = 1080 },
   }
-  outputs.orient(list, hypr)
+  local swaps = {}
+  outputs.orient(list, hypr, function(o, w, h)
+    table.insert(swaps, string.format("%s %dx%d->%dx%d", o.name, w, h, o.width, o.height))
+  end)
+  T.eq(swaps, { "HEADLESS-5 1920x1080->1080x1920" }, "each swap is reported once")
   T.eq({ list[1].width, list[1].height, list[1].logicalWidth }, { 1080, 1920, 1080 }, "transform 1 turns it")
   T.eq({ list[2].width, list[2].height }, { 2560, 1440 }, "unturned stays")
   T.eq({ list[3].width, list[3].height }, { 1080, 1920 }, "a portrait mode stays portrait")

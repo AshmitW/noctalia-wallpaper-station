@@ -62,7 +62,7 @@ end
 -- transform-1 headless output: 1080x1920, then 1920x1080 after the first wallpaper). The
 -- compositor's transform decides: an output whose reported shape disagrees with its mode
 -- turned by the transform gets width and height swapped.
-function M.orient(list, hypr)
+function M.orient(list, hypr, onSwap)
   if type(hypr) ~= "table" then
     return list
   end
@@ -72,8 +72,12 @@ function M.orient(list, hypr)
       local turned = h.transform % 2 == 1
       local wantTall = (turned and h.width > h.height) or (not turned and h.height > h.width)
       if (o.height > o.width) ~= wantTall then
+        local w, h0 = o.width, o.height
         o.width, o.height = o.height, o.width
         o.logicalWidth, o.logicalHeight = o.logicalHeight, o.logicalWidth
+        if onSwap then
+          onSwap(o, w, h0)
+        end
       end
     end
   end

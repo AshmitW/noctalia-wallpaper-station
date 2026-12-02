@@ -75,6 +75,14 @@ local function refreshHyprMonitors()
     if parsed then
       hyprMonitors = parsed
       outputsAt = 0
+      local parts = {}
+      for name, m in pairs(parsed) do
+        table.insert(parts, string.format("%s %dx%d t%d", name, m.width, m.height, m.transform))
+      end
+      table.sort(parts)
+      util.debug("hyprctl monitors: " .. table.concat(parts, ", "))
+    else
+      util.debug("hyprctl monitors failed: " .. (res == nil and "not run" or ("exit " .. tostring(res.exitCode))))
     end
   end, 5000)
 end
@@ -82,7 +90,9 @@ end
 local function outputsList()
   local now = util.nowMs()
   if outputsCache == nil or now - outputsAt > 1000 then
-    outputsCache, outputsAt = outputs.orient(outputs.current(), hyprMonitors), now
+    outputsCache, outputsAt = outputs.orient(outputs.current(), hyprMonitors, function(o, w, h)
+      util.debug(string.format("outputs: %s reported %dx%d, turned to %dx%d by its transform", o.name, w, h, o.width, o.height))
+    end), now
     local parts = {}
     for _, o in ipairs(outputsCache) do
       table.insert(parts, o.name .. ":" .. tostring(o.width) .. "x" .. tostring(o.height))
