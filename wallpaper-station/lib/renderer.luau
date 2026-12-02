@@ -690,7 +690,7 @@ function M.new(opts)
       return
     end
     self.query(function(alive, shown)
-      local lost = false
+      local lost = {}
       for output, path in pairs(util.copy(self.owned)) do
         local fr = self.frozen[output]
         local expect = fr and fr.still or path
@@ -699,15 +699,34 @@ function M.new(opts)
           host.setWallpaperEnabled(output, true)
           self.owned[output] = nil
           self.wanted[output] = nil
-          lost = true
+          lost[output] = true
         end
       end
       if not alive then
         self.daemon.state = "down"
       end
-      if lost then
-        changed()
+      if next(lost) == nil then
+        return
+      end
+      changed()
+      if not alive then
+        -- The daemon is gone: everything it drew comes back with it.
         self.reconcile(current())
+        return
+      end
+      -- Only the outputs that lost their picture, and only those awww still lists: one
+      -- that was turned off is gone before Noctalia's output list says so, and the others
+      -- keep their picture without a redraw (report 14, V2).
+      local redo = {}
+      for output, file in pairs(current()) do
+        if lost[output] and shown[output] ~= nil then
+          redo[output] = file
+        elseif lost[output] then
+          dbg("%s: not listed by awww any more; not redrawing", output)
+        end
+      end
+      if next(redo) ~= nil then
+        self.reconcile(redo)
       end
     end)
   end

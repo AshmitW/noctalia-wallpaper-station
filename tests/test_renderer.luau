@@ -589,3 +589,30 @@ T.test("U2: no redraw on a monitor that is gone, and no raw awww text for people
   T.eq(renderer.friendlyError('Error: "none of the requested outputs are valid"', "Left"), "renderer.output_gone{output=Left}")
   T.eq(renderer.friendlyError("Error: something else", "Left"), "renderer.img_failed{output=Left}")
 end)
+
+T.test("V2: losing one monitor redraws neither the other monitors nor the lost one", function()
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/a.gif")
+  r.apply("DP-5", "/w/b.gif")
+  pump()
+  T.eq(stub.surfaces["DP-6"], false)
+  T.eq(stub.surfaces["DP-5"], false)
+  -- DP-5 is turned off: awww no longer lists it; DP-6 still shows its GIF.
+  fake.shown["DP-5"] = nil
+  local mark = #stub.log
+  r.checkHealth(function()
+    return { ["DP-6"] = "/w/a.gif", ["DP-5"] = "/w/b.gif" }
+  end)
+  pump()
+  local imgs = {}
+  for j = mark + 1, #stub.log do
+    local e = stub.log[j]
+    if e.kind == "run" and type(e.a) == "table" and e.a[1] == "awww" and e.a[2] == "img" then
+      table.insert(imgs, table.concat(e.a, " "))
+    end
+  end
+  T.eq(imgs, {}, "no awww img at all")
+  T.eq(r.owned["DP-6"], "/w/a.gif", "DP-6 keeps its picture")
+  T.eq(r.owned["DP-5"], nil, "DP-5 is given up")
+end)
