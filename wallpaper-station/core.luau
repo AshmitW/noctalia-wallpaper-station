@@ -763,12 +763,33 @@ function onConfigChanged()
   core.publishStatus()
 end
 
+-- The size each queue was picked for. An output event drops only the queues of monitors
+-- that are gone or changed size, so the others keep what they had (report 11, S24).
+local queuedSizes = {}
 function onOutputsChanged()
   outputsMoved = false
   dropOutputsCache()
   refreshHyprMonitors()
   renderer.checkHealth(core.configuredWallpapers)
-  station.queues = {}
+  local sizes, anyChanged = {}, false
+  for _, o in ipairs(outputsList()) do
+    sizes[o.name] = tostring(o.width) .. "x" .. tostring(o.height)
+  end
+  for name, size in pairs(queuedSizes) do
+    if sizes[name] ~= size then
+      anyChanged = true
+      station.queues[name] = nil
+    end
+  end
+  for name in pairs(sizes) do
+    if queuedSizes[name] == nil then
+      anyChanged = true
+    end
+  end
+  if anyChanged then
+    station.queues["*"] = nil
+  end
+  queuedSizes = sizes
   station.refill()
   core.statusDirty = true
 end
@@ -799,6 +820,10 @@ cache.startRetired(function(n)
   end
 end)
 station.start()
+queuedSizes = {}
+for _, o in ipairs(outputsList()) do
+  queuedSizes[o.name] = tostring(o.width) .. "x" .. tostring(o.height)
+end
 compositor.start()
 renderer.reconcile(core.configuredWallpapers())
 renderer.startupCleanup()

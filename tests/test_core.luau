@@ -708,3 +708,42 @@ for _, outcome in ipairs({ "fail", "dropped" }) do
     T.eq(core.station.statusView().waiting, nil, outcome .. ": nothing left to wait for")
   end)
 end
+
+T.test("S24: next on one monitor only refills that monitor's queue", function()
+  seedLibrary(12)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor", prefetch_count = 2 })
+  settle(env, 600)
+  local st = core.station
+  local real = st.pickFor
+  local picks = {}
+  st.pickFor = function(slot, ...)
+    picks[slot] = (picks[slot] or 0) + 1
+    return real(slot, ...)
+  end
+  env.onIpc("next", "DP-6")
+  settle(env, 600)
+  st.pickFor = real
+  T.ok((picks["DP-6"] or 0) >= 1, "DP-6 refilled")
+  for slot, n in pairs(picks) do
+    if slot ~= "DP-6" then
+      T.eq(n, 0, slot .. " was not re-picked")
+    end
+  end
+end)
+
+T.test("S24: a monitor that changes shape drops only its own queue", function()
+  seedLibrary(12)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor", prefetch_count = 2 })
+  settle(env, 600)
+  local st = core.station
+  local kept, old5 = st.queues["DP-6"], st.queues["DP-5"]
+  T.ok(kept ~= nil and #kept > 0 and old5 ~= nil, "both have a queue")
+  for _, o in ipairs(stub.outputsList) do
+    if o.name == "DP-5" then
+      o.width, o.height = o.height, o.width
+    end
+  end
+  env.onOutputsChanged()
+  T.ok(st.queues["DP-6"] == kept, "DP-6 keeps its queue")
+  T.ok(st.queues["DP-5"] ~= old5, "DP-5 starts over")
+end)
