@@ -522,6 +522,7 @@
     "schedule": "Schedule",
     "subfolders": "Subfolders",
     "fetching": "Fetching…",
+    "scanning": "Scanning…",
     "weight_down": "Lower weight (less often)",
     "weight_up": "Higher weight (more often)",
     "items": {

@@ -58,6 +58,8 @@ function M.sourceRow(model, src, counts)
   local count = counts and counts[src.id]
   -- A Wallhaven source with no count and no error has not had results yet.
   local network = src.kind == "wallhaven_search" or src.kind == "wallhaven_collection"
+  -- A folder whose pictures the running scan has not delivered yet.
+  local scanning = src.kind == "folder" and st.scanning == true and (count == nil or count == 0)
   local fetching = (count == nil or count == 0) and err == nil and src.enabled ~= false
     and ((st.poolFetching ~= nil and st.poolFetching[src.id] == true) or (network and count == nil))
   local right = {}
@@ -105,7 +107,7 @@ function M.sourceRow(model, src, counts)
     ui.column({ flexGrow = 1, gap = 2 }, {
       ui.label({ text = sourceLabel(src), maxLines = 1, fontSize = theme.font.body }),
       ui.label({
-        text = (fetching and tr("rotation.fetching") or (count ~= nil and util.trn("rotation.items", count) or "")) .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
+        text = (fetching and tr("rotation.fetching") or (scanning and tr("rotation.scanning")) or (count ~= nil and util.trn("rotation.items", count) or "")) .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
         fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
       }),
     }),

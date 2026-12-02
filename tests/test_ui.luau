@@ -2530,3 +2530,64 @@ T.test("F2: the last purity chip stays clickable and says why it cannot be turne
   local n = stub.calls("notify")
   T.ok(#n > before and n[#n].b == "filter.keep_one_purity", "a click says why")
 end)
+
+T.test("F1: a folder added on the Rotation screen says Scanning, then its count once the scan ends", function()
+  local core, grid, coreEnv = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  local art = "/home/test/Art"
+  stub.dirs[art] = true
+  stub.fs[art .. "/one.jpg"] = { content = "img" }
+  local held = nil
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "sh" and string.find(argv[2] or "", "scan.sh", 1, true) then
+      held = argv[3]
+      local lines = { "1000.0\t5000\t" .. art .. "/one.jpg" }
+      for i = 1, 3 do
+        table.insert(lines, string.format("%d.0\t1000\t%s/img%03d.jpg", i, LIB, i))
+      end
+      stub.fs[argv[3]] = { content = table.concat(lines, "\n") .. "\n" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  core.run({ verb = "source-add", args = { kind = "folder", path = art } })
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  local function rowText()
+    local src
+    for _, s in ipairs(core.state.data.rotation.sources) do
+      if s.path == art then
+        src = s
+      end
+    end
+    local row = stub.byKey(stub.lastTree, "src-" .. src.id)
+    local texts = {}
+    for _, n in ipairs(stub.find(row, function(n) return n.type == "label" end)) do
+      table.insert(texts, tostring(n.props.text))
+    end
+    return table.concat(texts, " | ")
+  end
+  T.ok(string.find(rowText(), "rotation.scanning", 1, true) ~= nil, "Scanning… right after adding: " .. rowText())
+  -- A few seconds of ticks, far less than the minute maintenance.
+  for _ = 1, 20 do
+    stub.flush()
+    stub.advance(200)
+    coreEnv.update()
+    grid.update()
+  end
+  T.ok(held ~= nil, "the scan ran")
+  T.ok(string.find(rowText(), "rotation.items#1", 1, true) ~= nil, "the count once the scan ends: " .. rowText())
+end)
+
+T.test("F1: finished candidate lists publish the status at once", function()
+  local core = bootBoth(3, {})
+  local marks = 0
+  local real = core.markDirty
+  core.markDirty = function()
+    marks = marks + 1
+    return real()
+  end
+  core.station.onCandidatesReady()
+  core.markDirty = real
+  T.ok(marks > 0, "the new counts are published")
+end)

@@ -1251,6 +1251,9 @@ function M.new(ctx)
       self.change(d.reason, d.only, d.done, d.at)
     end
     self.refill()
+    -- New lists mean new counts on the Rotation screen: publish now, not at the next
+    -- unrelated change (final check, F1: a new folder had no count for minutes).
+    self.publish()
   end
 
   function self.tick()
