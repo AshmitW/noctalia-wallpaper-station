@@ -445,3 +445,19 @@ T.test("phase 2: a folder source whose folder is gone says so", function()
   stub.flush()
   T.ok(string.find(texts(stub.lastTree), "rotation.folder_missing", 1, true) ~= nil)
 end)
+
+T.test("phase 2: with every source off the footer says there is nothing to pick", function()
+  local core, grid = boot({ rotation_enabled = true })
+  for _, s in ipairs(core.state.data.rotation.sources) do
+    s.enabled = false
+  end
+  core.publishStatus()
+  grid.onOpen("rotation")
+  stub.flush()
+  stub.advance(300)
+  core.timers.tick()
+  stub.flush()
+  local t = texts(stub.lastTree)
+  T.ok(string.find(t, "status.nothing_on", 1, true) ~= nil)
+  T.eq(string.find(t, "status.next_in", 1, true), nil)
+end)

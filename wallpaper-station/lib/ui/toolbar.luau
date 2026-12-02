@@ -256,6 +256,17 @@ function M.ribbon(model)
   return ui.row({ gap = 2, height = 10 }, row)
 end
 
+-- True when sources exist but every one is off.
+function M.nothingOn(model)
+  local list = model.data.rotation_sources or {}
+  for _, src in ipairs(list) do
+    if src.enabled then
+      return false
+    end
+  end
+  return #list > 0
+end
+
 function M.statusLine(model, onFix, onDismiss)
   local st = model.status()
   local parts = {}
@@ -268,6 +279,8 @@ function M.statusLine(model, onFix, onDismiss)
     text = tr("status.paused")
   elseif st.waiting then
     text = tr("status.waiting." .. st.waiting)
+  elseif M.nothingOn(model) then
+    text = tr("status.nothing_on")
   elseif st.nextChangeMs then
     local secs = math.max(0, (st.nextChangeMs - util.nowMs()) / 1000)
     text = tr("status.next_in", { time = util.formatCountdown(secs) })
