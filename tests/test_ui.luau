@@ -750,10 +750,21 @@ T.test("converter and crop dialogs render in the grid", function()
   T.ok(#stub.find(tree, function(n)
     return n.type == "slider" and n.props.key == "conv-len"
   end) == 1, "converter dialog shown")
-  local est = stub.find(tree, function(n)
-    return n.type == "label" and type(n.props.text) == "string" and string.find(n.props.text, "convert.ram", 1, true) ~= nil
-  end)
-  T.eq(#est, 1, "RAM estimate shown")
+  local function labelsWith(text)
+    return stub.find(stub.lastTree, function(n)
+      return n.type == "label" and type(n.props.text) == "string" and string.find(n.props.text, text, 1, true) ~= nil
+    end)
+  end
+  -- S22: no estimate for a video that has not been read yet.
+  noctalia.state.set("convert_probe", { path = "/elsewhere.mp4" })
+  stub.flush()
+  grid.update()
+  T.eq(#labelsWith("convert.ram"), 0, "no estimate before the video is read")
+  T.eq(#labelsWith("convert.pick_first"), 1, "says to pick a video first")
+  noctalia.state.set("convert_probe", { path = "/home/test/Videos/clip.mp4", info = { width = 1280, height = 720, fps = 24, duration = 3 } })
+  stub.flush()
+  grid.update()
+  T.eq(#labelsWith("convert.ram"), 1, "RAM estimate shown")
   core.startCrop({ id = "/w/x.jpg", kind = "local", path = "/w/x.jpg", width = 1920, height = 1080 }, "DP-6")
   local ps = stub.find(stub.lastTree, function(n)
     return n.type == "pixelStream"
@@ -2130,4 +2141,27 @@ T.test("S19: a preset changed while paused shows on the tile, then Paused again"
   stub.advance(3100)
   tile.update()
   T.eq(stub.tileLabel, "status.paused", "then Paused again")
+end)
+
+T.test("S22: a finished conversion offers Show in folder and Apply", function()
+  local core, grid = bootBoth(3, {})
+  stub.commands.ffmpeg = true
+  core.state.data.ui.firstRunDone = true
+  core.refreshDeps()
+  core.publishStatus()
+  grid.onOpen(nil)
+  stub.fs["/home/test/Videos/clip.mp4"] = { content = "v" }
+  core.run({ verb = "convert", args = { path = "/home/test/Videos/clip.mp4" } })
+  local out = "/home/test/Pictures/Wallpapers/GIFs/clip.gif"
+  noctalia.state.set("convert_jobs", { { id = "j1", kind = "convert", label = "clip.gif", state = "done", progress = 1, output = out } })
+  stub.flush()
+  grid.update()
+  T.ok(stub.byKey(stub.lastTree, "job-show-j1") ~= nil, "Show in folder")
+  local apply = stub.byKey(stub.lastTree, "job-apply-j1")
+  T.ok(apply ~= nil, "Apply")
+  stub.fs[out] = { content = "gif" }
+  apply.props.onClick()
+  stub.flush()
+  local sent = stub.state.cmd
+  T.eq({ sent.verb, sent.args.card.path }, { "apply-item", out })
 end)

@@ -143,14 +143,20 @@ function M.converter(model, view, onClose)
     infoText = tr("convert.probe_failed")
   end
 
-  local estRow = {
-    ui.label({ text = util.trn("convert.frames", est.frames), fontSize = theme.font.body }),
-    ui.label({ text = est.measured and tr("convert.size_measured", { size = util.humanBytes(est.bytesLow), high = util.humanBytes(est.bytes) })
-        or tr(sampling and "convert.size_sampling" or "convert.size_max", { high = util.humanBytes(est.bytes) }),
-      fontSize = theme.font.body, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
-    ui.label({ text = est.monitors > 1 and tr("convert.ram_all", { mb = est.ramMb, all = est.ramAllMb }) or tr("convert.ram", { mb = est.ramMb }),
-      fontSize = theme.font.body, color = est.ramWarn and theme.colors.error or theme.colors.text }),
-  }
+  local estRow
+  if info == nil then
+    -- No estimate for a video that is not read yet (report 11, S22).
+    estRow = { ui.label({ text = tr("convert.pick_first"), fontSize = theme.font.body, color = theme.colors.muted }) }
+  else
+    estRow = {
+      ui.label({ text = util.trn("convert.frames", est.frames), fontSize = theme.font.body }),
+      ui.label({ text = est.measured and tr("convert.size_measured", { size = util.humanBytes(est.bytesLow), high = util.humanBytes(est.bytes) })
+          or tr(sampling and "convert.size_sampling" or "convert.size_max", { high = util.humanBytes(est.bytes) }),
+        fontSize = theme.font.body, color = est.sizeWarn and theme.colors.error or theme.colors.text }),
+      ui.label({ text = est.monitors > 1 and tr("convert.ram_all", { mb = est.ramMb, all = est.ramAllMb }) or tr("convert.ram", { mb = est.ramMb }),
+        fontSize = theme.font.body, color = est.ramWarn and theme.colors.error or theme.colors.text }),
+    }
+  end
   local children = {
     ui.label({ text = tr("convert.title"), fontSize = theme.font.title, fontWeight = "bold" }),
     ui.row({ gap = 8, align = "center" }, {
@@ -206,7 +212,7 @@ function M.converter(model, view, onClose)
   end })))
   -- Frames, file size and memory each on their own line under one heading.
   table.insert(children, field(tr("convert.estimate"), ui.column({ gap = 4 }, estRow)))
-  if est.suggestion and est.ramWarn then
+  if info ~= nil and est.suggestion and est.ramWarn then
     table.insert(children, ui.label({ text = tr("convert.suggest", { s = est.suggestion.length, fps = est.suggestion.fps }), fontSize = theme.font.small, color = theme.colors.error }))
   end
   local jobs = model.data.convert_jobs or {}
@@ -220,6 +226,19 @@ function M.converter(model, view, onClose)
           model.send("convert-cancel", { id = j.id })
         end }) or ui.spacer({ width = 1 }),
       }))
+      -- A finished GIF can be used right here (report 11, S22).
+      if j.state == "done" and type(j.output) == "string" and j.output ~= "" then
+        local ref = { id = j.output, kind = "local", path = j.output, gif = true }
+        table.insert(children, ui.row({ key = "job-actions-" .. j.id, gap = 6 }, {
+          ui.spacer({ flexGrow = 1 }),
+          ui.button({ key = "job-show-" .. j.id, text = tr("action.show_in_folder"), glyph = "folder", controlSize = "sm", variant = "ghost", onClick = function()
+            model.reveal(ref)
+          end }),
+          ui.button({ key = "job-apply-" .. j.id, text = tr("action.apply"), glyph = "check", controlSize = "sm", variant = "outline", onClick = function()
+            model.apply(ref, nil)
+          end }),
+        }))
+      end
     end
   end
   table.insert(children, ui.row({ gap = 8 }, {
