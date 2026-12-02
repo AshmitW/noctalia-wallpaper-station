@@ -265,9 +265,9 @@ function M.new(sender, onChange, opts)
 
   -- What the no-results empty state's "Clear filters" resets: the search text and every
   -- narrowing filter of the current tab, not sort order or purity.
-  function self.hasFilters()
+  function self.hasFilters(opts)
     local q = self.query
-    if (q.text or "") ~= "" then
+    if (q.text or "") ~= "" and not (opts and opts.ignoreText) then
       return true
     end
     if q.tab == "wallhaven" then

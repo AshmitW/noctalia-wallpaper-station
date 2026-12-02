@@ -1697,8 +1697,10 @@ T.test("Q3: Clear filters empties the search field and the saved text", function
     grid.update()
   end
   T.eq(core.state.data.ui.query.texts["local"], "zzznomatch")
-  local clear = stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.key == "b-dialogs-7" end)[1]
-  T.ok(clear ~= nil, "Clear filters offered")
+  -- Only a search is set, so the empty state names it and offers Clear search.
+  local clear = stub.find(stub.lastTree, function(n) return n.type == "button" and n.props.key == "b-dialogs-5" end)[1]
+  T.ok(clear ~= nil, "Clear search offered")
+  T.eq(clear.props.text, "empty.action.clear_search")
   clear.props.onClick()
   stub.flush()
   T.eq(field().props.value, "")

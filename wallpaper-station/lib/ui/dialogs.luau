@@ -230,6 +230,13 @@ function M.emptyFor(model, kind)
     end, { text = text, actionLabel = tr("empty.action.no_results") })
   end
   if kind == "no_results" and model.hasFilters and model.hasFilters() then
+    -- Only a search typed: name it, and the button clears just that.
+    local text = util.trim(model.query.text or "")
+    if text ~= "" and not model.hasFilters({ ignoreText = true }) then
+      return M.empty(kind, function()
+        model.clearFilters()
+      end, { text = tr("empty.no_match", { text = text }), actionLabel = tr("empty.action.clear_search") })
+    end
     return M.empty(kind, function()
       model.clearFilters()
     end)
