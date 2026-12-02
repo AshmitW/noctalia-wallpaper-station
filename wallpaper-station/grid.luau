@@ -191,6 +191,8 @@ model = modelLib.new("grid", function(key)
         local total = (r.count or 0) + (r.skipped or 0)
         text = tr(r.reason and "bulk.error.trash_failed_reason" or "bulk.error.trash_failed",
           { failed = r.skipped or 0, total = total, reason = r.reason })
+      elseif r.error == "download_failed" then
+        text = tr("bulk.error.download_failed", { count = r.count or 0, failed = r.skipped or 0 })
       elseif r.error then
         text = tr("bulk.error." .. tostring(r.error))
       elseif (r.skipped or 0) > 0 and r.action == "pick-add" then

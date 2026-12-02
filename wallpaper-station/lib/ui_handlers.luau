@@ -257,6 +257,7 @@ function M.extend(core, h)
       pickIndex[p.id] = i
     end
     local trashPaths = {}
+    local downloads = {}
     for _, ref in ipairs(refs) do
       local id = ref.id
       if action == "favorite-add" and not data.favorites[id] then
@@ -297,7 +298,7 @@ function M.extend(core, h)
       elseif action == "trash" and ref.kind == "local" and type(ref.path) == "string" and util.isAbsolute(ref.path) then
         table.insert(trashPaths, ref.path)
       elseif action == "download" and ref.kind == "wallhaven" then
-        h["keep-item"]({ card = ref })
+        table.insert(downloads, ref)
         count = count + 1
       end
     end
@@ -309,6 +310,39 @@ function M.extend(core, h)
         end
       end
       data.picks = kept
+    end
+    if action == "download" and #downloads > 0 then
+      -- One by one without a notification each; one line and one notification at the end.
+      local saved, failed, left = 0, 0, #downloads
+      local function finish(ok)
+        if ok then
+          saved = saved + 1
+        else
+          failed = failed + 1
+        end
+        left = left - 1
+        if left == 0 then
+          bulkDone("download-done", saved, failed, failed > 0 and "download_failed" or nil)
+          if saved > 0 then
+            noctalia.notify(util.trn("notify.bulk_saved_title", saved, { count = saved }), util.tr("notify.bulk_saved_body"))
+          end
+        end
+      end
+      for _, ref in ipairs(downloads) do
+        local item = util.copy(ref)
+        if item.path and noctalia.fileExists(item.path) then
+          core.keep(item, finish, { quiet = true })
+        else
+          core.remote.fetchItem(item, function(path)
+            if path then
+              item.path = path
+              core.keep(item, finish, { quiet = true })
+            else
+              finish(false)
+            end
+          end, true)
+        end
+      end
     end
     if action == "trash" then
       if #trashPaths == 0 then

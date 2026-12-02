@@ -262,3 +262,30 @@ T.test("phase 2: gio's trash reason drops the file name", function()
   T.eq(h.trashReason(nil), nil)
   T.eq(h.trashReason({ stderr = "gio: /home/x/y.jpg cannot" }), nil, "anything with a path is left out")
 end)
+
+T.test("phase 2: a bulk save notifies once, at the end, and says how many", function()
+  local core = boot(2)
+  stub.config.save_folder = "/home/test/saved"
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "cp" then
+      stub.fs[argv[#argv]] = { content = "x" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "", timedOut = false }
+  end
+  local cards = {}
+  for _, id in ipairs({ "aaaaaa", "bbbbbb", "cccccc" }) do
+    local p = "/cache/wallhaven/" .. id .. ".jpg"
+    stub.fs[p] = { content = "x" }
+    table.insert(cards, { id = "wallhaven:" .. id, kind = "wallhaven", whId = id, path = p, ext = "jpg", url = "https://w.wallhaven.cc/full/" .. string.sub(id, 1, 2) .. "/wallhaven-" .. id .. ".jpg" })
+  end
+  local notifiesBefore = #stub.calls("notify")
+  core.handlers.bulk({ action = "download", cards = cards })
+  settle(core)
+  local got = {}
+  for i = notifiesBefore + 1, #stub.calls("notify") do
+    table.insert(got, tostring(stub.calls("notify")[i].a))
+  end
+  T.eq(got, { "notify.bulk_saved_title#3" }, "one notification for the batch")
+  T.eq(stub.state.bulk_result.action, "download-done")
+  T.eq(stub.state.bulk_result.count, 3)
+end)

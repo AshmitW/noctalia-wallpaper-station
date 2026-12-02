@@ -747,7 +747,12 @@
     "preparing_body": "It is downloading or being picked; it will be shown as soon as it is ready.",
     "scan_running_title": "Already scanning",
     "scan_running": "The library scan that is running covers this.",
-    "scan_queued": "The folders changed since it started, so it scans again when it ends."
+    "scan_queued": "The folders changed since it started, so it scans again when it ends.",
+    "bulk_saved_title": {
+      "one": "Saved {count} wallpaper",
+      "other": "Saved {count} wallpapers"
+    },
+    "bulk_saved_body": "They are in your save folder and show up in Local."
   },
   "widget": {
     "current": "Current",
@@ -1032,6 +1037,10 @@
       "trash": {
         "one": "Moved {count} file to the Trash",
         "other": "Moved {count} files to the Trash"
+      },
+      "download-done": {
+        "one": "Saved {count} wallpaper to your library",
+        "other": "Saved {count} wallpapers to your library"
       }
     },
     "picks_full": "Picks is full (500). Added {added} of {total}.",
@@ -1040,7 +1049,8 @@
       "trash_failed": "Couldn't move {failed} of {total} to the Trash. The details are in the log.",
       "trash_failed_reason": "Couldn't move {failed} of {total} to the Trash: {reason}",
       "too_many": "Save at most 100 wallpapers at a time.",
-      "failed": "That didn't work. The details are in the log."
+      "failed": "That didn't work. The details are in the log.",
+      "download_failed": "Saved {count}; {failed} couldn't be downloaded."
     }
   }
 }
