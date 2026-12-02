@@ -1028,3 +1028,34 @@ T.test("phase 2: a manual next whose picture never arrives gives up after the li
   T.eq(core.station.statusView().waiting, nil, "not left preparing")
   T.ok(has(said(before), "notify.nothing_title"), "says there is nothing to change to: " .. table.concat(said(before), ","))
 end)
+
+T.test("phase 2: clearing a category with no pictures leaves out the restart note", function()
+  seedLibrary(2)
+  local env, core = boot({})
+  settle(env, 100)
+  local before = #stub.calls("notify")
+  core.run({ verb = "clear-cache", args = { category = "crops-tmp" } })
+  settle(env, 100)
+  local n = stub.calls("notify")
+  T.ok(#n > before, "notifies")
+  T.eq(n[#n].b, "notify.files_removed#0")
+end)
+
+T.test("phase 2: clearing thumbnails adds the restart note", function()
+  seedLibrary(2)
+  local env, core = boot({})
+  settle(env, 100)
+  local thumb = core.cacheDir() .. "/thumbs/x-1.webp"
+  stub.fs[thumb] = { content = "t" }
+  -- The cache lists its files with find; answer that with one thumbnail.
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "find" then
+      return { exitCode = 0, stdout = "1\t10\t" .. thumb .. "\n", stderr = "", timedOut = false }
+    end
+    return { exitCode = 0, stdout = "", stderr = "", timedOut = false }
+  end
+  core.run({ verb = "clear-cache", args = { category = "thumbs" } })
+  settle(env, 100)
+  local n = stub.calls("notify")
+  T.ok(string.find(tostring(n[#n].b), "notify.retired_note", 1, true) ~= nil, "body: " .. tostring(n[#n].b))
+end)

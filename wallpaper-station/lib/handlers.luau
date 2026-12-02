@@ -240,9 +240,14 @@ function M.build(core)
     end
   end
   h["clear-cache"] = function(args)
-    core.cache.clear(args.category, core.protectedPaths(), function(n)
+    core.cache.clear(args.category, core.protectedPaths(), function(n, retired)
       refreshViews()
-      noctalia.notify(util.tr("notify.cache_cleared"), util.trn("notify.files_removed", n))
+      -- The restart note only when pictures were set aside for it.
+      local body = util.trn("notify.files_removed", n)
+      if (retired or 0) > 0 then
+        body = body .. " " .. util.tr("notify.retired_note")
+      end
+      noctalia.notify(util.tr("notify.cache_cleared"), body)
     end, function()
       -- Before any file goes: library thumbnails are made again under the new names, and
       -- every UI drops the cards it holds and asks again (see model, cache_epoch).

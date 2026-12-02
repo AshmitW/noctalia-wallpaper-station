@@ -376,7 +376,7 @@ function M.new(opts)
       deleteInBatches(others, function()
         self.refresh()
         if done then
-          done(#images + #others)
+          done(#images + #others, #images)
         end
       end)
     end)

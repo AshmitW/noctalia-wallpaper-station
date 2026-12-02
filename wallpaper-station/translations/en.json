@@ -682,8 +682,8 @@
     "conflict_howto": "Open Noctalia Settings → Wallpaper → Automation and switch it off.",
     "cache_cleared": "Cache cleared",
     "files_removed": {
-      "one": "{count} file removed. Pictures Noctalia has shown are deleted when it restarts.",
-      "other": "{count} files removed. Pictures Noctalia has shown are deleted when it restarts."
+      "one": "{count} file removed.",
+      "other": "{count} files removed."
     },
     "saved_cached": "Saving cached wallpapers",
     "nothing_to_save": "No downloaded Wallhaven wallpapers to save.",
@@ -752,7 +752,8 @@
       "one": "Saved {count} wallpaper",
       "other": "Saved {count} wallpapers"
     },
-    "bulk_saved_body": "They are in your save folder and show up in Local."
+    "bulk_saved_body": "They are in your save folder and show up in Local.",
+    "retired_note": "Pictures Noctalia has shown are deleted when it restarts."
   },
   "widget": {
     "current": "Current",
