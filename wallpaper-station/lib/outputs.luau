@@ -175,18 +175,38 @@ function M.label(list, overrides)
     words = n == 2 and { util.tr("monitor.top"), util.tr("monitor.bottom") }
       or { util.tr("monitor.top"), util.tr("monitor.middle"), util.tr("monitor.bottom") }
   end
-  local used = {}
+  -- A name two monitors share gets the connector on every one of them, not only the second,
+  -- so each "Desk" says which it is (final check, F6).
+  local base, count = {}, {}
   for i, o in ipairs(order) do
-    local name = overrides[o.name] or (words and words[i]) or util.tr("monitor.number", { n = i })
-    if used[name] then
+    base[o.name] = overrides[o.name] or (words and words[i]) or util.tr("monitor.number", { n = i })
+    count[base[o.name]] = (count[base[o.name]] or 0) + 1
+  end
+  for i, o in ipairs(order) do
+    local name = base[o.name]
+    o.baseLabel = name
+    if count[name] > 1 then
       name = name .. " (" .. o.name .. ")"
     end
-    used[name] = true
     o.label = name
     o.order = i
     names[o.name] = name
   end
   return names
+end
+
+-- Every monitor a typed name could mean: its connector, its label, or a shared base name.
+function M.matches(list, text)
+  local function norm(s)
+    return (string.gsub(string.lower(s or ""), "%s+", ""))
+  end
+  local out = {}
+  for _, o in ipairs(list) do
+    if o.name == text or (o.label and norm(o.label) == norm(text)) or (o.baseLabel and norm(o.baseLabel) == norm(text)) then
+      table.insert(out, o.name)
+    end
+  end
+  return out
 end
 
 function M.current()

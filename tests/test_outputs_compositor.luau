@@ -142,3 +142,18 @@ T.test("R4: Hyprland's transform keeps a rotated output portrait when its report
   outputs.orient(already, hypr)
   T.eq({ already[1].width, already[1].height }, { 1080, 1920 }, "already right: unchanged")
 end)
+
+T.test("F6: every monitor sharing a name gets its connector, and a shared name matches both", function()
+  local outputs = T.plugin("lib/outputs.luau")
+  local list = {
+    { name = "DP-6", width = 2560, height = 1440, x = 0, y = 0 },
+    { name = "DP-5", width = 1920, height = 1080, x = 2560, y = 0 },
+  }
+  outputs.label(list, { ["DP-6"] = "Desk", ["DP-5"] = "Desk" })
+  T.eq({ list[1].label, list[2].label }, { "Desk (DP-6)", "Desk (DP-5)" })
+  T.eq(outputs.resolve(list, "desk"), nil, "not picked silently")
+  local m = outputs.matches(list, "Desk")
+  table.sort(m)
+  T.eq(m, { "DP-5", "DP-6" })
+  T.eq(outputs.resolve(list, "Desk (DP-5)"), "DP-5", "the full label still works")
+end)

@@ -431,7 +431,7 @@ function core.publishStatus()
   st.outputs = {}
   for _, o in ipairs(outputsList()) do
     st.drawnBy[o.name] = renderer.drawnBy(o.name)
-    table.insert(st.outputs, { name = o.name, label = o.label, description = o.description, model = o.model, width = o.width, height = o.height,
+    table.insert(st.outputs, { name = o.name, label = o.label, baseLabel = o.baseLabel, description = o.description, model = o.model, width = o.width, height = o.height,
       logicalWidth = o.logicalWidth, logicalHeight = o.logicalHeight, scale = o.scale, x = o.x, y = o.y })
   end
   st.colorSource = outputs.colorSource(outputsList(), cfg("color_source_output"))
@@ -581,6 +581,13 @@ local function runParsed(parsed)
   local args = parsed.args
   if type(args) == "table" and type(args.output) == "string" then
     local conn = outputs.resolve(outputsList(), args.output)
+    local several = conn == nil and outputs.matches(outputsList(), args.output) or {}
+    if #several > 1 then
+      table.sort(several)
+      core.notifyUsage(util.tr("ipc.title"),
+        util.tr("notify.ambiguous_monitor", { name = args.output, monitors = table.concat(several, ", ") }))
+      return
+    end
     if conn == nil then
       local names = {}
       for _, o in ipairs(outputsList()) do

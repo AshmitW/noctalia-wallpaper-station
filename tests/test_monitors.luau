@@ -717,3 +717,13 @@ T.test("W2: a hyprctl read older than a monitor's new size does not turn it back
   end
   T.eq(size(), "1080x1920", "and after a fresh read")
 end)
+
+T.test("F6: an ambiguous monitor name in a command lists the matches; long labels use the dropdown", function()
+  local _, _, coreEnv = boot(3, { monitor_names = { "DP-6=Desk", "DP-5=Desk" } })
+  T.ok(stub.byKey(stub.lastTree, "pa-apply-select") ~= nil, "Desk (DP-6) and Desk (DP-5) would not fit three equal buttons")
+  local sets = #stub.calls("setWallpaper")
+  coreEnv.onIpc("next", "desk")
+  local n = stub.calls("notify")
+  T.ok(string.find(n[#n].b, "notify.ambiguous_monitor{", 1, true) == 1 and string.find(n[#n].b, "DP-5, DP-6", 1, true) ~= nil, tostring(n[#n].b))
+  T.eq(#stub.calls("setWallpaper"), sets, "nothing changed")
+end)

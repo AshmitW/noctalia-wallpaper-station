@@ -141,6 +141,8 @@ end
 -- Up to three monitors: one row of equal-width buttons. Four or more would push the actions
 -- out of view, so they become a monitor dropdown with one Apply button on a single row.
 M.APPLY_ROW_MAX = 3
+-- A rough width per character of a small button label, and the button's own padding.
+M.CHAR_W, M.BUTTON_PAD = 7, 24
 M.applyTarget = nil
 
 function M.applyTo(model, c, a, innerWidth)
@@ -151,8 +153,19 @@ function M.applyTo(model, c, a, innerWidth)
     return (desc and desc ~= "") and (desc .. " · " .. o.name) or o.name
   end
   local row
-  if n <= M.APPLY_ROW_MAX then
-    local bw = math.floor(((innerWidth or 236) - 6 * (n - 1)) / n)
+  local bw = math.floor(((innerWidth or 236) - 6 * (n - 1)) / n)
+  -- Equal buttons only while every name fits its button; a long one ("Desk (WSBELOW-1…")
+  -- would be cut off, so the dropdown takes over (final check, F6).
+  local fits = true
+  for _, o in ipairs(outs) do
+    -- The built-in names (Left, Middle, Monitor 2) are short; a name with its connector
+    -- added is the one that can be cut off.
+    local withConnector = o.baseLabel ~= nil and o.label ~= o.baseLabel
+    if withConnector and (utf8.len(o.label or o.name) or 0) * M.CHAR_W + M.BUTTON_PAD > bw then
+      fits = false
+    end
+  end
+  if n <= M.APPLY_ROW_MAX and fits then
     local buttons = {}
     for _, o in ipairs(outs) do
       table.insert(buttons, ui.button({
