@@ -411,6 +411,22 @@ T.test("favoriting over IPC updates an open Favorites tab, which explains how to
   T.eq(result.items[1].path, path)
 end)
 
+T.test("Wallhaven tags reach the preview of the selected card", function()
+  bootBoth(3, {})
+  stub.onHttp = function()
+    return { ok = true, status = 200, body = T.fixture("wallhaven/wallpaper_detail.json") }
+  end
+  local modelLib = T.plugin("lib/ui/model.luau")
+  local model = modelLib.new("test", function() end)
+  local card = { id = "wallhaven:9oe8yd", kind = "wallhaven", whId = "9oe8yd" }
+  model.loadDetails(card)
+  stub.flush()
+  local d = model.details[card.id]
+  T.ok(d ~= nil and d.pending == nil, "the answer replaces the pending entry")
+  T.eq(d.tags[1], "Léa Pinto")
+  T.eq(d.uploader, "example_uploader")
+end)
+
 T.test("a blocked Find similar search reads as a sentence and offers the website", function()
   bootBoth(3, {})
   stub.commands["xdg-open"] = true

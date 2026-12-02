@@ -145,7 +145,8 @@ function M.new(sender, onChange, opts)
 
   noctalia.state.watch("details:" .. sender, function(d)
     if type(d) == "table" and d.id then
-      self.details[d.id] = d
+      -- The core answers with the bare Wallhaven id; cards are keyed "wallhaven:<id>".
+      self.details["wallhaven:" .. d.id] = d
       changed("details")
     end
   end)
