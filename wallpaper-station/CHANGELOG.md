@@ -8,6 +8,11 @@
 - Choosing what rotates is explained on the Rotation screen: what sources, Picks and weights are, with tooltips. New Picks only preset. "Add to rotation" is now "Add to Picks".
 - Select several wallpapers (circle on a card, `s`, Shift with the arrow keys, `a`) and favorite, add to Picks, hide, save or move them to the Trash together. Move to Trash is also in a single wallpaper's actions.
 - First start: one notification with an Open button, and a welcome card that walks through the folder, what rotates, the rotation switch and how to open the panel next time.
+- Settings controls fit the value: Browse categories are chips, Color source monitor is a list of your monitors, file formats are small chips, and 0 or -1 values say what they mean (auto, as shell, off, at start only).
+- A failed Move to Trash says why; saving several Wallhaven wallpapers notifies once with the total.
+- Rotation: a missing source folder says "Folder not found", the footer says "Nothing to pick" when every source is off, `next` no longer picks the picture already on screen, and a `next` waiting on a picture that never arrives ends with "Nothing to change to".
+- A search with no matches names the text and offers Clear search. The gallery has a Settings button.
+- Fixes: the crop dialog stayed blank with a long cache folder path; `open grid <tab>` was ignored after the core restarted; "Cache cleared" mentioned a restart when nothing was set aside.
 
 ## 0.25.0
 
