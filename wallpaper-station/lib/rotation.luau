@@ -42,35 +42,49 @@ function M.applyPreset(sources, preset)
   return sources
 end
 
--- Names the preset the current switches correspond to, or "custom".
-function M.detectPreset(sources)
+-- Whether the switches and weights are what preset `name` sets.
+function M.presetMatches(sources, name)
+  if name == "mixed" then
+    for _, s in ipairs(sources) do
+      if not s.enabled or s.weight ~= 50 then
+        return false
+      end
+    end
+    return #sources > 0
+  end
+  if name ~= "local" and name ~= "wallhaven" then
+    return false
+  end
+  -- Picks are on in both; at least one source of the preset's own kind must be on too.
+  local own = false
+  for _, s in ipairs(sources) do
+    local want = s.kind == "picks" or ((name == "local") == M.isLocalKind(s.kind))
+    if (s.enabled == true) ~= want then
+      return false
+    end
+    if s.kind ~= "picks" and s.enabled == true then
+      own = true
+    end
+  end
+  return own
+end
+
+-- Names the preset the current switches correspond to, or "custom". `current` is the preset
+-- in use: it stays while it still matches, and a named preset that stops matching becomes
+-- Custom rather than another preset the switches happen to fit (round 20, G2: with no
+-- Wallhaven source, a weight change under Mixed read as Local). From Custom (or unknown)
+-- an exact match is recognised again, Mixed first.
+function M.detectPreset(sources, current)
   if #sources == 0 then
     return "local"
   end
-  for _, name in ipairs({ "local", "wallhaven" }) do
-    -- Picks are on in both; at least one source of the preset's own kind must be on too.
-    local match, own = true, false
-    for _, s in ipairs(sources) do
-      local want = s.kind == "picks" or ((name == "local") == M.isLocalKind(s.kind))
-      if (s.enabled == true) ~= want then
-        match = false
-      end
-      if s.kind ~= "picks" and s.enabled == true then
-        own = true
-      end
-    end
-    if match and own then
+  if current ~= nil and current ~= "custom" then
+    return M.presetMatches(sources, current) and current or "custom"
+  end
+  for _, name in ipairs({ "mixed", "local", "wallhaven" }) do
+    if M.presetMatches(sources, name) then
       return name
     end
-  end
-  local mixed = true
-  for _, s in ipairs(sources) do
-    if not s.enabled or s.weight ~= 50 then
-      mixed = false
-    end
-  end
-  if mixed then
-    return "mixed"
   end
   return "custom"
 end

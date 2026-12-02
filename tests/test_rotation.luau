@@ -281,3 +281,17 @@ T.test("S6: the Picks source gives the picks of the preset's kind", function()
   local only = { { id = "picks", kind = "picks", enabled = true }, { id = "f", kind = "folder", enabled = false } }
   T.eq(rotation.detectPreset(only), "custom", "only Picks on is no preset")
 end)
+
+T.test("G2: a weight change under Mixed reads as Custom, and back to 50 as Mixed again", function()
+  local srcs = {
+    { id = "f1", kind = "folder", enabled = true, weight = 50 },
+    { id = "picks", kind = "picks", enabled = true, weight = 50 },
+  }
+  T.eq(rotation.detectPreset(srcs, "mixed"), "mixed", "still Mixed")
+  srcs[1].weight = 55
+  local p = rotation.detectPreset(srcs, "mixed")
+  T.eq(p, "custom", "not Local, though no Wallhaven source exists")
+  srcs[1].weight = 50
+  T.eq(rotation.detectPreset(srcs, p), "mixed", "back to Mixed")
+  T.eq(rotation.detectPreset(srcs, "local"), "local", "Local stays Local while it matches")
+end)

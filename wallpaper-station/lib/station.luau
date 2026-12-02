@@ -1122,7 +1122,7 @@ function M.new(ctx)
     if not util.contains(rotation.PRESETS, name) then
       return
     end
-    if rotation.detectPreset(data.rotation.sources) == "custom" then
+    if rotation.detectPreset(data.rotation.sources, data.rotation.preset) == "custom" then
       local snap = {}
       for _, src in ipairs(data.rotation.sources) do
         snap[src.id] = { enabled = src.enabled == true, weight = src.weight }
@@ -1175,7 +1175,7 @@ function M.new(ctx)
     if fields.recursive ~= nil then
       src.recursive = fields.recursive == true
     end
-    data.rotation.preset = rotation.detectPreset(data.rotation.sources)
+    data.rotation.preset = rotation.detectPreset(data.rotation.sources, data.rotation.preset)
     self.queues = {}
     save()
     self.refill()
@@ -1184,7 +1184,7 @@ function M.new(ctx)
 
   function self.addSource(src)
     table.insert(data.rotation.sources, src)
-    data.rotation.preset = rotation.detectPreset(data.rotation.sources)
+    data.rotation.preset = rotation.detectPreset(data.rotation.sources, data.rotation.preset)
     save()
     self.refill()
     self.publish()
@@ -1194,7 +1194,7 @@ function M.new(ctx)
     local src, i = sources.find(data.rotation.sources, id)
     if src and src.kind ~= "folder" and src.kind ~= "picks" then
       table.remove(data.rotation.sources, i)
-      data.rotation.preset = rotation.detectPreset(data.rotation.sources)
+      data.rotation.preset = rotation.detectPreset(data.rotation.sources, data.rotation.preset)
       save()
       self.publish()
     end
