@@ -816,6 +816,7 @@
   "reason_short": {
     "crop_gif": "not for GIFs",
     "no_key": "needs an API key",
-    "unavailable": "unavailable"
+    "unavailable": "unavailable",
+    "gifs_cant_crop": "GIFs can't be cropped."
   }
 }

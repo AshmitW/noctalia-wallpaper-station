@@ -2370,3 +2370,31 @@ T.test("X1: saving a search keeps every row's count and the new row says Fetchin
   noctalia.http = realHttp
   local _ = coreEnv
 end)
+
+T.test("X2: c on a GIF says GIFs can't be cropped", function()
+  local core, grid, coreEnv = bootBoth(1, {})
+  stub.commands.python3 = true
+  core.refreshDeps()
+  core.state.data.ui.firstRunDone = true
+  local gif = LIB .. "/anim.gif"
+  stub.fs[gif] = { content = "g" }
+  table.insert(core.library.items, 1, { path = gif, gif = true, width = 640, height = 360, mtime = 0, size = 10 })
+  core.library.byPath[gif] = core.library.items[1]
+  core.library.listVersion = core.library.listVersion + 1
+  core.library.itemsVersion = (core.library.itemsVersion or 0) + 1
+  core.publishStatus()
+  grid.onOpen(nil)
+  for _ = 1, 4 do
+    stub.flush()
+    stub.advance(100)
+    coreEnv.update()
+    grid.update()
+  end
+  local before = #stub.calls("notify")
+  grid.onKey("Home", true)
+  grid.onKey("c", true)
+  -- No flush: said by the grid itself, before any round trip to the core.
+  local n = stub.calls("notify")
+  T.ok(#n > before, "a notification at once")
+  T.eq({ n[#n].a, n[#n].b }, { "action.crop", "reason_short.gifs_cant_crop" })
+end)

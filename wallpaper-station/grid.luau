@@ -617,6 +617,15 @@ render = function()
   }))
 end
 
+-- The panel snapshot can carry an empty focused output name; "focused" lets the core pick.
+local function focusedOutput()
+  local name = noctalia.focusedOutputName()
+  if type(name) ~= "string" or name == "" then
+    return "focused"
+  end
+  return name
+end
+
 local KEYMAP = {
   Left = "left", h = "left", Right = "right", l = "right", Up = "up", k = "up", Down = "down", j = "down",
   Prior = "pageup", Next = "pagedown", Home = "home", End = "end",
@@ -691,7 +700,7 @@ function onKey(chord, pressed)
   elseif chord == "shift+Return" then
     -- Noctalia gives a panel no focused monitor (focusedOutputName() is nil there), so the
     -- core resolves "focused" (outputs.resolve).
-    applySelected(noctalia.focusedOutputName() or "focused")
+    applySelected(focusedOutput())
   elseif chord == "space" then
     ui_.peek = not ui_.peek
     render()
@@ -711,7 +720,12 @@ function onKey(chord, pressed)
       model.never(c)
     end
   elseif chord == "c" then
-    model.crop(c, noctalia.focusedOutputName() or "focused")
+    -- Said here, at once: a GIF never reaches the crop (report 16, X2).
+    if c and c.gif then
+      noctalia.notify(tr("action.crop"), tr("reason_short.gifs_cant_crop"))
+      return
+    end
+    model.crop(c, focusedOutput())
   elseif chord == "slash" then
     ui_.searchFocusKey = ui_.searchFocusKey + 1
     ui_.focusSearch = true
