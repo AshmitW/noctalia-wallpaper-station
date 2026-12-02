@@ -573,7 +573,8 @@
     "off_hint": "Rotation is off. Turn it on with the switch on the left.",
     "conflict_fixed": "Noctalia's own rotation was on, so it was turned off to keep two rotations from fighting.",
     "nothing_on": "Nothing is on, so rotation has nothing to pick. Turn a source on, or choose a preset.",
-    "colors_from": "Theme colors come from {monitor}."
+    "colors_from": "Theme colors come from {monitor}.",
+    "folder_missing": "Folder not found"
   },
   "save_search": {
     "title": "Save this search",

@@ -57,6 +57,10 @@ function M.sourceRow(model, src, counts)
   local st = model.status()
   local err = st.poolErrors and st.poolErrors[src.id]
   local count = counts and counts[src.id]
+  -- A folder that is gone says so instead of "0 pictures".
+  if err == nil and src.kind == "folder" and src.path and noctalia.fileInfo(util.expand(src.path)) == nil then
+    err = "folder_missing"
+  end
   -- A Wallhaven source with no count and no error has not had results yet.
   local network = src.kind == "wallhaven_search" or src.kind == "wallhaven_collection"
   -- A folder whose pictures the running scan has not delivered yet.
@@ -108,7 +112,8 @@ function M.sourceRow(model, src, counts)
     ui.column({ flexGrow = 1, gap = 2, tooltip = src.kind == "picks" and tr("rotation.picks_tip") or nil }, {
       ui.label({ text = src.kind == "picks" and tr("tab.picks") or sourceLabel(src), maxLines = 1, fontSize = theme.font.body }),
       ui.label({
-        text = (fetching and tr("rotation.fetching") or (scanning and tr("rotation.scanning")) or (count ~= nil and util.trn("rotation.items", count) or "")) .. (err and ("  ·  " .. tr("error." .. tostring(err))) or ""),
+        text = err == "folder_missing" and tr("rotation.folder_missing")
+          or ((fetching and tr("rotation.fetching") or (scanning and tr("rotation.scanning")) or (count ~= nil and util.trn("rotation.items", count) or "")) .. (err and ("  ·  " .. tr("error." .. tostring(err))) or "")),
         fontSize = theme.font.small, color = err and theme.colors.error or theme.colors.muted,
       }),
     }),
