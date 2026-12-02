@@ -162,6 +162,9 @@ render = guarded(function()
       ui.button({ key = "b-gallery-2", text = tr("tab.status"), glyph = "info-circle", controlSize = "sm", variant = "outline", onClick = function()
         model.send("open", { layout = "grid", tab = "status" })
       end }),
+      ui.button({ key = "b-gallery-settings", text = tr("tab.settings"), glyph = "settings", controlSize = "sm", variant = "outline", onClick = function()
+        model.send("open", { layout = "grid", tab = "settings" })
+      end }),
       ui.spacer({ flexGrow = 1 }),
       common.search(model, selectedCard, 360, function(dir)
         select(st.selected + dir)

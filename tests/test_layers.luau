@@ -283,3 +283,16 @@ T.test("T5: the layer search hint fits the strip's narrow field", function()
   f:close()
   T.ok(utf8.len(en.layer.search_browse) <= 24, "hint: " .. en.layer.search_browse)
 end)
+
+T.test("phase 2: the gallery header opens Settings in the grid", function()
+  local core, _ = boot(5, "gallery")
+  local b = stub.byKey(stub.lastTree, "b-gallery-settings")
+  T.ok(b ~= nil, "a Settings button")
+  b.props.onClick()
+  for _ = 1, 5 do
+    stub.flush()
+    core.jobs.drain()
+  end
+  local req = stub.state.open_request
+  T.ok(type(req) == "table" and req.tab == "settings", "the grid is asked for Settings: " .. tostring(req and req.tab))
+end)
