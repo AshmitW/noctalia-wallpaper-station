@@ -836,3 +836,23 @@ T.test("T1: a change that can never happen gives up with a notification", functi
   local n = stub.calls("notify")
   T.ok(#n > before and n[#n].a == "notify.nothing_title", "Nothing to change to")
 end)
+
+T.test("U1: a queued picture shown since it was queued is not shown again", function()
+  seedLibrary(8)
+  local env, core = boot({ rotation_enabled = true, scope = "per-monitor", prefetch_count = 2 })
+  settle(env, 600)
+  local st = core.station
+  local q = st.queues["DP-6"]
+  local head
+  for _, e in ipairs(q) do
+    if e.state == "ready" then
+      head = e
+      break
+    end
+  end
+  T.ok(head ~= nil, "a ready head")
+  st.memory().push(head.item.id)
+  env.onIpc("next", "DP-6")
+  settle(env, 600)
+  T.ok(core.state.data.current["DP-6"].id ~= head.item.id, "the remembered picture is skipped")
+end)

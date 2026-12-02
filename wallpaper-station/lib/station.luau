@@ -732,6 +732,15 @@ function M.new(ctx)
     end)
   end
 
+  local function recentlyShown(slot, item)
+    local id = item and (item.id or item.path)
+    if id == nil then
+      return false
+    end
+    local cur = slot ~= "*" and data.current[slot] or nil
+    return memory.has(id) or (cur ~= nil and cur.id == id)
+  end
+
   -- Takes ready queue entries (or picks a local item right away) and applies them.
   -- `only` limits the change to one output.
   -- firstAt: when a deferred change was first asked for (see tick).
@@ -799,7 +808,13 @@ function M.new(ctx)
           return
         end
       end
+      -- A queued picture shown since it was queued (it landed through another path while
+      -- this one waited) is dropped, not shown again (report 13, U1).
       local entry = rotation.queueTake(q)
+      while entry ~= nil and recentlyShown(slot, entry.item) do
+        util.debug("station: dropping " .. tostring(entry.item.id) .. " from the queue, shown recently")
+        entry = rotation.queueTake(q)
+      end
       self.prepareHead(slot)
       local ref = nil
       -- Nothing ready, but a picture for this monitor is already downloading: show that one
@@ -807,7 +822,7 @@ function M.new(ctx)
       local inFlight = nil
       if entry == nil then
         for _, e in ipairs(q) do
-          if e.state == "preparing" and e.onReady == nil then
+          if e.state == "preparing" and e.onReady == nil and not recentlyShown(slot, e.item) then
             inFlight = e
             break
           end
