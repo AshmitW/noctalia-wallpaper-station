@@ -79,8 +79,20 @@ ui_.hoverClearAt = nil
 local HOVER_CLEAR_MS = 400
 local BULK_RESULT_MS = 4000
 
-local handledSeq = 0
-local handledConvertSeq = 0
+-- The last request of each kind handled, by time and number: the core's numbers start
+-- again at 0 when its service restarts while this panel lives on.
+local handledOpen = { seq = 0, at = 0 }
+local handledConvert = { seq = 0, at = 0 }
+
+local function isNew(req, last)
+  local at = type(req.at) == "number" and req.at or 0
+  local seq = req.seq or 0
+  if at > last.at or (at == last.at and seq > last.seq) then
+    last.at, last.seq = at, seq
+    return true
+  end
+  return false
+end
 
 local function closeDialog()
   if ui_.dialog == "crop" then
@@ -104,10 +116,9 @@ end
 -- runs on open; the age check keeps an old request from reopening the dialog later.
 local function handleConvertRequest()
   local req = model and model.data.convert_request
-  if type(req) ~= "table" or (req.seq or 0) <= handledConvertSeq then
+  if type(req) ~= "table" or not isNew(req, handledConvert) then
     return
   end
-  handledConvertSeq = req.seq or 0
   -- A request without a time comes from an older version and is always stale.
   local fresh = type(req.at) == "number" and noctalia.nowMs() - req.at <= CONVERT_REQUEST_MAX_AGE_MS
   model.send("convert-request-done", { seq = req.seq })
@@ -131,10 +142,9 @@ end
 -- `open` from IPC or a layer can name a tab or the rotation/status screen.
 local function handleOpenRequest()
   local req = model and model.data.open_request
-  if type(req) ~= "table" or req.layout ~= "grid" or (req.seq or 0) <= handledSeq then
+  if type(req) ~= "table" or req.layout ~= "grid" or not isNew(req, handledOpen) then
     return
   end
-  handledSeq = req.seq or 0
   -- Host state outlives a plugin reload, so an old request would otherwise switch the tab
   -- of the next open (a fresh install opening on Wallhaven).
   if type(req.at) ~= "number" or noctalia.nowMs() - req.at > CONVERT_REQUEST_MAX_AGE_MS then
