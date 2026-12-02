@@ -1123,6 +1123,13 @@ function M.new(ctx)
     self.publish()
   end
 
+  -- "Nothing available" is about the sources as they were; a change to them drops it.
+  local function sourcesChanged()
+    if self.lastError == util.tr("status.nothing_available") then
+      self.lastError = nil
+    end
+  end
+
   -- A preset overwrites every source's switch (and, for Mixed, weight). Hand-set switches
   -- are kept first, so the Custom chip or `preset custom` brings them back.
   function self.setPreset(name)
@@ -1133,6 +1140,7 @@ function M.new(ctx)
     if not util.contains(rotation.ALL_PRESETS, name) then
       return
     end
+    sourcesChanged()
     if rotation.detectPreset(data.rotation.sources, data.rotation.preset) == "custom" then
       local snap = {}
       for _, src in ipairs(data.rotation.sources) do
@@ -1177,6 +1185,7 @@ function M.new(ctx)
     if src == nil then
       return
     end
+    sourcesChanged()
     if fields.enabled ~= nil then
       src.enabled = fields.enabled == true
     end
@@ -1194,6 +1203,7 @@ function M.new(ctx)
   end
 
   function self.addSource(src)
+    sourcesChanged()
     table.insert(data.rotation.sources, src)
     data.rotation.preset = rotation.detectPreset(data.rotation.sources, data.rotation.preset)
     save()

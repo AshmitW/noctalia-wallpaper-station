@@ -461,3 +461,11 @@ T.test("phase 2: with every source off the footer says there is nothing to pick"
   T.ok(string.find(t, "status.nothing_on", 1, true) ~= nil)
   T.eq(string.find(t, "status.next_in", 1, true), nil)
 end)
+
+T.test("phase 2: turning a source back on drops the old nothing-available error", function()
+  local core = boot({ rotation_enabled = true })
+  core.station.lastError = "status.nothing_available"
+  local id = core.state.data.rotation.sources[1].id
+  core.station.updateSource(id, { enabled = true })
+  T.eq(core.station.lastError, nil)
+end)
