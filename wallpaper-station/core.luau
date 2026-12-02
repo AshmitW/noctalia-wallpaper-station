@@ -320,7 +320,7 @@ local station = stationLib.new({
   -- at the next minute's maintenance (report 12, T1).
   fetchPools = function()
     remote.maintain(state.data.rotation.sources, function(id)
-      return station.memory().has(id)
+      return core.station.memory().has(id)
     end)
   end,
   fetchItem = function(ref, cb)
