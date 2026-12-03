@@ -641,12 +641,16 @@ function M.new(opts)
         return
       end
       self.query(function(ok)
-        if ok and self.daemon.state == "unknown" and next(self.owned) == nil and next(self.wanted) == nil then
+        if self.daemon.state ~= "unknown" or next(self.owned) ~= nil or next(self.wanted) ~= nil then
+          return
+        end
+        if ok then
           dbg("stopping an awww-daemon no output uses")
           host.runAsync({ "awww", "kill", "-n", M.NAMESPACE })
-          self.daemon.state = "down"
-          changed()
         end
+        -- No daemon answered: none runs, which is the idle state.
+        self.daemon.state = "down"
+        changed()
       end)
     end, "daemon-stale")
   end

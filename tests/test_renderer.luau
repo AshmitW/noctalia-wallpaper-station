@@ -576,6 +576,16 @@ T.test("S4: at start a daemon no output uses is stopped, one in use is kept", fu
   T.eq(find("run", isRun("kill"), mark + 1), nil, "a daemon drawing a GIF stays")
 end)
 
+T.test("at start with no daemon running, awww reads as idle, not unknown", function()
+  fakeAwww({ up = false })
+  local r, pump = setup("hybrid")
+  local mark = #stub.log
+  r.startupCleanup()
+  pump()
+  T.eq(r.daemon.state, "down")
+  T.eq(find("run", isRun("kill"), mark + 1), nil, "nothing to stop")
+end)
+
 T.test("U2: no redraw on a monitor that is gone, and no raw awww text for people", function()
   fakeAwww({ up = true })
   local r, pump = setup("hybrid")
