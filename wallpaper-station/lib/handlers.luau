@@ -132,8 +132,10 @@ function M.build(core)
     end
     if ref.kind == "wallhaven" and ref.shortUrl then
       openUrl(ref.shortUrl)
-    elseif ref.path then
+    elseif ref.path and noctalia.fileExists(ref.path) then
       noctalia.revealPath(ref.path)
+    elseif ref.path then
+      core.notifyError(util.tr("action.reveal"), util.tr("notify.file_missing", { name = util.displayName(ref.path) }))
     end
   end
 

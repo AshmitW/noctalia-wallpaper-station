@@ -2809,3 +2809,23 @@ T.test("the converter keeps its length when the slider echoes a short clip's cap
   grid.update()
   T.eq(stub.byKey(stub.lastTree, "conv-len").props.value, 9, "a real change is kept")
 end)
+
+T.test("open-source on a picture whose file is gone says so instead of opening a folder", function()
+  local core, _, coreEnv = bootBoth(3, {})
+  local gone = "/home/test/Pictures/gone.jpg"
+  core.state.data.current["DP-5"] = { id = gone, kind = "local", path = gone }
+  coreEnv.onIpc("open-source", "DP-5")
+  stub.flush()
+  T.eq(#stub.calls("revealPath"), 0, "no file manager")
+  local said = false
+  for _, kind in ipairs({ "notify", "notifyError" }) do
+    for _, c in ipairs(stub.calls(kind)) do
+      said = said or string.find(tostring(c.b), "notify.file_missing", 1, true) ~= nil
+    end
+  end
+  T.ok(said, "says the file is gone")
+  local here = LIB .. "/img001.jpg"
+  core.state.data.current["DP-5"] = { id = here, kind = "local", path = here }
+  coreEnv.onIpc("open-source", "DP-5")
+  T.eq(#stub.calls("revealPath"), 1, "an existing file opens in the file manager")
+end)
