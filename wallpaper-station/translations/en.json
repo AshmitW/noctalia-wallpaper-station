@@ -930,12 +930,8 @@
     "clear_search": "Clear search",
     "key_none": "No key",
     "key_saved": "Key saved",
-    "key_new": "New key, saved with Save",
-    "key_removed": "Key removed with Save",
-    "key_add": "Add key",
-    "key_change": "Change",
-    "key_remove": "Remove",
-    "key_placeholder": "Paste your API key",
+    "key_manage": "Manage key",
+    "key_manage_tip": "Opens Noctalia's settings for this plugin, where the key is added, changed or removed.",
     "add_placeholder": "Add…",
     "add_monitor_name": "DP-6=Desk",
     "remove_entry": "Remove",
@@ -976,6 +972,7 @@
     "largest_monitor": "Largest monitor",
     "not_connected": "{name} (not connected)",
     "desc": {
+      "api_key": "Optional. Unlocks NSFW, your collections and account defaults. Set it in Noctalia's settings with Manage key. Default: empty.",
       "rotation_enabled": "Change the wallpaper on a schedule. Turning it on also turns off Noctalia's own rotation. Default: off.",
       "categories_default": "Categories selected when the Wallhaven tab opens. Changing them also resets the Wallhaven tab. Default: all three.",
       "color_source_output": "Monitor whose wallpaper sets the shell colors. Only matters with more than one monitor. Default: the largest monitor."
