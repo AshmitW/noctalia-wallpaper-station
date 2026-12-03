@@ -2829,3 +2829,30 @@ T.test("open-source on a picture whose file is gone says so instead of opening a
   coreEnv.onIpc("open-source", "DP-5")
   T.eq(#stub.calls("revealPath"), 1, "an existing file opens in the file manager")
 end)
+
+T.test("after Apply crop on a taken name, a question replaces the crop view", function()
+  bootBoth(3, {})
+  local media = T.plugin("lib/ui/media_view.luau")
+  local sent = {}
+  local model = { data = { crop = { active = true, seq = 1, socket = "/s", width = 800, height = 450, output = "DP-5", name = "tall.jpg",
+      outW = 1920, outH = 1080, size = 1, minSize = 0.5, existing = "tall-crop-1920x1080.png" } },
+    outputLabel = function(n) return n end,
+    send = function(verb, args) table.insert(sent, { verb, args }) end }
+  local tree = media.crop(model, {}, function() end)
+  local texts = {}
+  for _, n in ipairs(stub.find(tree, function(x) return x.type == "label" end)) do
+    table.insert(texts, n.props.text)
+  end
+  T.eq(texts[1], "crop.exists_title")
+  T.eq(texts[2], "tall-crop-1920x1080.png", "names the file")
+  T.eq(#stub.find(tree, function(x) return x.type == "pixelStream" end), 0, "the crop view is gone while asking")
+  stub.byKey(tree, "crop-replace").props.onClick()
+  stub.byKey(tree, "crop-keep-both").props.onClick()
+  stub.byKey(tree, "crop-back").props.onClick()
+  T.eq(sent[1], { "crop-apply", { mode = "replace" } })
+  T.eq(sent[2], { "crop-apply", { mode = "keep" } })
+  T.eq(sent[3], { "crop-keep-editing", {} })
+  model.data.crop.existing = nil
+  tree = media.crop(model, {}, function() end)
+  T.eq(#stub.find(tree, function(x) return x.type == "pixelStream" end), 1, "Back shows the crop again")
+end)

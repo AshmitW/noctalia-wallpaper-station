@@ -440,10 +440,11 @@ function M.new(opts)
   end
 
   -- Copies a file into the save folder; cache and library may sit on different filesystems.
-  function self.copyTo(src, folder, name, cb)
+  -- An existing file of that name is kept and returned as is, unless overwrite is set.
+  function self.copyTo(src, folder, name, cb, overwrite)
     noctalia.mkdirAll(folder)
     local dest = util.joinPath(folder, name)
-    if noctalia.fileExists(dest) then
+    if noctalia.fileExists(dest) and not overwrite then
       cb(dest, true)
       return
     end

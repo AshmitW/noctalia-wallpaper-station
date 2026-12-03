@@ -358,6 +358,142 @@ T.test("crop session: helper started, pointer moves the box, apply saves and set
   T.eq(stub.state.crop.active, false)
 end)
 
+T.test("review 1699: cropping the same picture again asks, then replaces or keeps both", function()
+  local env = boot({})
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "cp" then
+      stub.fs[argv[5]] = { content = stub.fs[argv[4]] and stub.fs[argv[4]].content }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local card = { id = LIB .. "/tall.jpg", kind = "local", path = LIB .. "/tall.jpg", width = 1080, height = 1920 }
+  local dest = "/home/test/Pictures/Wallpapers/Wallhaven/tall-crop-2560x1440.png"
+  local seq = 0
+  local function send(verb, args)
+    seq = seq + 1
+    noctalia.state.set("cmd", { id = "g:" .. seq, sender = "grid", verb = verb, args = args or {} })
+  end
+  local function lastCropOutput()
+    local out
+    for _, e in ipairs(stub.calls("run")) do
+      if type(e.a) == "table" and e.a[1] == "ffmpeg" and util.contains(e.a, "-vf") then
+        out = e.a[#e.a]
+      end
+    end
+    return out
+  end
+  local function render(content)
+    local out = lastCropOutput()
+    stub.fs[out] = { content = content }
+    settle(env, 500)
+  end
+  send("crop-item", { card = card, output = "DP-6" })
+  send("crop-apply")
+  render("first")
+  T.eq(stub.fs[dest].content, "first")
+
+  -- Same picture, same size: asks, renders nothing yet, and stays open.
+  send("crop-item", { card = card, output = "DP-6" })
+  local before = #stub.calls("run")
+  send("crop-apply")
+  T.eq(stub.state.crop.active, true, "the dialog stays")
+  T.eq(stub.state.crop.existing, "tall-crop-2560x1440.png")
+  local rendered = false
+  for i = before + 1, #stub.calls("run") do
+    local a = stub.calls("run")[i].a
+    rendered = rendered or (type(a) == "table" and a[1] == "ffmpeg")
+  end
+  T.ok(not rendered, "nothing rendered before the answer")
+  send("crop-keep-editing")
+  T.eq(stub.state.crop.existing, nil, "back to editing")
+
+  -- Replace: the new crop really replaces the file and is applied.
+  send("crop-apply")
+  send("crop-apply", { mode = "replace" })
+  render("second")
+  T.eq(stub.fs[dest].content, "second", "the new crop, not the old file")
+  T.eq(stub.wallpapers["DP-6"], dest)
+  T.eq(stub.state.crop.active, false)
+
+  -- Keep both: a numbered copy, the old one untouched.
+  send("crop-item", { card = card, output = "DP-6" })
+  send("crop-apply")
+  send("crop-apply", { mode = "keep" })
+  render("third")
+  local second = "/home/test/Pictures/Wallpapers/Wallhaven/tall-crop-2560x1440-2.png"
+  T.eq(stub.fs[second].content, "third")
+  T.eq(stub.fs[dest].content, "second")
+  T.eq(stub.wallpapers["DP-6"], second)
+end)
+
+-- A crop session against a save folder that may already hold files. before(dir) runs after
+-- the crop is rendered and before it is saved, to simulate a file appearing meanwhile.
+local function cropOnce(env, args, before)
+  stub.onRun = function(argv)
+    if type(argv) == "table" and argv[1] == "cp" then
+      stub.fs[argv[5]] = { content = stub.fs[argv[4]] and stub.fs[argv[4]].content }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local card = { id = LIB .. "/tall.jpg", kind = "local", path = LIB .. "/tall.jpg", width = 1080, height = 1920 }
+  noctalia.state.set("cmd", { id = "c:" .. stub.clock .. ":1", sender = "grid", verb = "crop-item", args = { card = card, output = "DP-6" } })
+  noctalia.state.set("cmd", { id = "c:" .. stub.clock .. ":2", sender = "grid", verb = "crop-apply", args = args })
+  local out
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "ffmpeg" and util.contains(e.a, "-vf") then
+      out = e.a[#e.a]
+    end
+  end
+  if before then
+    before()
+  end
+  stub.fs[out] = { content = "new crop" }
+  settle(env, 500)
+end
+
+T.test("Save as new copy takes the first free number and never overwrites", function()
+  local dir = "/home/test/Pictures/Wallpapers/Wallhaven/"
+  local base = dir .. "tall-crop-2560x1440"
+  local env = boot({})
+  for _, n in ipairs({ "", "-2", "-3", "-4" }) do
+    stub.fs[base .. n .. ".png"] = { content = "old" .. n }
+  end
+  cropOnce(env, { mode = "keep" })
+  T.eq(stub.fs[base .. "-5.png"].content, "new crop", "-2 to -4 taken: -5")
+  T.eq(stub.wallpapers["DP-6"], base .. "-5.png")
+
+  stub.fs[base .. "-6.png"] = { content = "theirs" }
+  cropOnce(env, { mode = "keep" })
+  T.eq(stub.fs[base .. "-6.png"].content, "theirs", "someone else's -6 is untouched")
+  T.eq(stub.fs[base .. "-7.png"].content, "new crop", "the crop goes to -7")
+
+  stub.fs[base .. "-3.png"] = nil
+  cropOnce(env, { mode = "keep" })
+  T.eq(stub.fs[base .. "-3.png"].content, "new crop", "a gap is filled")
+  for _, n in ipairs({ "", "-2", "-4" }) do
+    T.eq(stub.fs[base .. n .. ".png"].content, "old" .. n, "older crops untouched: " .. n)
+  end
+end)
+
+T.test("a name taken while the crop renders does not drop the crop", function()
+  local dir = "/home/test/Pictures/Wallpapers/Wallhaven/"
+  local base = dir .. "tall-crop-2560x1440"
+  local env = boot({})
+  -- A plain Apply on a free name; another program takes it during the render.
+  cropOnce(env, {}, function()
+    stub.fs[base .. ".png"] = { content = "theirs" }
+  end)
+  T.eq(stub.fs[base .. ".png"].content, "theirs", "their file is untouched")
+  T.eq(stub.fs[base .. "-2.png"].content, "new crop", "the crop is saved under the next free name")
+  T.eq(stub.wallpapers["DP-6"], base .. "-2.png", "and that is what is applied")
+  -- Save as new copy picked -3; it is taken during the render too.
+  cropOnce(env, { mode = "keep" }, function()
+    stub.fs[base .. "-3.png"] = { content = "theirs too" }
+  end)
+  T.eq(stub.fs[base .. "-3.png"].content, "theirs too")
+  T.eq(stub.fs[base .. "-4.png"].content, "new crop")
+end)
+
 T.test("frame-to-image mapping undoes the letterbox", function()
   boot({})
   local media = T.plugin("lib/media.luau")

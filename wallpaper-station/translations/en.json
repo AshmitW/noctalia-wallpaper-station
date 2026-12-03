@@ -830,7 +830,11 @@
   "crop": {
     "title": "Crop {name} for {output} ({w}x{h})",
     "hint": "Drag the box to move it, scroll or use the slider to zoom. Apply saves a copy and sets it.",
-    "no_zoom": "Smaller than the monitor: the box is as big as it gets and the copy is scaled up. Drag it to choose the part to keep."
+    "no_zoom": "Smaller than the monitor: the box is as big as it gets and the copy is scaled up. Drag it to choose the part to keep.",
+    "exists_title": "A file with this name already exists",
+    "back": "Back",
+    "save_copy": "Save as new copy",
+    "replace": "Replace"
   },
   "job": {
     "running": "converting",
