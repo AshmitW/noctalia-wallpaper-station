@@ -122,6 +122,34 @@ function M.estimates(c, outputs, duration, bpp)
   }
 end
 
+-- The job rows that fit under the form: every running job, then the newest finished ones
+-- for the video in the field, up to MAX_JOB_ROWS in all (two fit under the longest form). A finished GIF that is gone is
+-- left out (its Apply could not work). Returns the rows and how many finished were left out.
+M.MAX_JOB_ROWS = 2
+function M.visibleJobs(jobs, current, exists)
+  local running, done = {}, {}
+  for _, j in ipairs(jobs) do
+    local mine = j.input == nil or j.input == current
+    if j.kind == "convert" then
+      if j.state == "running" then
+        table.insert(running, j)
+      elseif mine and (j.state ~= "done" or exists(j.output) == true) then
+        table.insert(done, j)
+      end
+    end
+  end
+  local room = math.max(0, M.MAX_JOB_ROWS - #running)
+  local first = math.max(1, #done - room + 1)
+  local out = {}
+  for _, j in ipairs(running) do
+    table.insert(out, j)
+  end
+  for i = first, #done do
+    table.insert(out, done[i])
+  end
+  return out, first - 1
+end
+
 -- Return in the path field: Noctalia hands the panel's captured Return to onKey, not to the
 -- field, so the grid calls this (report 10, R1). Reads the typed path like Read file.
 function M.submitPath(model, view)
@@ -237,9 +265,10 @@ function M.converter(model, view, onClose)
   -- Jobs for the video in the field; a running one for another video stays listed, with
   -- its source (report 12, T3: an old finished row stayed under a new path).
   local current = util.expand(util.trim(c.path or ""))
-  for _, j in ipairs(model.data.convert_jobs or {}) do
+  local shown, olderDone = M.visibleJobs(model.data.convert_jobs or {}, current, noctalia.fileExists)
+  for _, j in ipairs(shown) do
     local mine = j.input == nil or j.input == current
-    if j.kind == "convert" and (mine or j.state == "running") then
+    do
       local label = j.label or ""
       if not mine and j.input then
         label = util.basename(j.input) .. " → " .. label
@@ -276,6 +305,10 @@ function M.converter(model, view, onClose)
       end
       table.insert(children, ui.row({ key = "job-" .. j.id, gap = 12, align = "center" }, cells))
     end
+  end
+  if olderDone > 0 then
+    table.insert(children, ui.label({ key = "conv-older", text = util.trn("convert.older_jobs", olderDone, { count = olderDone }),
+      fontSize = theme.font.small, color = theme.colors.muted }))
   end
   -- Convert only once the video was read: an unreadable path cannot be converted.
   local ready = info ~= nil and model.feature("converter").ok

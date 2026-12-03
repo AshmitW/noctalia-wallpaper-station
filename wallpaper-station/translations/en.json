@@ -790,6 +790,10 @@
     "apply_file": "Apply {name}",
     "probe_failed": "Could not read this file.",
     "file_missing": "File not found. Check the path.",
+    "older_jobs": {
+      "one": "{count} earlier GIF is in the output folder.",
+      "other": "{count} earlier GIFs are in the output folder."
+    },
     "start": "Start {s} s",
     "length": "Length {s} s",
     "fps": "{fps} fps",

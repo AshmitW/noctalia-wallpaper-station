@@ -2232,6 +2232,7 @@ T.test("S22: a finished conversion offers Show in folder and Apply", function()
   stub.fs["/home/test/Videos/clip.mp4"] = { content = "v" }
   core.run({ verb = "convert", args = { path = "/home/test/Videos/clip.mp4" } })
   local out = "/home/test/Pictures/Wallpapers/GIFs/clip.gif"
+  stub.fs[out] = { content = "gif" }
   noctalia.state.set("convert_jobs", { { id = "j1", kind = "convert", label = "clip.gif", state = "done", progress = 1, output = out } })
   stub.flush()
   grid.update()
@@ -2310,6 +2311,7 @@ T.test("T3: Convert waits for a readable video, old jobs stay with their video, 
   T.eq(cn[#cn].b, "convert.need_read")
   noctalia.state.set("convert_probe", { path = clip, info = { width = 1280, height = 720, fps = 24, duration = 3 } })
   local out = "/home/test/Pictures/Wallpapers/GIFs/clip.gif"
+  stub.fs[out] = { content = "gif" }
   noctalia.state.set("convert_jobs", { { id = "j1", kind = "convert", label = "clip.gif", state = "done", progress = 1, output = out, input = clip } })
   refresh()
   T.ok((convertButton().props.opacity or 1) == 1, "enabled once read")
@@ -2688,6 +2690,8 @@ T.test("G3: two finished jobs each have their own Show in folder and Apply", fun
   stub.fs[clip] = { content = "v" }
   core.run({ verb = "convert", args = { path = clip } })
   local dir = "/home/test/Pictures/Wallpapers/GIFs/"
+  stub.fs[dir .. "long.gif"] = { content = "gif" }
+  stub.fs[dir .. "long-2.gif"] = { content = "gif" }
   noctalia.state.set("convert_jobs", {
     { id = "a", kind = "convert", label = "long.gif", state = "done", progress = 1, output = dir .. "long.gif", input = clip },
     { id = "b", kind = "convert", label = "long-2.gif", state = "done", progress = 1, output = dir .. "long-2.gif", input = clip },
@@ -2761,4 +2765,24 @@ T.test("H2: a new folder has no count, not 0 items, while the lists are rebuilt 
   core.jobs.deferWithinMs = -1
   T.eq(during[art.id], nil, "not known yet, so the row keeps Scanning…")
   T.eq(during[libId], before[libId], "other rows keep their counts")
+end)
+
+T.test("converter job rows: running ones, then the newest finished, two at most", function()
+  local media = T.plugin("lib/ui/media_view.luau")
+  local function job(id, state, input, out)
+    return { id = id, kind = "convert", state = state, input = input or "/v/a.mp4", output = out or ("/g/" .. id .. ".gif") }
+  end
+  local gone = { ["/g/2.gif"] = true }
+  local exists = function(p) return not gone[p] end
+  local jobs = { job("1", "done"), job("2", "done"), job("3", "done"), job("4", "done"), job("5", "done"), job("6", "running") }
+  local shown, older = media.visibleJobs(jobs, "/v/a.mp4", exists)
+  local ids = {}
+  for _, j in ipairs(shown) do
+    table.insert(ids, j.id)
+  end
+  T.eq(ids, { "6", "5" }, "the running job first, then the newest finished")
+  T.eq(older, 3, "1, 3 and 4 are left out; 2 is gone from disk")
+  local other = media.visibleJobs({ job("7", "done", "/v/b.mp4"), job("8", "running", "/v/b.mp4") }, "/v/a.mp4", exists)
+  T.eq(#other, 1, "another video's running job stays, its finished one does not")
+  T.eq(other[1].id, "8")
 end)
