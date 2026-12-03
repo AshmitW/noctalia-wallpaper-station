@@ -19,7 +19,8 @@
 - The welcome card's Copy button says "Copied".
 - The Wallhaven filter row fits with both "× Color" and "× Similar" set.
 - Return in the Rotation screen's Add folder field adds the folder.
-- Fixes: Wallhaven tags and uploader never showed in the preview; a Wallhaven picture showed its cache name in Up next when the cache folder was changed; `unhide all` with nothing hidden said "0 hidden wallpapers are back"; the store catalog entry still said 0.25.0; the crop dialog stayed blank with a long cache folder path; `open grid <tab>` was ignored after the core restarted; "Cache cleared" mentioned a restart when nothing was set aside.
+- The converter lists running jobs and the newest finished ones (two rows), says how many earlier GIFs are in the output folder, and says "File not found" for a missing video.
+- Fixes: Wallhaven tags and uploader never showed in the preview; Change next to "Theme colors come from" did not scroll to that setting; Status said "unknown" instead of idle for awww at start; reading a short clip kept its length for the next, longer one; `open-source` on a deleted file opened the file manager instead of saying it is gone; a Wallhaven picture showed its cache name in Up next when the cache folder was changed; `unhide all` with nothing hidden said "0 hidden wallpapers are back"; the store catalog entry still said 0.25.0; the crop dialog stayed blank with a long cache folder path; `open grid <tab>` was ignored after the core restarted; "Cache cleared" mentioned a restart when nothing was set aside.
 
 ## 0.25.0
 
