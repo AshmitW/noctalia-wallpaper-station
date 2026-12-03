@@ -37,6 +37,9 @@ function stub.reset(opts)
   stub.onDownload = function(_url, _dest)
     return true
   end
+  stub.onImageHttp = nil
+  stub.holdImages = nil
+  stub.refuseImages = 0
 end
 
 local function record(kind, a, b, c)
@@ -242,6 +245,33 @@ function noctalia.processMatches(cb, ...)
 end
 
 function noctalia.http(req, cb)
+  -- Image downloads (Wallhaven's image hosts) are fetched with http by the plugin; here they
+  -- behave like the download stub: stub.onDownload decides, the body is "downloaded".
+  local host = type(req) == "table" and string.match(tostring(req.url), "^https://([^/]+)/")
+  if host == "w.wallhaven.cc" or host == "th.wallhaven.cc" then
+    record("download", req.url, req)
+    -- A test can make the host refuse the next n image requests (at its request limit).
+    if (stub.refuseImages or 0) > 0 then
+      stub.refuseImages = stub.refuseImages - 1
+      return false
+    end
+    -- A test can hold image downloads open: each held entry is finished with f(true or false).
+    if stub.holdImages then
+      table.insert(stub.holdImages, function(ok)
+        cb(ok and { ok = true, status = 200, body = "jpg" } or { ok = false, status = 0, body = "" })
+      end)
+      return true
+    end
+    local res = stub.onImageHttp and stub.onImageHttp(req) or nil
+    if res == nil then
+      local ok = stub.onDownload(req.url, nil)
+      res = ok and { ok = true, status = 200, body = "downloaded" } or { ok = false, status = 0, body = "" }
+    end
+    table.insert(stub.queue, function()
+      cb(res)
+    end)
+    return true
+  end
   record("http", req)
   local res = stub.onHttp(req)
   table.insert(stub.queue, function()

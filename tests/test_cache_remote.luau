@@ -113,7 +113,12 @@ T.test("fetchItem downloads to a part file, renames, and reuses the cached copy"
   T.eq(got, r.fullPath(ref))
   local dl = stub.calls("download")
   T.eq(#dl, 1)
-  T.ok(util.endsWith(dl[1].b, ".part"))
+  T.eq(dl[1].a, ref.url)
+  local part = false
+  for _, w in ipairs(stub.calls("writeFile")) do
+    part = part or w.a == r.fullPath(ref) .. ".part"
+  end
+  T.ok(part, "written to a part file first")
   r.fetchItem(ref, function(path)
     got = path
   end)
@@ -196,15 +201,7 @@ T.test("a thumbnail download refused by the host's request limit is retried, not
     outputsList = function() return { { name = "DP-6", width = 2560, height = 1440 } } end,
   })
   local ref = wallhaven.parseSearch(T.fixture("wallhaven/search_toplist.json")).items[1]
-  local realDownload = noctalia.download
-  local refusals = 2
-  noctalia.download = function(url, dest, cb)
-    if refusals > 0 then
-      refusals = refusals - 1
-      return false
-    end
-    return realDownload(url, dest, cb)
-  end
+  stub.refuseImages = 2
   local got
   r.fetchThumb(ref, function(path)
     got = path
@@ -214,7 +211,7 @@ T.test("a thumbnail download refused by the host's request limit is retried, not
     stub.advance(500)
     timers.tick()
   end
-  noctalia.download = realDownload
+  T.eq(stub.refuseImages, 0, "both refusals were hit")
   T.ok(got ~= nil, "the thumbnail arrived after the host accepted the retry")
   T.ok(stub.fs[got] ~= nil)
 end)
@@ -352,4 +349,49 @@ T.test("review 1699: the library's working files live in the work subfolder, not
   local lib = T.plugin("lib/library.luau")
   local l = lib.new({ cacheDir = function() return "/home/u/Downloads" end, dataDir = "/data", timers = util.newTimers(function() return stub.clock end) })
   T.eq(l.workDir(), "/home/u/Downloads/work")
+end)
+
+T.test("review 1699: images are downloaded without following redirects", function()
+  local r = newRemote({})
+  local ref = wallhaven.parseSearch(T.fixture("wallhaven/search_random.json")).items[1]
+  local seen
+  stub.onImageHttp = function(req)
+    seen = req
+    return { ok = true, status = 302, body = "" }
+  end
+  local got, err = "unset", nil
+  r.fetchItem(ref, function(path, e)
+    got, err = path, e
+  end)
+  stub.flush()
+  T.eq(seen.follow_redirects, false, "the request does not follow redirects")
+  T.eq(got, nil, "a redirect is a failed download")
+  T.eq(err, "download_failed")
+  T.eq(stub.fs[r.fullPath(ref)], nil, "no file")
+  T.eq(stub.fs[r.fullPath(ref) .. ".part"], nil, "no part file left")
+end)
+
+T.test("review 1699: an image is written exactly as received", function()
+  local r = newRemote({})
+  local ref = wallhaven.parseSearch(T.fixture("wallhaven/search_random.json")).items[1]
+  local bytes = "\137PNG\r\n\26\n\0\1\2\255 binary"
+  stub.onImageHttp = function()
+    return { ok = true, status = 200, body = bytes }
+  end
+  local got
+  r.fetchItem(ref, function(path)
+    got = path
+  end)
+  stub.flush()
+  T.eq(got, r.fullPath(ref))
+  T.eq(stub.fs[got].content, bytes)
+end)
+
+T.test("review 1699: a host the source does not allow is refused before any request", function()
+  newRemote({})
+  local requests = #stub.calls("http") + #stub.calls("download")
+  local status = remoteLib.fetchFile("https://evil.example/x.jpg", "/tmp/x.part", wallhaven.isAllowedUrl, function() end)
+  T.eq(status, "refused")
+  T.eq(#stub.calls("http") + #stub.calls("download"), requests, "no request made")
+  T.eq(remoteLib.fetchFile("https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", "/tmp/y.part", wallhaven.isAllowedUrl, function() end), "started")
 end)

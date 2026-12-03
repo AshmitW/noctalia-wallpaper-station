@@ -574,14 +574,7 @@ T.test("Q6: next on a monitor whose picture is still downloading says so, and sh
   stub.onDownload = function()
     return true
   end
-  local realDownload = noctalia.download
-  noctalia.download = function(url, dest, cb)
-    table.insert(held, function()
-      stub.fs[dest] = { content = "jpg" }
-      cb(true)
-    end)
-    return true
-  end
+  stub.holdImages = held
   for _, src in ipairs(core.state.data.rotation.sources) do
     src.enabled = src.kind == "picks"
   end
@@ -595,9 +588,9 @@ T.test("Q6: next on a monitor whose picture is still downloading says so, and sh
   env.update()
   local n = stub.calls("notify")
   T.eq(n[#n].a, "notify.preparing_title", "and a notification after a moment")
-  noctalia.download = realDownload
+  stub.holdImages = nil
   for _, f in ipairs(held) do
-    f()
+    f(true)
   end
   settle(env, 300)
   T.ok(core.state.data.current["DP-6"] and core.state.data.current["DP-6"].id == "wallhaven:abc123", "applied once downloaded")
@@ -678,13 +671,7 @@ for _, outcome in ipairs({ "fail", "dropped" }) do
     settle(env, 100)
     core.station.queues["DP-6"] = {}
     local held = {}
-    local realDownload = noctalia.download
-    noctalia.download = function(url, dest, cb)
-      table.insert(held, function()
-        cb(false)
-      end)
-      return true
-    end
+    stub.holdImages = held
     for _, src in ipairs(core.state.data.rotation.sources) do
       src.enabled = src.kind == "picks"
     end
@@ -697,12 +684,12 @@ for _, outcome in ipairs({ "fail", "dropped" }) do
     local waiting = core.station.statusView().waiting
     if outcome == "fail" then
       for _, f in ipairs(held) do
-        f()
+        f(false)
       end
     else
       core.station.queues = {}
     end
-    noctalia.download = realDownload
+    stub.holdImages = nil
     T.eq(waiting, "preparing", outcome .. ": preparing while downloading")
     settle(env, 300)
     T.eq(core.station.statusView().waiting, nil, outcome .. ": nothing left to wait for")
@@ -992,10 +979,8 @@ T.test("phase 2: a manual next whose picture fails to download ends with Nothing
   seedLibrary(4)
   local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
   settle(env, 100)
-  local realDownload = noctalia.download
-  noctalia.download = function(_url, _dest, cb)
-    cb(false)
-    return true
+  stub.onDownload = function()
+    return false
   end
   picksOnlyWallhaven(env, core)
   local before = #stub.calls("notify")
@@ -1004,7 +989,7 @@ T.test("phase 2: a manual next whose picture fails to download ends with Nothing
     stub.advance(100)
     env.update()
   end
-  noctalia.download = realDownload
+  T.ok(#stub.calls("download") > 0, "the download was tried")
   T.eq(core.station.statusView().waiting, nil, "not left preparing")
   T.ok(has(said(before), "notify.nothing_title"), "says there is nothing to change to: " .. table.concat(said(before), ","))
 end)
@@ -1013,10 +998,7 @@ T.test("phase 2: a manual next whose picture never arrives gives up after the li
   seedLibrary(4)
   local env, core = boot({ rotation_enabled = true, scope = "per-monitor" })
   settle(env, 100)
-  local realDownload = noctalia.download
-  noctalia.download = function()
-    return true
-  end
+  stub.holdImages = {}
   picksOnlyWallhaven(env, core)
   local before = #stub.calls("notify")
   env.onIpc("next", "DP-6")
@@ -1024,7 +1006,7 @@ T.test("phase 2: a manual next whose picture never arrives gives up after the li
     stub.advance(100)
     env.update()
   end
-  noctalia.download = realDownload
+  T.ok(#stub.holdImages > 0, "the download was started and never finished")
   T.eq(core.station.statusView().waiting, nil, "not left preparing")
   T.ok(has(said(before), "notify.nothing_title"), "says there is nothing to change to: " .. table.concat(said(before), ","))
 end)
