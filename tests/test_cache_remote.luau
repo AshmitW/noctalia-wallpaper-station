@@ -41,12 +41,34 @@ T.test("protected-only cache over the limit deletes nothing", function()
   T.eq(#cache.pruneDecision(files, 100, { ["/c/q"] = true }), 0)
 end)
 
-T.test("cleanup argv targets part files and temp folders only", function()
-  local argv = cache.cleanupArgv("/c")
+T.test("review 1699: cleanup searches only the plugin's own subfolders, never the cache folder itself", function()
+  local argv = cache.cleanupArgv("/home/u/Downloads/")
   T.eq(argv[1], "find")
+  T.eq(argv[2], "-P", "symlinks are not followed")
+  local starts = {}
+  local i = 3
+  while string.sub(argv[i], 1, 1) == "/" do
+    table.insert(starts, argv[i])
+    i = i + 1
+  end
+  T.eq(starts, { "/home/u/Downloads/thumbs", "/home/u/Downloads/wallhaven", "/home/u/Downloads/gif-scaled",
+    "/home/u/Downloads/crops-tmp", "/home/u/Downloads/convert-tmp", "/home/u/Downloads/work" })
+  T.ok(not util.contains(argv, "/home/u/Downloads") and not util.contains(argv, "/home/u/Downloads/"), "never the folder itself")
   T.ok(util.contains(argv, "*.part"))
-  T.ok(util.contains(argv, "/c/crops-tmp/*"))
   T.eq(argv[#argv], "-delete")
+end)
+
+T.test("review 1699: only files inside the plugin's subfolders count as its own", function()
+  T.ok(cache.owned("/c", "/c/thumbs/a.webp"))
+  T.ok(cache.owned("/c/", "/c/wallhaven/full/x.jpg"))
+  T.ok(not cache.owned("/c", "/c/other.part"), "a file directly in the cache folder")
+  T.ok(not cache.owned("/c", "/c/epoch"))
+  T.ok(not cache.owned("/c", "/c/thumbs/../../etc/passwd"), "..")
+  T.ok(not cache.owned("/c", "/c/thumbs/./x"), ".")
+  T.ok(not cache.owned("/c", "/c/thumbs/"), "the folder itself")
+  T.ok(not cache.owned("/c", "/c/thumbsX/a"), "a look-alike folder")
+  T.ok(not cache.owned("/c", "/elsewhere/thumbs/a"))
+  T.ok(not cache.owned("", "/thumbs/a"), "no cache folder")
 end)
 
 T.test("kept names", function()
@@ -286,4 +308,48 @@ T.test("R3: Clear retires image files instead of deleting them, and a new shell 
   T.eq(swept, 2)
   T.eq(stub.fs[thumb], nil)
   T.eq(stub.fs[full], nil)
+end)
+
+T.test("review 1699: the retired sweep deletes only listed files inside the plugin's subfolders", function()
+  local root = "/home/u/Downloads"
+  local mine = root .. "/thumbs/a-old.webp"
+  local foreign = root .. "/movie.mkv.part"
+  local escape = root .. "/thumbs/../../.ssh/id_ed25519"
+  local unlisted = root .. "/wallhaven/full/gone.jpg"
+  for _, p in ipairs({ mine, foreign, root .. "/.ssh/id_ed25519", unlisted }) do
+    stub.fs[p] = { content = "x" }
+  end
+  stub.fs[root .. "/retired.json"] = { content = noctalia.json.encode({ shell = "1:1", at = 0, paths = { mine, foreign, escape, unlisted } }) }
+  stub.onRun = function(argv)
+    if argv[1] == "find" and argv[5] == "-printf" then
+      return { exitCode = 0, stdout = "1\t1\t" .. mine .. "\n1\t1\t" .. foreign .. "\n", stderr = "" }
+    end
+    if argv[1] == "sh" then
+      return { exitCode = 0, stdout = "2:2\n", stderr = "" }
+    end
+    return { exitCode = 0, stdout = "", stderr = "" }
+  end
+  local timers = util.newTimers(function()
+    return stub.clock
+  end)
+  local c = cache.new({ root = function() return root end, timers = timers })
+  local swept
+  c.startRetired(function(n)
+    swept = n
+  end)
+  for _ = 1, 5 do
+    stub.flush()
+    timers.tick()
+  end
+  T.eq(swept, 1)
+  T.eq(stub.fs[mine], nil, "the plugin's own retired file goes")
+  T.ok(stub.fs[foreign] ~= nil, "a file directly in the folder stays")
+  T.ok(stub.fs[root .. "/.ssh/id_ed25519"] ~= nil, "a path with .. stays")
+  T.ok(stub.fs[unlisted] ~= nil, "a file the listing did not see stays")
+end)
+
+T.test("review 1699: the library's working files live in the work subfolder, not loose in the cache folder", function()
+  local lib = T.plugin("lib/library.luau")
+  local l = lib.new({ cacheDir = function() return "/home/u/Downloads" end, dataDir = "/data", timers = util.newTimers(function() return stub.clock end) })
+  T.eq(l.workDir(), "/home/u/Downloads/work")
 end)
