@@ -27,7 +27,10 @@ git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null || {
   echo "no tag $tag in $root" >&2
   exit 1
 }
-version=$(git -C "$root" show "$tag:$PLUGIN/plugin.toml" | grep -m1 '^version' | sed -E 's/.*"(.*)".*/\1/')
+# No pipes into grep -q, grep -m1 or sed q: they end the writer early, and with pipefail
+# that reads as a failure (the script stopped silently here before).
+manifest=$(git -C "$root" show "$tag:$PLUGIN/plugin.toml")
+version=$(sed -n -E '/^version *=/{s/^version *= *"(.*)".*/\1/p;q;}' <<<"$manifest")
 if [ "v$version" != "$tag" ]; then
   echo "tag $tag does not match plugin.toml version $version" >&2
   exit 1
@@ -45,7 +48,8 @@ git -C "$clone" remote get-url upstream >/dev/null 2>&1 \
   || git -C "$clone" remote add upstream "https://github.com/$UPSTREAM.git"
 git -C "$clone" fetch -q upstream main
 
-if git -C "$clone" ls-tree -d --name-only upstream/main | grep -qx "$PLUGIN"; then
+upstream_dirs=$(git -C "$clone" ls-tree -d --name-only upstream/main)
+if grep -qx "$PLUGIN" <<<"$upstream_dirs"; then
   kind="update"
   message="feat($PLUGIN): update to $version"
 else
@@ -65,9 +69,10 @@ if [ -z "$changed" ]; then
   echo "nothing changed: upstream already has $PLUGIN $version" >&2
   exit 1
 fi
-if echo "$changed" | grep -v "^$PLUGIN/" | grep -q .; then
+outside=$(grep -v "^$PLUGIN/" <<<"$changed" || true)
+if [ -n "$outside" ]; then
   echo "refusing: files outside $PLUGIN/ would change:" >&2
-  echo "$changed" | grep -v "^$PLUGIN/" >&2
+  echo "$outside" >&2
   exit 1
 fi
 
