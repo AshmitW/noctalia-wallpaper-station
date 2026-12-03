@@ -2,9 +2,11 @@
 # Builds a branch on your fork of noctalia-dev/community-plugins that adds or updates
 # wallpaper-station/ exactly as it is at a release tag. It never opens a pull request.
 #
-# Usage: scripts/store-branch.sh <tag> [--push]
-#   <tag>    a release tag in this repo, for example v0.26.0
-#   --push   push the branch to your fork (without it the branch stays local)
+# Usage: scripts/store-branch.sh <tag> [--onto <branch>] [--push]
+#   <tag>             a release tag in this repo, for example v0.26.1
+#   --onto <branch>   update a branch that already has an open pull request: the new
+#                     version goes on top of it as one commit, so the push is a normal one
+#   --push            push the branch to your fork (without it the branch stays local)
 #
 # The fork clone lives in tools/store-fork (gitignored); set STORE_CLONE to use another path.
 set -euo pipefail
@@ -14,9 +16,25 @@ PLUGIN="wallpaper-station"
 
 tag="${1:-}"
 push=0
-[ "${2:-}" = "--push" ] && push=1
-if [ -z "$tag" ]; then
-  echo "usage: $0 <tag> [--push]" >&2
+onto=""
+shift || true
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --push) push=1 ;;
+    --onto)
+      if [ $# -lt 2 ] || [ "${2#--}" != "$2" ]; then
+        echo "--onto needs a branch name" >&2
+        exit 2
+      fi
+      onto="$2"
+      shift
+      ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+if [ -z "$tag" ] || [ "${tag#--}" != "$tag" ]; then
+  echo "usage: $0 <tag> [--onto <branch>] [--push]" >&2
   exit 2
 fi
 
@@ -57,8 +75,17 @@ else
   message="feat($PLUGIN): add Wallpaper Station $version"
 fi
 
-branch="$PLUGIN-$version"
-git -C "$clone" checkout -q -B "$branch" upstream/main
+if [ -n "$onto" ]; then
+  # An open pull request: add this version on top of its branch.
+  branch="$onto"
+  git -C "$clone" fetch -q origin "$branch"
+  git -C "$clone" checkout -q -B "$branch" "origin/$branch"
+  kind="update of the open pull request"
+  message="feat($PLUGIN): update to $version"
+else
+  branch="$PLUGIN-$version"
+  git -C "$clone" checkout -q -B "$branch" upstream/main
+fi
 rm -rf "${clone:?}/$PLUGIN"
 git -C "$root" archive "$tag" "$PLUGIN" | tar -x -C "$clone"
 git -C "$clone" add -A "$PLUGIN"
