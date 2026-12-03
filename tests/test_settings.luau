@@ -533,3 +533,21 @@ T.test("panel descriptions never point to the panel itself", function()
   end
   T.ok(checked > 50, "every setting checked")
 end)
+
+T.test("a scroll target survives the renders before the host's layout pass, then lets go", function()
+  local _, _ = boot({})
+  local grid = T.entry("grid.luau", stub.entryGlobals("panel"))
+  noctalia.state.set("open_request", { layout = "grid", tab = "settings", seq = 99, at = noctalia.nowMs(),
+    settings = { tab = "display", reveal = "set-color_source_output" } })
+  grid.onOpen(nil)
+  local function revealKey()
+    return stub.byKey(stub.lastTree, "settings-scroll-display").props.revealKey
+  end
+  T.eq(revealKey(), "set-color_source_output")
+  stub.advance(200)
+  grid.update()
+  T.eq(revealKey(), "set-color_source_output", "kept on the next render")
+  stub.advance(2000)
+  grid.update()
+  T.eq(revealKey(), nil, "dropped after a moment")
+end)

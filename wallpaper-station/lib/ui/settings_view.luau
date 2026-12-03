@@ -488,6 +488,9 @@ end
 
 -- Rows whose panel control differs from Noctalia's page (chips, a monitor list) describe
 -- that control instead of the typed format.
+-- How long a scroll target (a reopen, or Change on the Rotation screen) is kept.
+M.REVEAL_MS = 1500
+
 M.PANEL_DESC = {
   rotation_enabled = "settings_ui.desc.rotation_enabled",
   categories_default = "settings_ui.desc.categories_default",
@@ -688,6 +691,7 @@ function M.render(model, view, opts)
       st.search = ""
       st.searchGen = st.searchGen + 1
       st.reveal = nil
+      st.revealSince = nil
       rerender()
     end, { key = "st-" .. tab })
     if searching and counts[tab] == 0 then
@@ -713,9 +717,19 @@ function M.render(model, view, opts)
       end }),
   })
   st.focusSearch = false
-  -- The scroll target applies once; a row that shows again later must not pull the list.
+  -- The host scrolls to the target after its next layout pass, so the target stays for a
+  -- moment of renders; after that a row that shows again must not pull the list.
+  local now = noctalia.nowMs()
+  if st.reveal and st.revealSince == nil then
+    st.revealSince = now
+  end
   local reveal = st.reveal
-  st.reveal = nil
+  if reveal and now - st.revealSince >= M.REVEAL_MS then
+    reveal = nil
+  end
+  if reveal == nil then
+    st.reveal, st.revealSince = nil, nil
+  end
 
   local children = {
     top,
@@ -841,6 +855,7 @@ function M.restore(view, where)
   end
   if type(where.reveal) == "string" then
     st.reveal = where.reveal
+    st.revealSince = nil
   end
   st.savedAt = noctalia.nowMs()
 end
@@ -852,6 +867,7 @@ function M.cycleTab(view, dir)
   st.search = ""
   st.searchGen = st.searchGen + 1
   st.reveal = nil
+  st.revealSince = nil
 end
 
 -- Return on the Settings screen: adds the entry typed in a list's Add field.
@@ -877,6 +893,7 @@ function M.focus(view, tab, key)
   st.search = ""
   st.searchGen = st.searchGen + 1
   st.reveal = key and ("set-" .. key) or nil
+  st.revealSince = nil
 end
 
 return M
