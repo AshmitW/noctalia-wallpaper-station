@@ -2786,3 +2786,26 @@ T.test("converter job rows: running ones, then the newest finished, two at most"
   T.eq(#other, 1, "another video's running job stays, its finished one does not")
   T.eq(other[1].id, "8")
 end)
+
+T.test("the converter keeps its length when the slider echoes a short clip's cap", function()
+  local core, grid = bootBoth(3, {})
+  core.state.data.ui.firstRunDone = true
+  core.publishStatus()
+  grid.onOpen(nil)
+  local clip = "/home/test/Videos/short.mp4"
+  stub.fs[clip] = { content = "v" }
+  core.run({ verb = "convert", args = { path = clip } })
+  stub.flush()
+  grid.update()
+  noctalia.state.set("convert_probe", { path = clip, info = { width = 1280, height = 720, fps = 30, duration = 3 } })
+  grid.update()
+  local slider = stub.byKey(stub.lastTree, "conv-len")
+  T.eq(slider.props.value, 3, "capped at the clip's end")
+  slider.props.onChange(3)
+  noctalia.state.set("convert_probe", { path = clip, info = { width = 1280, height = 720, fps = 30, duration = 12 } })
+  grid.update()
+  T.eq(stub.byKey(stub.lastTree, "conv-len").props.value, 6, "a longer clip gets the default again")
+  stub.byKey(stub.lastTree, "conv-len").props.onChange(9)
+  grid.update()
+  T.eq(stub.byKey(stub.lastTree, "conv-len").props.value, 9, "a real change is kept")
+end)

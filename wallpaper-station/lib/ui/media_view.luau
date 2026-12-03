@@ -226,7 +226,12 @@ function M.converter(model, view, onClose)
       end })),
     field(tr("convert.length", { s = string.format("%.1f", est.length) }), ui.slider({ key = "conv-len", min = 1, max = 30, step = 0.5, value = est.length, flexGrow = 1, controlSize = "sm",
       onChange = function(v)
-        c.length = tonumber(v) or c.length
+        -- The slider shows the length capped at the clip's end; that value coming back is not
+        -- a choice, and storing it would keep a short clip's cap for the next, longer one.
+        local n = tonumber(v)
+        if n ~= nil and math.abs(n - est.length) > 0.01 then
+          c.length = n
+        end
         rerender()
       end })),
     field(tr("convert.fps", { fps = c.fps }), ui.slider({ key = "conv-fps", min = 5, max = 30, step = 1, value = c.fps, flexGrow = 1, controlSize = "sm",
