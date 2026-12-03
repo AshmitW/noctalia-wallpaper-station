@@ -155,7 +155,7 @@ function M.converter(model, view, onClose)
   if info then
     infoText = string.format("%sx%s · %.0f fps · %.1f s", tostring(info.width), tostring(info.height), info.fps or 0, info.duration or 0)
   elseif type(probe) == "table" and probe.path == c.path and probe.error then
-    infoText = tr("convert.probe_failed")
+    infoText = tr(probe.error == "missing" and "convert.file_missing" or "convert.probe_failed")
   end
 
   local estRow

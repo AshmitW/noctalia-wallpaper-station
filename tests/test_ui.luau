@@ -2289,6 +2289,16 @@ T.test("T3: Convert waits for a readable video, old jobs stay with their video, 
     stub.flush()
     grid.update()
   end
+  refresh()
+  noctalia.state.set("convert_probe", { path = clip, error = "missing" })
+  grid.update()
+  T.ok(string.find(table.concat((function()
+    local out = {}
+    for _, n in ipairs(stub.find(stub.lastTree, function(x) return x.type == "label" end)) do
+      table.insert(out, tostring(n.props.text))
+    end
+    return out
+  end)(), "|"), "convert.file_missing", 1, true) ~= nil, "a missing file says so")
   noctalia.state.set("convert_probe", { path = clip, error = "unreadable" })
   refresh()
   T.eq(convertButton().props.opacity, 0.45, "not for a file that could not be read")

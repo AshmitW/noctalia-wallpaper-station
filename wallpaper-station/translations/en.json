@@ -789,6 +789,7 @@
     "show_file": "Show {name} in its folder",
     "apply_file": "Apply {name}",
     "probe_failed": "Could not read this file.",
+    "file_missing": "File not found. Check the path.",
     "start": "Start {s} s",
     "length": "Length {s} s",
     "fps": "{fps} fps",
