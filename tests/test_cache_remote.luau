@@ -217,17 +217,22 @@ T.test("a thumbnail download refused by the host's request limit is retried, not
 end)
 
 T.test("Q2: a Wallhaven download is shown and saved as wallhaven-<id>, without the cache token", function()
-  T.eq(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/full/3qgg83-8eo7hoqw.jpg"), "wallhaven-3qgg83.jpg")
-  T.eq(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/thumbs/gwvl27-WJ5xu0e9.png"), "wallhaven-gwvl27.png")
-  T.eq(util.stem(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/full/9oe8yd-F1Pv8hJK.jpg")), "wallhaven-9oe8yd")
+  T.eq(util.displayName("/data/cache/wallhaven/full/3qgg83-8eo7hoqw.jpg"), "wallhaven-3qgg83.jpg")
+  T.eq(util.displayName("/data/cache/wallhaven/thumbs/gwvl27-WJ5xu0e9.png"), "wallhaven-gwvl27.png")
+  T.eq(util.stem(util.displayName("/data/cache/wallhaven/full/9oe8yd-F1Pv8hJK.jpg")), "wallhaven-9oe8yd")
   T.eq(util.displayName("/home/test/Pictures/my-photo-2024.jpg"), "my-photo-2024.jpg", "local names are untouched")
 end)
 
-T.test("a Wallhaven download in a custom cache folder is named wallhaven-<id> too", function()
+T.test("the cache is the plugin's data folder, and only files inside it are named as Wallhaven downloads", function()
   stub.reset({})
-  stub.config.cache_dir = "/data/wscache"
-  T.eq(util.displayName("/data/wscache/wallhaven/full/6l7zwl-tU34tLWi.jpg"), "wallhaven-6l7zwl.jpg")
+  T.eq(util.cacheRoot(), "/data/cache")
   T.eq(util.displayName("/home/test/Pictures/wallhaven/full/trip-2024.jpg"), "trip-2024.jpg", "a folder that only looks like the cache is untouched")
+  T.eq(util.displayName("/home/test/.cache/wallpaper-station/wallhaven/full/6l7zwl-tU34tLWi.jpg"), "6l7zwl-tU34tLWi.jpg",
+    "an older version's cache folder is not the cache")
+  T.eq(util.displayName("/data/cache/wallhaven/../../x/wallhaven/full/6l7zwl-tU34tLWi.jpg"), "6l7zwl-tU34tLWi.jpg")
+  T.ok(util.inCache("/data/cache/thumbs/a.webp") and util.inCache("/data/cache/thumbs/a.webp", "thumbs"))
+  T.ok(not util.inCache("/data/cache/thumbs/a.webp", "wallhaven"))
+  T.ok(not util.inCache("/data/cachex/a.webp") and not util.inCache("/data/cache") and not util.inCache(nil))
 end)
 
 T.test("R3: Clear retires image files instead of deleting them, and a new shell deletes them", function()
@@ -305,6 +310,33 @@ T.test("R3: Clear retires image files instead of deleting them, and a new shell 
   T.eq(swept, 2)
   T.eq(stub.fs[thumb], nil)
   T.eq(stub.fs[full], nil)
+
+  -- At start the plugin lists the cache, and the sweep asks for a listing while that one
+  -- still runs: it must wait for it, not give up until the next start (it then never ran).
+  stub.fs[thumb] = { content = "thumb" }
+  local busy = newCache()
+  busy.startRetired()
+  stub.flush()
+  busy.clear("thumbs", {}, function() end)
+  for _ = 1, 5 do
+    stub.flush()
+    timers.tick()
+  end
+  T.ok(stub.fs[thumb] ~= nil, "retired, still on disk")
+  shell = "300:9100"
+  local starting = newCache()
+  local swept2
+  -- The shell id answers before the startup listing is done, as it does live.
+  starting.startRetired(function(k)
+    swept2 = k
+  end)
+  starting.refresh()
+  for _ = 1, 5 do
+    stub.flush()
+    timers.tick()
+  end
+  T.eq(swept2, 1, "swept although a listing was already running")
+  T.eq(stub.fs[thumb], nil)
 end)
 
 T.test("review 1699: the retired sweep deletes only listed files inside the plugin's subfolders", function()

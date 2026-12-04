@@ -1044,9 +1044,190 @@ end)
 
 T.test("phase 2: a crop socket under a long cache folder moves to the runtime folder", function()
   local media = T.plugin("lib/media.luau")
-  T.eq(media.cropSocketPath("/home/u/.cache/wallpaper-station/crops-tmp", 3), "/home/u/.cache/wallpaper-station/crops-tmp/crop-3.sock")
+  local inData = "/home/u/.local/state/noctalia/plugins/data/ashmitw/wallpaper-station/cache/crops-tmp"
+  T.eq(media.cropSocketPath(inData, 3), inData .. "/crop-3.sock", "fits under the limit in a usual data folder")
   local long = "/tmp/" .. string.rep("x", 120) .. "/crops-tmp"
   stub.env = stub.env or {}
   stub.env.XDG_RUNTIME_DIR = "/run/user/1000"
   T.eq(media.cropSocketPath(long, 3), "/run/user/1000/wallpaper-station-crop-3.sock")
+end)
+
+-- Store review 1699: the cache is the plugin's own data folder, never a folder it shares.
+-- Every path the plugin writes, makes, renames or deletes, and every path it hands to a
+-- command that writes (cp, chmod, find, ffmpeg's output), is checked.
+local function writesOutside(from, allowed)
+  local bad = {}
+  local function check(p, what)
+    if type(p) ~= "string" then
+      return
+    end
+    for _, prefix in ipairs(allowed) do
+      if string.sub(p, 1, #prefix) == prefix then
+        return
+      end
+    end
+    table.insert(bad, what .. " " .. p)
+  end
+  for i = from, #stub.log do
+    local e = stub.log[i]
+    if e.kind == "writeFile" or e.kind == "mkdirAll" or e.kind == "removeFile" then
+      check(e.a, e.kind)
+    elseif e.kind == "renameFile" then
+      check(e.b, "renameFile")
+    elseif e.kind == "run" and type(e.a) == "table" then
+      local argv = e.a
+      if argv[1] == "cp" then
+        check(argv[#argv], "cp")
+      elseif argv[1] == "chmod" or argv[1] == "find" then
+        for k = 2, #argv do
+          if string.sub(argv[k], 1, 1) == "/" then
+            check(argv[k], argv[1])
+          end
+        end
+      elseif argv[1] == "ffmpeg" and string.sub(argv[#argv], 1, 1) == "/" then
+        check(argv[#argv], "ffmpeg")
+      end
+    end
+  end
+  return bad
+end
+
+T.test("store review: everything the cache writes is inside the plugin's data folder", function()
+  seedLibrary(4)
+  stub.fs[LIB .. "/anim.gif"] = { content = "gif" }
+  local mark = #stub.log + 1
+  local env, core = boot({ optimize_gifs = true, save_folder = "" })
+  settle(env, 3000)
+  T.eq(core.cacheDir(), "/data/cache")
+  T.eq(core.cache.dir("thumbs"), "/data/cache/thumbs")
+  core.library.requestThumb(core.library.items[1], true)
+  core.gifStill(LIB .. "/anim.gif", function() end)
+  core.run({ verb = "clear-cache", args = {} })
+  core.run({ verb = "selftest", args = {} })
+  settle(env, 1000)
+  local bad = writesOutside(mark, { "/data/" })
+  T.eq(#bad, 0, table.concat(bad, "\n"))
+  T.ok(#stub.calls("mkdirAll") > 0, "the check saw the cache being made")
+end)
+
+T.test("store review: thumbnail and download paths saved by an older cache folder are not reused", function()
+  local old = "/home/test/.cache/wallpaper-station"
+  local items = {
+    { path = LIB .. "/a.jpg", mtime = 1, size = 10, width = 2560, height = 1440, thumb = old .. "/thumbs/a.webp" },
+    { path = LIB .. "/b.jpg", mtime = 1, size = 10, width = 2560, height = 1440, thumb = "/data/cache/thumbs/b.webp" },
+  }
+  for _, it in ipairs(items) do
+    stub.fs[it.path] = { content = "img" }
+    stub.fs[it.thumb] = { content = "t" }
+  end
+  stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
+  stub.dirs[LIB] = true
+  local whOld = old .. "/wallhaven/full/abc123-OLDTOKEN.jpg"
+  stub.fs[whOld] = { content = "jpg" }
+  local wh = { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", ext = "jpg", path = whOld,
+    url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", thumb = old .. "/wallhaven/thumbs/abc123-OLDTOKEN.jpg" }
+  local localRef = { id = LIB .. "/a.jpg", kind = "local", path = LIB .. "/a.jpg", thumb = old .. "/thumbs/a.webp" }
+  stub.fs["/data/state.json"] = { content = noctalia.json.encode({ schema = 2,
+    current = { ["DP-5"] = localRef, ["DP-6"] = wh },
+    history = { { at = 1, items = { ["DP-6"] = wh } } } }) }
+  local env, core = boot({})
+  settle(env, 500)
+  local data = core.state.data
+  T.eq(data.current["DP-6"].path, nil, "an old-cache download is not the file any more")
+  T.eq(data.current["DP-6"].thumb, nil)
+  T.eq(data.history[1].items["DP-6"].path, nil)
+  T.eq(data.current["DP-5"].path, LIB .. "/a.jpg", "a local picture's own path is never touched")
+  T.eq(data.current["DP-5"].thumb, nil)
+  T.ok(core.library.get(LIB .. "/a.jpg").thumb ~= old .. "/thumbs/a.webp", "library thumbnail from the old folder dropped")
+  T.eq(core.library.get(LIB .. "/b.jpg").thumb, "/data/cache/thumbs/b.webp", "this cache's thumbnail is kept")
+  -- The old files themselves are left alone: the plugin never deletes outside its cache.
+  T.ok(stub.fs[whOld] ~= nil and stub.fs[old .. "/thumbs/a.webp"] ~= nil)
+  for _, e in ipairs(stub.calls("removeFile")) do
+    T.ok(string.sub(e.a, 1, #old) ~= old, "deleted " .. e.a)
+  end
+  -- Fetching it again goes into this cache.
+  local got
+  core.remote.fetchItem({ id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", ext = "jpg",
+    url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg" }, function(p)
+    got = p
+  end, true)
+  settle(env, 500)
+  T.ok(got ~= nil and string.sub(got, 1, #"/data/cache/wallhaven/full/") == "/data/cache/wallhaven/full/", "fetched to " .. tostring(got))
+end)
+
+T.test("store review: a kept copy in the save folder is used for a Wallhaven picture, never downloaded again", function()
+  seedLibrary(2)
+  local folder = "/home/test/Pictures/Wallpapers/Wallhaven"
+  stub.fs[folder .. "/wallhaven-abc123.jpg"] = { content = "jpg" }
+  local env, core = boot({ save_folder = folder })
+  settle(env, 200)
+  local before = #stub.calls("download") + #stub.calls("http")
+  local got
+  core.remote.fetchItem({ id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", ext = "jpg",
+    url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg" }, function(p)
+    got = p
+  end, true)
+  settle(env, 200)
+  T.eq(got, folder .. "/wallhaven-abc123.jpg")
+  T.eq(#stub.calls("download") + #stub.calls("http"), before)
+end)
+
+T.test("store review: without a data folder from Noctalia nothing is cached anywhere and nothing retries", function()
+  seedLibrary(3)
+  local real = noctalia.pluginDataDir
+  noctalia.pluginDataDir = function()
+    return nil, "no state directory"
+  end
+  T.unloadPlugin()
+  local ok, err = xpcall(function()
+    local util = T.plugin("lib/util.luau")
+    T.eq(util.cacheRoot(), nil)
+    local mark = #stub.log + 1
+    local env, core = boot({ optimize_gifs = true, save_folder = "" })
+    settle(env, 2000)
+    T.eq(core.cacheDir(), nil)
+    T.eq(core.remote.fullPath({ whId = "abc123", ext = "jpg" }), nil)
+    local res = "unset"
+    core.remote.fetchItem({ id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", ext = "jpg",
+      url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg" }, function(p, e)
+      res = e
+    end, true)
+    T.eq(res, "no_cache")
+    core.library.requestThumb(core.library.items[1], true)
+    core.run({ verb = "clear-cache", args = {} })
+    core.run({ verb = "selftest", args = {} })
+    core.features.crop = { ok = true }
+    core.startCrop({ id = LIB .. "/img01.jpg", kind = "local", path = LIB .. "/img01.jpg", width = 2560, height = 1440 }, "DP-5")
+    settle(env, 2000)
+    local bad = writesOutside(mark, { "/nowhere/" })
+    T.eq(#bad, 0, table.concat(bad, "\n"))
+    -- Searching Wallhaven needs no cache; fetching an image does.
+    for _, e in ipairs(stub.calls("http")) do
+      local url = type(e.a) == "table" and tostring(e.a.url) or ""
+      T.ok(not string.find(url, "^https://w%.wallhaven%.cc/") and not string.find(url, "^https://th%.wallhaven%.cc/"), "image fetched: " .. url)
+    end
+    T.eq(#stub.calls("download"), 0, "no downloads")
+    T.eq(#stub.calls("runStream"), 0, "no crop helper")
+    local said = false
+    for _, e in ipairs(stub.calls("notifyError")) do
+      said = said or (e.a == "action.crop" and e.b == "reason.no_cache")
+    end
+    T.ok(said, "the crop says why it cannot start")
+  end, debug.traceback)
+  noctalia.pluginDataDir = real
+  T.unloadPlugin()
+  if not ok then
+    error(err, 0)
+  end
+end)
+
+T.test("store review: no plugin file reads a cache folder setting or builds its own cache path", function()
+  local dir = T.pluginDir()
+  T.ok(io.open(dir .. "/plugin.toml") ~= nil, "scans the real plugin folder")
+  local p = io.popen("grep -rnE 'cache_dir|\\.cache/wallpaper|XDG_CACHE_HOME' " .. dir .. " --include='*.luau' --include='*.py' --include='*.sh' --include='*.toml' 2>/dev/null")
+  local out = p and p:read("*a") or ""
+  if p then
+    p:close()
+  end
+  T.eq(out, "", out)
 end)

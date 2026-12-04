@@ -26,7 +26,7 @@ local function seed(n)
   local items = {}
   for i = 1, n do
     local p = string.format("%s/img%03d.jpg", LIB, i)
-    table.insert(items, { path = p, mtime = i, size = 1000, width = 2560, height = 1440, thumb = "/thumbs/" .. i .. ".webp" })
+    table.insert(items, { path = p, mtime = i, size = 1000, width = 2560, height = 1440, thumb = "/data/cache/thumbs/" .. i .. ".webp" })
     stub.fs[p] = { content = "x" }
   end
   stub.fs["/data/library.json"] = { content = noctalia.json.encode({ schema = 1, scannedMs = 1, items = items }) }
@@ -193,7 +193,7 @@ T.test("N3: a portrait monitor's queue gets portrait images, with GIFs in the li
   local items = {}
   local function add(name, w, h, gif)
     local p = LIB .. "/" .. name
-    table.insert(items, { path = p, mtime = #items + 1, size = 1000, width = w, height = h, gif = gif or nil, thumb = "/thumbs/" .. name .. ".webp" })
+    table.insert(items, { path = p, mtime = #items + 1, size = 1000, width = w, height = h, gif = gif or nil, thumb = "/data/cache/thumbs/" .. name .. ".webp" })
     stub.fs[p] = { content = "x" }
   end
   for i = 1, 6 do

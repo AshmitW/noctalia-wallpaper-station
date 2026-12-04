@@ -192,6 +192,19 @@ end
 T.fresh = function(rel)
   return loadModule(normalize(PLUGIN .. "/" .. rel), true)
 end
+-- Forgets every loaded plugin module, so the next entry loads them again, as a new host VM
+-- would (module-level values such as the cache root are worked out again).
+T.unloadPlugin = function()
+  local prefix = normalize(PLUGIN) .. "/"
+  for path in pairs(cache) do
+    if string.sub(path, 1, #prefix) == prefix then
+      cache[path] = nil
+    end
+  end
+end
+T.pluginDir = function()
+  return normalize(PLUGIN)
+end
 T.entry = function(rel, globals)
   return loadEntry(normalize(PLUGIN .. "/" .. rel), globals)
 end

@@ -319,6 +319,7 @@ function noctalia.writeFile(path, content)
   return true
 end
 function noctalia.mkdirAll(path)
+  record("mkdirAll", path)
   stub.dirs[path] = true
   return true
 end

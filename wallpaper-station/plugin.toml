@@ -439,14 +439,6 @@ min = 1
 max = 10
 
 [[setting]]
-key = "cache_dir"
-type = "folder"
-label_key = "settings.cache_dir.label"
-description_key = "settings.cache_dir.description"
-default = "~/.cache/wallpaper-station"
-advanced = true
-
-[[setting]]
 key = "cache_max_mb"
 type = "int"
 label_key = "settings.cache_max_mb.label"

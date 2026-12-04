@@ -72,7 +72,7 @@ function M.extend(core, h)
   end
 
   local function optimizing()
-    return cfg("optimize_gifs") == true and feature("converter")
+    return cfg("optimize_gifs") == true and feature("converter") and core.cache.available()
   end
 
   -- Whether a copy for this output would be pointless. Copies only ever shrink a GIF: one
@@ -186,7 +186,7 @@ function M.extend(core, h)
 
   -- First frame of a GIF as a PNG, for freezing it on one output (see renderer freeze).
   function core.gifStill(file, cb)
-    if not feature("converter") or not noctalia.fileExists(file) then
+    if not feature("converter") or not core.cache.available() or not noctalia.fileExists(file) then
       cb(nil)
       return
     end
@@ -305,8 +305,13 @@ function M.extend(core, h)
         return
       end
       -- A one-second sample tells how well this footage compresses; the dialog's size
-      -- estimate comes from it.
+      -- estimate comes from it. Without a cache folder there is no sample and no estimate.
       local dir = tmpDir("convert-tmp")
+      if dir == nil then
+        probe.sampling = false
+        noctalia.state.set("convert_probe", probe)
+        return
+      end
       core.convertSampleSeq = (core.convertSampleSeq or 0) + 1
       local sample = util.joinPath(dir, "sample-" .. core.convertSampleSeq .. ".gif")
       local seconds = math.min(convert.SAMPLE_SECONDS, math.max(0.2, (info.duration or 1)))
@@ -336,6 +341,10 @@ function M.extend(core, h)
     util.log("wallpaper-station: convert-start " .. tostring(args.path))
     if not feature("converter") then
       core.notifyError(tr("notify.convert_failed"), tr("reason.no_ffmpeg"))
+      return
+    end
+    if not core.cache.available() then
+      core.notifyError(tr("notify.convert_failed"), tr("reason.no_cache"))
       return
     end
     local input = util.expand(util.trim(tostring(args.path or "")))
@@ -490,6 +499,8 @@ function M.extend(core, h)
       state = util.joinPath(dir, "crop-" .. core.cropSeq .. ".json"),
     }
     writeCropState()
+    -- Detached on purpose: with a callback the host stops a process after at most 60 s. A
+    -- helper that cannot start leaves the preview empty, and Back leaves the crop.
     noctalia.runAsync({
       "python3", util.joinPath(noctalia.pluginDir() or ".", "scripts/crop_stream.py"),
       "--socket", crop.socket, "--state", crop.state, "--image", path,
@@ -510,6 +521,10 @@ function M.extend(core, h)
     end
     if ref.gif then
       noctalia.notify(util.tr("action.crop"), util.tr("reason.crop_gif"))
+      return
+    end
+    if not core.cache.available() then
+      core.notifyError(tr("action.crop"), tr("reason.no_cache"))
       return
     end
     output = output or outputs.colorSource(core.outputsList(), cfg("color_source_output"))
