@@ -139,10 +139,17 @@ function M.extend(core, h)
       return
     end
     startScale(file, o.width, o.height, function(ok, path)
-      -- Same picture at another size, so no second transition.
-      if ok and core.renderer.wanted[output] == file then
-        core.renderer.apply(output, path, { skipSet = true, transition = "none" })
+      if not ok then
+        return
       end
+      -- Only once the original's draw has ended: awww reads a large GIF slowly, and drawn
+      -- earlier the copy could be painted over by the original arriving after it.
+      core.renderer.afterDraw(output, function(drawn)
+        -- Same picture at another size, so no second transition.
+        if drawn and core.renderer.wanted[output] == file then
+          core.renderer.apply(output, path, { skipSet = true, transition = "none" })
+        end
+      end)
     end)
     cb(file)
   end

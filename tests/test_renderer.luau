@@ -29,6 +29,16 @@ local function fakeAwww(opts)
       end
       return { exitCode = 0, stdout = noctalia.json.encode({ ["wallpaper-station"] = list }), stderr = "" }
     elseif cmd == "awww" and sub == "img" then
+      -- fake.hold[file]: awww takes the image (draws in the order it receives them), but the
+      -- command does not answer until releaseHeld() does: a slow load.
+      if fake.hold and fake.hold[argv[#argv]] and fake.up then
+        for i, a in ipairs(argv) do
+          if a == "-o" then
+            fake.shown[argv[i + 1]] = argv[#argv]
+          end
+        end
+        return nil
+      end
       if fake.dieOnImg then
         fake.up = false
         return { exitCode = 1, stdout = "", stderr = "socket closed" }
@@ -74,6 +84,7 @@ local function setup(mode, extra)
     notifyError = function(t, b)
       noctalia.notifyError(t, b)
     end,
+    stillFor = extra.stillFor,
   })
   local function pump(ms)
     local elapsed = 0
@@ -625,4 +636,174 @@ T.test("V2: losing one monitor redraws neither the other monitors nor the lost o
   T.eq(imgs, {}, "no awww img at all")
   T.eq(r.owned["DP-6"], "/w/a.gif", "DP-6 keeps its picture")
   T.eq(r.owned["DP-5"], nil, "DP-5 is given up")
+end)
+
+-- Answers the held `awww img` commands (the image was taken when it was sent).
+local function releaseHeld()
+  local held = stub.pending or {}
+  stub.pending = {}
+  for _, p in ipairs(held) do
+    p.cb({ exitCode = 0, stdout = "", stderr = "" })
+  end
+end
+
+local function recorder()
+  local calls = {}
+  return calls, function(ok, why)
+    table.insert(calls, { ok = ok, why = why })
+  end
+end
+
+-- What media.luau does once a GIF's copy at the monitor's size is ready.
+local function swapWhenReady(r, output, original, copy)
+  r.afterDraw(output, function(drawn)
+    if drawn and r.wanted[output] == original then
+      r.apply(output, copy, { skipSet = true, transition = "none" })
+    end
+  end)
+end
+
+local function imgsOf(file, from)
+  local n = 0
+  for i = from or 1, #stub.log do
+    local e = stub.log[i]
+    if e.kind == "run" and type(e.a) == "table" and e.a[1] == "awww" and e.a[2] == "img" and e.a[#e.a] == file then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+T.test("a copy ready while the original still loads is drawn after it, and the apply succeeds", function()
+  stub.fs["/w/big.gif"] = { content = "x" }
+  stub.fs["/c/big-1920x1080.gif"] = { content = "x" }
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  local calls, done = recorder()
+  fake.hold = { ["/w/big.gif"] = true }
+  r.apply("DP-5", "/w/big.gif", nil, done)
+  pump(500)
+  swapWhenReady(r, "DP-5", "/w/big.gif", "/c/big-1920x1080.gif")
+  pump(500)
+  T.eq(imgsOf("/c/big-1920x1080.gif"), 0, "not drawn while the original loads")
+  releaseHeld()
+  pump()
+  T.eq(calls, { { ok = true } }, "one result, a success")
+  T.eq(imgsOf("/c/big-1920x1080.gif"), 1, "then the copy")
+  T.eq(fake.shown["DP-5"], "/c/big-1920x1080.gif", "the copy is what stays on screen")
+end)
+
+T.test("a different picture applied while one loads still cancels it, and its copy is never drawn", function()
+  stub.fs["/w/a.gif"] = { content = "x" }
+  stub.fs["/w/b.gif"] = { content = "x" }
+  stub.fs["/c/a-copy.gif"] = { content = "x" }
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  local first, doneA = recorder()
+  local second, doneB = recorder()
+  fake.hold = { ["/w/a.gif"] = true }
+  r.apply("DP-5", "/w/a.gif", nil, doneA)
+  pump(500)
+  swapWhenReady(r, "DP-5", "/w/a.gif", "/c/a-copy.gif")
+  r.apply("DP-5", "/w/b.gif", nil, doneB)
+  pump(500)
+  releaseHeld()
+  pump()
+  T.eq(first, { { ok = false, why = "superseded" } })
+  T.eq(second, { { ok = true } })
+  T.eq(imgsOf("/c/a-copy.gif"), 0)
+  T.eq(fake.shown["DP-5"], "/w/b.gif")
+end)
+
+T.test("a copy ready after the original finished is drawn at once, with no second result", function()
+  stub.fs["/w/big.gif"] = { content = "x" }
+  stub.fs["/c/big-1920x1080.gif"] = { content = "x" }
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  local calls, done = recorder()
+  r.apply("DP-5", "/w/big.gif", nil, done)
+  pump()
+  T.eq(calls, { { ok = true } })
+  swapWhenReady(r, "DP-5", "/w/big.gif", "/c/big-1920x1080.gif")
+  pump()
+  T.eq(#calls, 1)
+  T.eq(fake.shown["DP-5"], "/c/big-1920x1080.gif")
+end)
+
+T.test("an original that fails to draw reports that failure, and its copy is not drawn", function()
+  stub.fs["/w/big.gif"] = { content = "x" }
+  stub.fs["/c/big-1920x1080.gif"] = { content = "x" }
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  local calls, done = recorder()
+  fake.imgFail = true
+  r.apply("DP-5", "/w/big.gif", nil, done)
+  swapWhenReady(r, "DP-5", "/w/big.gif", "/c/big-1920x1080.gif")
+  pump()
+  T.eq(calls, { { ok = false, why = "img" } })
+  T.ok(r.lastError ~= nil, "with its message")
+  T.eq(imgsOf("/c/big-1920x1080.gif"), 0)
+end)
+
+T.test("fullscreen ending while a new GIF loads does not cancel it", function()
+  stub.fs["/w/a.gif"] = { content = "x" }
+  stub.fs["/w/b.gif"] = { content = "x" }
+  stub.fs["/c/a-still.png"] = { content = "png" }
+  -- Both kinds of freeze: with a still frame (thaw redraws) and without (thaw only clears).
+  for _, withStill in ipairs({ true, false }) do
+    stub.reset({})
+    local fake = fakeAwww()
+    stub.fs["/w/a.gif"] = { content = "x" }
+    stub.fs["/w/b.gif"] = { content = "x" }
+    stub.fs["/c/a-still.png"] = { content = "png" }
+    local r, pump = setup("hybrid", { stillFor = withStill and function(file, cb)
+      cb(file == "/w/a.gif" and "/c/a-still.png" or nil)
+    end or nil })
+    r.apply("DP-5", "/w/a.gif")
+    pump()
+    local calls, done = recorder()
+    fake.hold = { ["/w/b.gif"] = true }
+    r.apply("DP-5", "/w/b.gif", nil, done)
+    pump(500)
+    r.setFullscreenOutputs({ ["DP-5"] = true })
+    pump(500)
+    r.setFullscreenOutputs({})
+    pump(500)
+    fake.hold = nil
+    releaseHeld()
+    pump()
+    T.eq(calls, { { ok = true } }, "still frame: " .. tostring(withStill))
+    T.eq(fake.shown["DP-5"], "/w/b.gif")
+  end
+end)
+
+T.test("awww restarting while a GIF loads finishes that apply once it is drawn", function()
+  stub.fs["/w/side.gif"] = { content = "x" }
+  stub.fs["/w/main.gif"] = { content = "x" }
+  local fake = fakeAwww()
+  local r, pump = setup("hybrid")
+  r.apply("DP-6", "/w/main.gif")
+  pump()
+  local calls, done = recorder()
+  fake.hold = { ["/w/side.gif"] = true }
+  r.apply("DP-5", "/w/side.gif", nil, done)
+  pump(200)
+  -- The daemon dies on the other monitor's next draw and is restarted.
+  fake.hold = nil
+  fake.dieOnImg = true
+  r.apply("DP-6", "/w/main.gif")
+  for _ = 1, 10 do
+    stub.flush()
+  end
+  fake.dieOnImg = false
+  local held = stub.pending
+  stub.pending = {}
+  pump(10000)
+  -- The first draw's late answer arrives after the restart redrew the picture.
+  for _, p in ipairs(held or {}) do
+    p.cb({ exitCode = 1, stdout = "", stderr = "socket closed" })
+  end
+  pump()
+  T.eq(calls, { { ok = true } }, "one result, from the redraw")
+  T.eq(fake.shown["DP-5"], "/w/side.gif")
 end)
