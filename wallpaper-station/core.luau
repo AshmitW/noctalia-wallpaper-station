@@ -566,6 +566,15 @@ function core.protectedPaths()
   for _, path in pairs(renderer.owned) do
     protected[path] = true
   end
+  -- A conversion still being written into the cache; one left by an interruption is not
+  -- protected and goes with the cleanup.
+  if core.media and core.media.runner then
+    for _, j in pairs(core.media.runner.jobs) do
+      if j.state == "running" and j.partFile then
+        protected[j.partFile] = true
+      end
+    end
+  end
   return protected
 end
 

@@ -446,9 +446,9 @@ local function saves()
 end
 
 T.test("save step: argument list, name split and the name for each counter", function()
-  local argv = cache.saveArgv("new", "/s/a b.png", "/f", "a b", "png", "/f/.wallpaper-station-x.tmp", 2)
-  T.eq({ argv[1], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8], argv[9] },
-    { "sh", "new", "/s/a b.png", "/f", "a b", "png", "/f/.wallpaper-station-x.tmp", "2" })
+  local argv = cache.saveArgv("new", "/s/a b.png", "/f", "a b", "png", 2)
+  T.eq({ argv[1], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8] }, { "sh", "new", "/s/a b.png", "/f", "a b", "png", "2" })
+  T.eq(#argv, 8)
   T.ok(string.sub(argv[2], -15) == "scripts/save.sh")
   T.eq({ cache.splitName("wallhaven-abc.jpg") }, { "wallhaven-abc", "jpg" })
   T.eq({ cache.splitName("a.b.png") }, { "a.b", "png" })
@@ -503,11 +503,10 @@ T.test("Keep: a file that appears under the name while copying is kept; the copy
   T.eq(stub.fs["/save/wallhaven-abc.jpg"].content, "theirs")
   T.eq(stub.fs["/save/wallhaven-abc-2.jpg"].content, "new")
   local argv = saves()[1]
-  T.eq({ argv[3], argv[5], argv[6], argv[7], argv[9] }, { "new", "/save", "wallhaven-abc", "jpg", "1" })
-  T.ok(string.match(argv[8], "^/save/%.wallpaper%-station%-%x+%.tmp$") ~= nil, "a hidden staging file in the folder: " .. argv[8])
+  T.eq({ argv[3], argv[5], argv[6], argv[7], argv[8] }, { "new", "/save", "wallhaven-abc", "jpg", "1" })
 end)
 
-T.test("save: a taken staging name is retried once with another; failures are reported", function()
+T.test("save: no free name and failures are reported", function()
   stub.reset({})
   local c = saveCache()
   stub.fs["/src.png"] = { content = "x" }
@@ -518,19 +517,15 @@ T.test("save: a taken staging name is retried once with another; failures are re
       got, err = p, e
     end)
     stub.flush()
-    stub.flush()
   end
-  stub.saveExits = { 3 }
-  save()
-  T.eq(got, "/save/pic.png", "second staging name worked")
-  local list = saves()
-  T.ok(list[1][8] ~= list[2][8], "a different staging name the second time")
-  stub.saveExits = { 3, 3 }
-  save()
-  T.eq({ got, err }, { nil, "failed" }, "retried only once")
   stub.saveExits = { 4 }
   save()
   T.eq({ got, err }, { nil, "no_name" })
+  stub.saveExits = { 1 }
+  save()
+  T.eq({ got, err }, { nil, "failed" })
+  save()
+  T.eq(got, "/save/pic.png")
   save()
   T.eq(got, "/save/pic-2.png")
   T.eq(stub.fs["/save/pic.png"].content, "x")

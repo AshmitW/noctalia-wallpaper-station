@@ -1078,7 +1078,6 @@ local function writesOutside(from, allowed)
       local argv = e.a
       if argv[1] == "sh" and string.sub(tostring(argv[2]), -15) == "scripts/save.sh" then
         check(argv[5] .. "/", "save.sh folder")
-        check(argv[8], "save.sh staging")
       elseif argv[1] == "chmod" or argv[1] == "find" then
         for k = 2, #argv do
           if string.sub(argv[k], 1, 1) == "/" then

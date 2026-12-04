@@ -187,11 +187,8 @@ function M.keptName(ref)
   return util.basename(ref.path or "")
 end
 
--- Hidden staging files of scripts/save.sh in the user's folders start with this.
-M.STAGING_PREFIX = ".wallpaper-station-"
-
-function M.saveArgv(mode, src, folder, stem, ext, staging, start)
-  return { "sh", util.joinPath(noctalia.pluginDir() or ".", "scripts/save.sh"), mode, src, folder, stem, ext or "", staging,
+function M.saveArgv(mode, src, folder, stem, ext, start)
+  return { "sh", util.joinPath(noctalia.pluginDir() or ".", "scripts/save.sh"), mode, src, folder, stem, ext or "",
     tostring(start or 1) }
 end
 
@@ -503,31 +500,21 @@ function M.new(opts)
   -- stem, ext: the name (ext without the dot, may be ""). opts.replace: replace stem.ext
   -- (the crop's Replace only). opts.start: first counter tried (1 = stem.ext, n = stem-n.ext).
   -- cb(path) with the file saved, or cb(nil, err) with err "no_name" or "failed".
-  local saveSeq = 0
   function self.save(src, folder, stem, ext, opts, cb)
     opts = opts or {}
     noctalia.mkdirAll(folder)
-    local function attempt(retry)
-      saveSeq = saveSeq + 1
-      local staging = util.joinPath(folder, M.STAGING_PREFIX
-        .. util.hash(src .. "|" .. folder .. "|" .. tostring(util.nowMs()) .. "|" .. saveSeq .. "|" .. tostring(math.random())) .. ".tmp")
-      local argv = M.saveArgv(opts.replace and "replace" or "new", src, folder, stem, ext, staging, opts.start or 1)
-      util.run(argv, function(res)
-        local code = res and res.exitCode
-        local n = code == 0 and tonumber(util.trim(res.stdout or "")) or nil
-        if n ~= nil then
-          cb(util.joinPath(folder, M.savedName(stem, ext, n)))
-        elseif code == 3 and not retry then
-          -- Something already has the staging name: pick another one, once.
-          attempt(true)
-        else
-          util.log("wallpaper-station: saving " .. tostring(src) .. " into " .. tostring(folder) .. " failed: "
-            .. (res and util.trim(res.stderr or "") or "no answer") .. " (" .. tostring(code) .. ")")
-          cb(nil, code == 4 and "no_name" or "failed")
-        end
-      end, 60000)
-    end
-    attempt(false)
+    local argv = M.saveArgv(opts.replace and "replace" or "new", src, folder, stem, ext, opts.start or 1)
+    util.run(argv, function(res)
+      local code = res and res.exitCode
+      local n = code == 0 and tonumber(util.trim(res.stdout or "")) or nil
+      if n ~= nil then
+        cb(util.joinPath(folder, M.savedName(stem, ext, n)))
+        return
+      end
+      util.log("wallpaper-station: saving " .. tostring(src) .. " into " .. tostring(folder) .. " failed: "
+        .. (res and util.trim(res.stderr or "") or "no answer") .. " (" .. tostring(code) .. ")")
+      cb(nil, code == 4 and "no_name" or "failed")
+    end, 60000)
   end
 
   -- Keep, Download and the like: a file already saved under this name is the saved picture

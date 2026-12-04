@@ -35,6 +35,12 @@ function M.extend(core, h)
     return core.cache.dir(cat)
   end
 
+  -- Crops are only ever saved into the save folder: never next to the original (a library
+  -- folder, or the cache for a Wallhaven picture). "" when none is set.
+  local function cropFolder()
+    return util.expand(cfg("save_folder") or "")
+  end
+
   function core.media.scaledPath(file, w, h)
     local info = noctalia.fileInfo(file)
     local key = util.hash(file .. "|" .. tostring(info and info.mtime or 0))
@@ -250,10 +256,10 @@ function M.extend(core, h)
 
   -- Converter -----------------------------------------------------------------------------
 
-  -- A name no file, no part file and no running job uses: a second conversion of the same
-  -- video while the first still runs got the same name and overwrote it (final check, F8).
+  -- A name no file and no running job uses: a second conversion of the same video while the
+  -- first still runs got the same name and overwrote it (final check, F8).
   local function taken(path)
-    if noctalia.fileExists(path) or noctalia.fileExists(path .. ".part") then
+    if noctalia.fileExists(path) then
       return true
     end
     for _, j in pairs(runner.jobs) do
@@ -542,6 +548,10 @@ function M.extend(core, h)
       core.notifyError(tr("action.crop"), tr("reason.no_cache"))
       return
     end
+    if cropFolder() == "" then
+      core.notifyError(tr("action.crop"), tr("notify.need_save_folder"))
+      return
+    end
     output = output or outputs.colorSource(core.outputsList(), cfg("color_source_output"))
     local function withPath(path)
       if ref.width and ref.height then
@@ -609,13 +619,6 @@ function M.extend(core, h)
     endCrop()
   end
 
-  local function cropFolder(c)
-    local folder = util.expand(cfg("save_folder") or "")
-    if folder == "" then
-      folder = util.dirname(c.path)
-    end
-    return folder
-  end
 
   -- args.mode: nil on the first Apply; "replace" or "keep" once the dialog has asked.
   h["crop-apply"] = function(args)
@@ -624,7 +627,12 @@ function M.extend(core, h)
     end
     local c = crop
     local mode = type(args) == "table" and args.mode or nil
-    local folder = cropFolder(c)
+    local folder = cropFolder()
+    if folder == "" then
+      -- Cleared while cropping: the crop stays open, so it can be applied once one is set.
+      core.notifyError(tr("action.crop"), tr("notify.need_save_folder"))
+      return
+    end
     local stem = string.format("%s-crop-%dx%d", util.stem(util.displayName(c.path)), c.outW, c.outH)
     local name = stem .. ".png"
     if mode == nil and noctalia.fileExists(util.joinPath(folder, name)) then

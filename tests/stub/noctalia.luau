@@ -219,21 +219,18 @@ function noctalia.pluginDir()
   return stub.pluginDir or "/plugin"
 end
 
--- scripts/save.sh, with the script's rules (tests/save_test.sh checks the real one):
--- exclusive staging, copy, then the first name nothing has from the start counter, never
--- replacing; replace mode replaces a file but never a folder. stub.onSaveCopy(argv) runs
--- between the copy and the publish, where another program could create the name.
+-- scripts/save.sh, with the script's rules (tests/save_test.sh checks the real one): copy,
+-- then the first name nothing has from the start counter, never replacing; replace mode
+-- replaces a file but never a folder. stub.onSaveCopy(argv) runs between the copy and the
+-- publish, where another program could create the name.
 function stub.runSave(argv)
-  local mode, src, dir, stem, ext, staging, start = argv[3], argv[4], argv[5], argv[6], argv[7], argv[8], argv[9]
-  -- stub.saveExits: exit codes to answer with first, one per call (3 staging taken, 4 no name).
+  local mode, src, dir, stem, ext, start = argv[3], argv[4], argv[5], argv[6], argv[7], argv[8]
+  -- stub.saveExits: exit codes to answer with first, one per call (4: no free name).
   if stub.saveExits and #stub.saveExits > 0 then
     return { exitCode = table.remove(stub.saveExits, 1), stdout = "", stderr = "" }
   end
   local function taken(p)
     return stub.fs[p] ~= nil or stub.dirs[p] == true
-  end
-  if taken(staging) then
-    return { exitCode = 3, stdout = "", stderr = "" }
   end
   local f = stub.fs[src]
   if f == nil then

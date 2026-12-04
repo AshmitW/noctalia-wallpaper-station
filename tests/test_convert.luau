@@ -574,7 +574,7 @@ T.test("crop: a name taken during the save gives -2, and the notification names 
   T.eq(stub.fs[base .. "-2.png"].content, "new crop")
   T.eq(lastNotify("notify.crop_saved").body, "tall-crop-2560x1440-2.png")
   local argv = lastSaveArgv()
-  T.eq({ argv[3], argv[6], argv[7], argv[9] }, { "new", "tall-crop-2560x1440", "png", "1" })
+  T.eq({ argv[3], argv[6], argv[7], argv[8] }, { "new", "tall-crop-2560x1440", "png", "1" })
 end)
 
 T.test("crop: Save as new copy starts at -2; Replace replaces, but never a folder", function()
@@ -583,7 +583,7 @@ T.test("crop: Save as new copy starts at -2; Replace replaces, but never a folde
   cropOnce(env, { mode = "keep" })
   T.eq(stub.fs[base .. "-2.png"].content, "new crop", "a new copy, even with the plain name free")
   T.eq(stub.fs[base .. ".png"], nil)
-  T.eq(lastSaveArgv()[9], "2")
+  T.eq(lastSaveArgv()[8], "2")
   stub.fs[base .. ".png"] = { content = "old" }
   cropOnce(env, { mode = "replace" })
   T.eq(lastSaveArgv()[3], "replace")
@@ -664,4 +664,45 @@ T.test("converter: Cancel while the finished GIF is being saved does not drop it
   stub.flush()
   T.eq(job.state, "done")
   T.ok(stub.fs["/home/test/Pictures/Wallpapers/GIFs/clip.gif"] ~= nil)
+end)
+
+T.test("a conversion still being written is protected from cache trimming; a leftover is not", function()
+  local _, core = boot({})
+  stub.fs[LIB .. "/clip.mp4"] = { content = "video" }
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "convert-start", args = { path = LIB .. "/clip.mp4", length = 4, fps = 12, size = "largest" } })
+  local job
+  for _, j in pairs(core.media.runner.jobs) do
+    job = j
+  end
+  T.ok(core.protectedPaths()[job.partFile], "running: protected")
+  core.media.runner.cancel(job.id)
+  T.eq(core.protectedPaths()[job.partFile], nil, "ended: not protected")
+end)
+
+T.test("cropping needs a save folder: nothing is saved next to the picture or anywhere else", function()
+  local env = boot({ save_folder = "" })
+  local card = { id = LIB .. "/tall.jpg", kind = "local", path = LIB .. "/tall.jpg", width = 1080, height = 1920 }
+  local errors = #stub.calls("notifyError")
+  noctalia.state.set("cmd", { id = "n:1", sender = "grid", verb = "crop-item", args = { card = card, output = "DP-6" } })
+  local e = stub.calls("notifyError")
+  T.eq({ #e - errors, e[#e].a, e[#e].b }, { 1, "action.crop", "notify.need_save_folder" })
+  T.ok(not (stub.state.crop and stub.state.crop.active), "no crop started")
+  -- The setting cleared while a crop is open: Apply says so and saves nothing.
+  stub.config.save_folder = "/home/test/Pictures/Wallpapers/Wallhaven"
+  noctalia.state.set("cmd", { id = "n:2", sender = "grid", verb = "crop-item", args = { card = card, output = "DP-6" } })
+  T.eq(stub.state.crop.active, true)
+  stub.config.save_folder = ""
+  -- The same error within a minute is shown once; this one comes later.
+  stub.advance(61000)
+  local before = #stub.calls("notifyError")
+  noctalia.state.set("cmd", { id = "n:3", sender = "grid", verb = "crop-apply", args = {} })
+  settle(env, 500)
+  local said = false
+  e = stub.calls("notifyError")
+  for i = before + 1, #e do
+    said = said or (e[i].a == "action.crop" and e[i].b == "notify.need_save_folder")
+  end
+  T.ok(said, "Apply says a save folder is needed")
+  T.eq(lastSaveArgv(), nil, "nothing saved")
+  T.eq(stub.state.crop.active, true, "the crop stays open")
 end)

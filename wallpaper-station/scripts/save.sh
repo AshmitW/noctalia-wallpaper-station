@@ -1,12 +1,12 @@
 #!/bin/sh
 # Saves a file into a folder the user owns without ever replacing a file that is there, also
 # one that appears while the copy runs.
-# Usage: save.sh <new|replace> <src> <folder> <stem> <ext> <staging> <start>
+# Usage: save.sh <new|replace> <src> <folder> <stem> <ext> <start>
 #   new:     publishes <stem>.<ext> (counter 1) or <stem>-<n>.<ext>, from counter <start> up,
 #            taking the first name nothing has.
 #   replace: replaces <folder>/<stem>.<ext> (only the crop's Replace, after asking).
-# <staging> is a hidden file name in <folder> chosen by the plugin; it must not exist.
-# Prints the counter that was used. Exit 3: <staging> exists; 4: no free name; 1: failed.
+# The copy is made in a hidden staging file in <folder>, removed on any exit.
+# Prints the counter that was used. Exit 4: no free name; 1: failed.
 set -u
 
 mode="$1"
@@ -14,16 +14,17 @@ src="$2"
 dir="$3"
 stem="$4"
 ext="$5"
-staging="$6"
-n="$7"
+n="$6"
 [ -n "$ext" ] && ext=".$ext"
 
-# Exclusive create (noclobber): fails if anything has the name, a symlink included.
-if ! (set -C; : > "$staging") 2>/dev/null; then
-  exit 3
-fi
+# mktemp makes a new file under a name nothing has, never following a link (it is created
+# owner-only; the saved file gets the usual mode below).
+staging=$(mktemp "$dir/.wallpaper-station-XXXXXX.tmp") || exit 1
 trap 'rm -f -- "$staging"' EXIT
 trap 'exit 1' HUP INT TERM
+# The mode a new file gets from the umask (0644 with 022). Filesystems without Unix modes
+# (FAT, exFAT) refuse this and keep the drive's own.
+chmod "$(printf '%o' $((0666 & ~0$(umask))))" "$staging" 2>/dev/null || true
 
 cat -- "$src" >> "$staging" || exit 1
 
