@@ -266,12 +266,6 @@ end)
 T.test("phase 2: a bulk save notifies once, at the end, and says how many", function()
   local core = boot(2)
   stub.config.save_folder = "/home/test/saved"
-  stub.onRun = function(argv)
-    if type(argv) == "table" and argv[1] == "cp" then
-      stub.fs[argv[#argv]] = { content = "x" }
-    end
-    return { exitCode = 0, stdout = "", stderr = "", timedOut = false }
-  end
   local cards = {}
   for _, id in ipairs({ "aaaaaa", "bbbbbb", "cccccc" }) do
     local p = "/cache/wallhaven/" .. id .. ".jpg"

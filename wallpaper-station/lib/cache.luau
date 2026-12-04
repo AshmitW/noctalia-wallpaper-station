@@ -187,6 +187,29 @@ function M.keptName(ref)
   return util.basename(ref.path or "")
 end
 
+-- Hidden staging files of scripts/save.sh in the user's folders start with this.
+M.STAGING_PREFIX = ".wallpaper-station-"
+
+function M.saveArgv(mode, src, folder, stem, ext, staging, start)
+  return { "sh", util.joinPath(noctalia.pluginDir() or ".", "scripts/save.sh"), mode, src, folder, stem, ext or "", staging,
+    tostring(start or 1) }
+end
+
+-- "a.b.png" -> "a.b", "png"; "noext" -> "noext", "".
+function M.splitName(name)
+  local stem, ext = string.match(name, "^(.+)%.([^./]+)$")
+  if stem == nil then
+    return name, ""
+  end
+  return stem, ext
+end
+
+-- The name save.sh used for counter n.
+function M.savedName(stem, ext, n)
+  local base = n == 1 and stem or (stem .. "-" .. tostring(n))
+  return (ext ~= nil and ext ~= "") and (base .. "." .. ext) or base
+end
+
 -- opts: root() (nil when there is no cache folder: every method then does nothing), timers,
 -- onChange()
 function M.new(opts)
@@ -474,22 +497,53 @@ function M.new(opts)
     end)
   end
 
-  -- Copies a file into the save folder; cache and library may sit on different filesystems.
-  -- An existing file of that name is kept and returned as is, unless overwrite is set.
-  function self.copyTo(src, folder, name, cb, overwrite)
+  -- Saves src into a folder the user owns through scripts/save.sh, which never replaces a
+  -- file there, also one that appears while it copies (store review 1699): the copy goes to
+  -- a hidden staging file of its own and is published under the first free name.
+  -- stem, ext: the name (ext without the dot, may be ""). opts.replace: replace stem.ext
+  -- (the crop's Replace only). opts.start: first counter tried (1 = stem.ext, n = stem-n.ext).
+  -- cb(path) with the file saved, or cb(nil, err) with err "no_name" or "failed".
+  local saveSeq = 0
+  function self.save(src, folder, stem, ext, opts, cb)
+    opts = opts or {}
     noctalia.mkdirAll(folder)
+    local function attempt(retry)
+      saveSeq = saveSeq + 1
+      local staging = util.joinPath(folder, M.STAGING_PREFIX
+        .. util.hash(src .. "|" .. folder .. "|" .. tostring(util.nowMs()) .. "|" .. saveSeq .. "|" .. tostring(math.random())) .. ".tmp")
+      local argv = M.saveArgv(opts.replace and "replace" or "new", src, folder, stem, ext, staging, opts.start or 1)
+      util.run(argv, function(res)
+        local code = res and res.exitCode
+        local n = code == 0 and tonumber(util.trim(res.stdout or "")) or nil
+        if n ~= nil then
+          cb(util.joinPath(folder, M.savedName(stem, ext, n)))
+        elseif code == 3 and not retry then
+          -- Something already has the staging name: pick another one, once.
+          attempt(true)
+        else
+          util.log("wallpaper-station: saving " .. tostring(src) .. " into " .. tostring(folder) .. " failed: "
+            .. (res and util.trim(res.stderr or "") or "no answer") .. " (" .. tostring(code) .. ")")
+          cb(nil, code == 4 and "no_name" or "failed")
+        end
+      end, 60000)
+    end
+    attempt(false)
+  end
+
+  -- Keep, Download and the like: a file already saved under this name is the saved picture
+  -- and is returned as is (cb(path, true)); anything else with the name (a folder, a broken
+  -- link) is not, and the copy goes to the next free name.
+  function self.copyTo(src, folder, name, cb)
     local dest = util.joinPath(folder, name)
-    if noctalia.fileExists(dest) and not overwrite then
+    local info = noctalia.fileInfo(dest)
+    if info ~= nil and not info.isDir then
       cb(dest, true)
       return
     end
-    util.run({ "cp", "-f", "--", src, dest .. ".part" }, function(res)
-      if res ~= nil and res.exitCode == 0 and noctalia.renameFile(dest .. ".part", dest) then
-        cb(dest, false)
-      else
-        cb(nil, false)
-      end
-    end, 60000)
+    local stem, ext = M.splitName(name)
+    self.save(src, folder, stem, ext, nil, function(path)
+      cb(path, false)
+    end)
   end
 
   function self.cleanup()

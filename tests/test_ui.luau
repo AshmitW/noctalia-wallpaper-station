@@ -967,12 +967,6 @@ T.test("restore moves a wallpaper out of the plugin cache before handing back", 
   core.state.data.current["DP-5"] = { id = "wallhaven:abc123", kind = "wallhaven", whId = "abc123", path = cached, ext = "jpg",
     url = "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg" }
   noctalia.setWallpaper("DP-5", cached)
-  stub.onRun = function(argv)
-    if type(argv) == "table" and argv[1] == "cp" then
-      stub.fs[argv[5]] = { content = "jpg" }
-    end
-    return { exitCode = 0, stdout = "", stderr = "" }
-  end
   local before = #stub.calls("setWallpaper")
   core.run({ verb = "restore", args = {} })
   stub.flush()

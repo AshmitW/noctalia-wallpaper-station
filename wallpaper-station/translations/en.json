@@ -707,6 +707,7 @@
     "convert_found": "New video to convert",
     "crop_saved": "Crop saved",
     "crop_failed": "Crop failed",
+    "no_free_name": "No free file name in that folder",
     "selftest_title": "Wallpaper Station self-test",
     "gif_ram_title": "Large GIF",
     "gif_ram_body": "awww may use about {mb} MB for this GIF.",

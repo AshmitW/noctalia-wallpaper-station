@@ -53,6 +53,7 @@ for f in "$plugin"/scripts/*.py; do
   python3 -m py_compile "$f" || fail "$f"
 done
 python3 -I "$root/tests/crop_socket_test.py" "$plugin/scripts/crop_stream.py" >/dev/null || fail "crop socket"
+out=$(bash "$root/tests/save_test.sh" 2>&1) || { printf '%s\n' "$out"; fail "save into user folders"; }
 find "$plugin" -name '__pycache__' -type d -prune -exec rm -rf {} +
 
 step "shell"

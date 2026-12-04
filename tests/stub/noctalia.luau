@@ -11,6 +11,8 @@ function stub.reset(opts)
   stub.queue = {}
   stub.fs = {}
   stub.dirs = {}
+  stub.onSaveCopy = nil
+  stub.saveExits = nil
   stub.clock = opts.clock or 1000000
   stub.config = {}
   stub.env = {}
@@ -217,9 +219,63 @@ function noctalia.pluginDir()
   return stub.pluginDir or "/plugin"
 end
 
+-- scripts/save.sh, with the script's rules (tests/save_test.sh checks the real one):
+-- exclusive staging, copy, then the first name nothing has from the start counter, never
+-- replacing; replace mode replaces a file but never a folder. stub.onSaveCopy(argv) runs
+-- between the copy and the publish, where another program could create the name.
+function stub.runSave(argv)
+  local mode, src, dir, stem, ext, staging, start = argv[3], argv[4], argv[5], argv[6], argv[7], argv[8], argv[9]
+  -- stub.saveExits: exit codes to answer with first, one per call (3 staging taken, 4 no name).
+  if stub.saveExits and #stub.saveExits > 0 then
+    return { exitCode = table.remove(stub.saveExits, 1), stdout = "", stderr = "" }
+  end
+  local function taken(p)
+    return stub.fs[p] ~= nil or stub.dirs[p] == true
+  end
+  if taken(staging) then
+    return { exitCode = 3, stdout = "", stderr = "" }
+  end
+  local f = stub.fs[src]
+  if f == nil then
+    return { exitCode = 1, stdout = "", stderr = "cat: " .. tostring(src) .. ": No such file or directory" }
+  end
+  if stub.onSaveCopy then
+    stub.onSaveCopy(argv)
+  end
+  local dot = (ext ~= nil and ext ~= "") and ("." .. ext) or ""
+  local function copy()
+    return { content = f.content, size = f.size, mtime = stub.clock / 1000 }
+  end
+  if mode == "replace" then
+    local target = dir .. "/" .. stem .. dot
+    if stub.dirs[target] then
+      return { exitCode = 1, stdout = "", stderr = "mv: cannot overwrite directory" }
+    end
+    stub.fs[target] = copy()
+    return { exitCode = 0, stdout = "1\n", stderr = "" }
+  end
+  for n = tonumber(start) or 1, 1000 do
+    local name = dir .. "/" .. stem .. (n == 1 and "" or ("-" .. n)) .. dot
+    if not taken(name) then
+      stub.fs[name] = copy()
+      return { exitCode = 0, stdout = tostring(n) .. "\n", stderr = "" }
+    end
+  end
+  return { exitCode = 4, stdout = "", stderr = "" }
+end
+
+local function isSave(cmd)
+  return type(cmd) == "table" and cmd[1] == "sh" and type(cmd[2]) == "string" and string.sub(cmd[2], -15) == "scripts/save.sh"
+end
+
 function noctalia.runAsync(cmd, cb, timeout)
   record("run", cmd, timeout)
-  local result = stub.onRun(cmd)
+  local result
+  if isSave(cmd) then
+    result = stub.runSave(cmd)
+  else
+    result = stub.onRun(cmd)
+  end
   if cb == nil then
     return true
   end

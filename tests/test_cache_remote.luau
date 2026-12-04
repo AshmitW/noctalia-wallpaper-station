@@ -427,3 +427,111 @@ T.test("review 1699: a host the source does not allow is refused before any requ
   T.eq(#stub.calls("http") + #stub.calls("download"), requests, "no request made")
   T.eq(remoteLib.fetchFile("https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg", "/tmp/y.part", wallhaven.isAllowedUrl, function() end), "started")
 end)
+
+-- Store review 1699, round 2: saving into a folder the user owns never replaces a file there.
+local function saveCache()
+  return cache.new({ root = function() return "/data/cache" end, timers = util.newTimers(function()
+    return stub.clock
+  end) })
+end
+
+local function saves()
+  local out = {}
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "sh" and string.sub(tostring(e.a[2]), -15) == "scripts/save.sh" then
+      table.insert(out, e.a)
+    end
+  end
+  return out
+end
+
+T.test("save step: argument list, name split and the name for each counter", function()
+  local argv = cache.saveArgv("new", "/s/a b.png", "/f", "a b", "png", "/f/.wallpaper-station-x.tmp", 2)
+  T.eq({ argv[1], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8], argv[9] },
+    { "sh", "new", "/s/a b.png", "/f", "a b", "png", "/f/.wallpaper-station-x.tmp", "2" })
+  T.ok(string.sub(argv[2], -15) == "scripts/save.sh")
+  T.eq({ cache.splitName("wallhaven-abc.jpg") }, { "wallhaven-abc", "jpg" })
+  T.eq({ cache.splitName("a.b.png") }, { "a.b", "png" })
+  T.eq({ cache.splitName("noext") }, { "noext", "" })
+  T.eq(cache.savedName("pic", "png", 1), "pic.png")
+  T.eq(cache.savedName("pic", "png", 3), "pic-3.png")
+  T.eq(cache.savedName("pic", "", 2), "pic-2")
+end)
+
+T.test("Keep: a file already saved under the name is returned as is, nothing copied", function()
+  stub.reset({})
+  local c = saveCache()
+  stub.fs["/data/cache/wallhaven/full/abc-x.jpg"] = { content = "new" }
+  stub.fs["/save/wallhaven-abc.jpg"] = { content = "saved earlier" }
+  local got, existed
+  c.copyTo("/data/cache/wallhaven/full/abc-x.jpg", "/save", "wallhaven-abc.jpg", function(p, e)
+    got, existed = p, e
+  end)
+  stub.flush()
+  T.eq({ got, existed }, { "/save/wallhaven-abc.jpg", true })
+  T.eq(#saves(), 0)
+  T.eq(stub.fs["/save/wallhaven-abc.jpg"].content, "saved earlier")
+end)
+
+T.test("Keep: a folder with the picture's name is not taken as the saved picture", function()
+  stub.reset({})
+  local c = saveCache()
+  stub.fs["/data/cache/wallhaven/full/abc-x.jpg"] = { content = "new" }
+  stub.dirs["/save/wallhaven-abc.jpg"] = true
+  local got, existed
+  c.copyTo("/data/cache/wallhaven/full/abc-x.jpg", "/save", "wallhaven-abc.jpg", function(p, e)
+    got, existed = p, e
+  end)
+  stub.flush()
+  T.eq({ got, existed }, { "/save/wallhaven-abc-2.jpg", false })
+  T.eq(stub.fs["/save/wallhaven-abc-2.jpg"].content, "new")
+end)
+
+T.test("Keep: a file that appears under the name while copying is kept; the copy goes to -2", function()
+  stub.reset({})
+  local c = saveCache()
+  stub.fs["/data/cache/wallhaven/full/abc-x.jpg"] = { content = "new" }
+  stub.onSaveCopy = function()
+    stub.fs["/save/wallhaven-abc.jpg"] = { content = "theirs" }
+  end
+  local got
+  c.copyTo("/data/cache/wallhaven/full/abc-x.jpg", "/save", "wallhaven-abc.jpg", function(p)
+    got = p
+  end)
+  stub.flush()
+  T.eq(got, "/save/wallhaven-abc-2.jpg")
+  T.eq(stub.fs["/save/wallhaven-abc.jpg"].content, "theirs")
+  T.eq(stub.fs["/save/wallhaven-abc-2.jpg"].content, "new")
+  local argv = saves()[1]
+  T.eq({ argv[3], argv[5], argv[6], argv[7], argv[9] }, { "new", "/save", "wallhaven-abc", "jpg", "1" })
+  T.ok(string.match(argv[8], "^/save/%.wallpaper%-station%-%x+%.tmp$") ~= nil, "a hidden staging file in the folder: " .. argv[8])
+end)
+
+T.test("save: a taken staging name is retried once with another; failures are reported", function()
+  stub.reset({})
+  local c = saveCache()
+  stub.fs["/src.png"] = { content = "x" }
+  local got, err
+  local function save()
+    got, err = "unset", nil
+    c.save("/src.png", "/save", "pic", "png", nil, function(p, e)
+      got, err = p, e
+    end)
+    stub.flush()
+    stub.flush()
+  end
+  stub.saveExits = { 3 }
+  save()
+  T.eq(got, "/save/pic.png", "second staging name worked")
+  local list = saves()
+  T.ok(list[1][8] ~= list[2][8], "a different staging name the second time")
+  stub.saveExits = { 3, 3 }
+  save()
+  T.eq({ got, err }, { nil, "failed" }, "retried only once")
+  stub.saveExits = { 4 }
+  save()
+  T.eq({ got, err }, { nil, "no_name" })
+  save()
+  T.eq(got, "/save/pic-2.png")
+  T.eq(stub.fs["/save/pic.png"].content, "x")
+end)

@@ -181,8 +181,6 @@ local function boot(config)
       return { exitCode = 0, stdout = noctalia.json.encode({ ns = list }), stderr = "" }
     elseif argv[1] == "awww" and argv[2] == "img" then
       shown[argv[6]] = argv[#argv]
-    elseif argv[1] == "cp" then
-      stub.fs[argv[#argv]] = stub.fs[argv[#argv - 1]]
     end
     return { exitCode = 0, stdout = "", stderr = "" }
   end
@@ -360,12 +358,6 @@ end)
 
 T.test("review 1699: cropping the same picture again asks, then replaces or keeps both", function()
   local env = boot({})
-  stub.onRun = function(argv)
-    if type(argv) == "table" and argv[1] == "cp" then
-      stub.fs[argv[5]] = { content = stub.fs[argv[4]] and stub.fs[argv[4]].content }
-    end
-    return { exitCode = 0, stdout = "", stderr = "" }
-  end
   local card = { id = LIB .. "/tall.jpg", kind = "local", path = LIB .. "/tall.jpg", width = 1080, height = 1920 }
   local dest = "/home/test/Pictures/Wallpapers/Wallhaven/tall-crop-2560x1440.png"
   local seq = 0
@@ -429,12 +421,6 @@ end)
 -- A crop session against a save folder that may already hold files. before(dir) runs after
 -- the crop is rendered and before it is saved, to simulate a file appearing meanwhile.
 local function cropOnce(env, args, before)
-  stub.onRun = function(argv)
-    if type(argv) == "table" and argv[1] == "cp" then
-      stub.fs[argv[5]] = { content = stub.fs[argv[4]] and stub.fs[argv[4]].content }
-    end
-    return { exitCode = 0, stdout = "", stderr = "" }
-  end
   local card = { id = LIB .. "/tall.jpg", kind = "local", path = LIB .. "/tall.jpg", width = 1080, height = 1920 }
   noctalia.state.set("cmd", { id = "c:" .. stub.clock .. ":1", sender = "grid", verb = "crop-item", args = { card = card, output = "DP-6" } })
   noctalia.state.set("cmd", { id = "c:" .. stub.clock .. ":2", sender = "grid", verb = "crop-apply", args = args })
@@ -554,4 +540,128 @@ T.test("F8: converting the same video again while the first runs gets a new name
   end
   table.sort(outs)
   T.eq(outs, { "/home/test/Pictures/Wallpapers/GIFs/long-2.gif", "/home/test/Pictures/Wallpapers/GIFs/long.gif" })
+end)
+
+-- Store review 1699, round 2: saves into the user's folders never replace a file there.
+local function lastNotify(title)
+  local found
+  for _, n in ipairs(stub.notifications) do
+    if n.title == title then
+      found = n
+    end
+  end
+  return found
+end
+
+local function lastSaveArgv()
+  local found
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" and e.a[1] == "sh" and string.sub(tostring(e.a[2]), -15) == "scripts/save.sh" then
+      found = e.a
+    end
+  end
+  return found
+end
+
+T.test("crop: a name taken during the save gives -2, and the notification names that file", function()
+  local base = "/home/test/Pictures/Wallpapers/Wallhaven/tall-crop-2560x1440"
+  local env = boot({})
+  stub.onSaveCopy = function()
+    stub.fs[base .. ".png"] = { content = "theirs" }
+  end
+  cropOnce(env, {})
+  T.eq(stub.fs[base .. ".png"].content, "theirs")
+  T.eq(stub.fs[base .. "-2.png"].content, "new crop")
+  T.eq(lastNotify("notify.crop_saved").body, "tall-crop-2560x1440-2.png")
+  local argv = lastSaveArgv()
+  T.eq({ argv[3], argv[6], argv[7], argv[9] }, { "new", "tall-crop-2560x1440", "png", "1" })
+end)
+
+T.test("crop: Save as new copy starts at -2; Replace replaces, but never a folder", function()
+  local base = "/home/test/Pictures/Wallpapers/Wallhaven/tall-crop-2560x1440"
+  local env = boot({})
+  cropOnce(env, { mode = "keep" })
+  T.eq(stub.fs[base .. "-2.png"].content, "new crop", "a new copy, even with the plain name free")
+  T.eq(stub.fs[base .. ".png"], nil)
+  T.eq(lastSaveArgv()[9], "2")
+  stub.fs[base .. ".png"] = { content = "old" }
+  cropOnce(env, { mode = "replace" })
+  T.eq(lastSaveArgv()[3], "replace")
+  T.eq(stub.fs[base .. ".png"].content, "new crop")
+  stub.fs[base .. ".png"] = nil
+  stub.dirs[base .. ".png"] = true
+  local errors = #stub.calls("notifyError")
+  cropOnce(env, { mode = "replace" })
+  T.ok(stub.dirs[base .. ".png"], "the folder is still there")
+  local e = stub.calls("notifyError")
+  T.ok(#e > errors and e[#e].a == "notify.crop_failed", "the crop says it failed")
+end)
+
+T.test("crop: no free name left says so", function()
+  local env = boot({})
+  stub.saveExits = { 4 }
+  cropOnce(env, {})
+  local e = stub.calls("notifyError")
+  T.eq({ e[#e].a, e[#e].b }, { "notify.crop_failed", "notify.no_free_name" })
+end)
+
+T.test("converter: ffmpeg writes only into the cache; the GIF is published without replacing a file", function()
+  local _, core = boot({})
+  stub.fs[LIB .. "/clip.mp4"] = { content = "video" }
+  local folder = "/home/test/Pictures/Wallpapers/GIFs/"
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "convert-start", args = { path = LIB .. "/clip.mp4", length = 4, fps = 12, size = "largest" } })
+  local job
+  for _, j in pairs(core.media.runner.jobs) do
+    job = j
+  end
+  T.ok(string.sub(job.partFile, 1, #"/data/cache/convert-tmp/") == "/data/cache/convert-tmp/", "ffmpeg output in the cache: " .. job.partFile)
+  for _, e in ipairs(stub.calls("run")) do
+    if type(e.a) == "table" then
+      for _, a in ipairs(e.a) do
+        T.ok(not (type(a) == "string" and string.find(a, folder, 1, true) == 1 and string.find(a, "%.part$")),
+          "nothing half-written in the output folder: " .. tostring(a))
+      end
+    end
+  end
+  -- Another program creates clip.gif while the conversion runs.
+  stub.fs[folder .. "clip.gif"] = { content = "theirs" }
+  stub.fs[job.partFile] = { content = "gif" }
+  stub.fs[job.progressFile] = { content = "progress=end\n" }
+  for _ = 1, 30 do
+    stub.flush()
+    core.timers.tick()
+    stub.advance(50)
+  end
+  stub.flush()
+  T.eq(stub.fs[folder .. "clip.gif"].content, "theirs", "their file is untouched")
+  T.eq(stub.fs[folder .. "clip-2.gif"].content, "gif")
+  T.eq(job.output, folder .. "clip-2.gif")
+  T.eq(job.state, "done")
+  T.eq(stub.fs[job.partFile], nil, "the cache copy is removed")
+  T.eq(lastNotify("notify.convert_done").body, "clip-2.gif")
+  T.eq(lastNotify("notify.convert_done").options.context, folder .. "clip-2.gif")
+end)
+
+T.test("converter: Cancel while the finished GIF is being saved does not drop it", function()
+  local _, core = boot({})
+  stub.fs[LIB .. "/clip.mp4"] = { content = "video" }
+  noctalia.state.set("cmd", { id = "g:1", sender = "grid", verb = "convert-start", args = { path = LIB .. "/clip.mp4", length = 4, fps = 12, size = "largest" } })
+  local job
+  for _, j in pairs(core.media.runner.jobs) do
+    job = j
+  end
+  stub.onSaveCopy = function()
+    T.ok(job.saving, "saving while the copy runs")
+    core.media.runner.cancel(job.id)
+  end
+  stub.fs[job.partFile] = { content = "gif" }
+  stub.fs[job.progressFile] = { content = "progress=end\n" }
+  for _ = 1, 30 do
+    stub.flush()
+    core.timers.tick()
+    stub.advance(50)
+  end
+  stub.flush()
+  T.eq(job.state, "done")
+  T.ok(stub.fs["/home/test/Pictures/Wallpapers/GIFs/clip.gif"] ~= nil)
 end)

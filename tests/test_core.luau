@@ -392,13 +392,13 @@ T.test("auto-save copies applied wallhaven images into the save folder", functio
   settle(env, 100)
   env.onIpc("apply", "wallhaven:abc123")
   settle(env, 300)
-  local copied = false
-  for _, e in ipairs(stub.calls("run")) do
-    if type(e.a) == "table" and e.a[1] == "cp" and string.find(e.a[5], "/Pictures/Wallpapers/Wallhaven/wallhaven-", 1, true) then
-      copied = true
+  local saved = false
+  for path in pairs(stub.fs) do
+    if string.match(path, "/Pictures/Wallpapers/Wallhaven/wallhaven%-%w+%.jpg$") then
+      saved = true
     end
   end
-  T.ok(copied, "cp into save folder")
+  T.ok(saved, "saved into the save folder")
 end)
 
 T.test("selftest reports every check and notifies a summary", function()
@@ -1076,8 +1076,9 @@ local function writesOutside(from, allowed)
       check(e.b, "renameFile")
     elseif e.kind == "run" and type(e.a) == "table" then
       local argv = e.a
-      if argv[1] == "cp" then
-        check(argv[#argv], "cp")
+      if argv[1] == "sh" and string.sub(tostring(argv[2]), -15) == "scripts/save.sh" then
+        check(argv[5] .. "/", "save.sh folder")
+        check(argv[8], "save.sh staging")
       elseif argv[1] == "chmod" or argv[1] == "find" then
         for k = 2, #argv do
           if string.sub(argv[k], 1, 1) == "/" then
